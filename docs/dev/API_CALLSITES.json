@@ -2095,7 +2095,7 @@
     {
       "id": "349397932001d9a1",
       "file": "frontend/features/settings/VacancyDetails.tsx",
-      "line": 95,
+      "line": 96,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2111,7 +2111,7 @@
     {
       "id": "b7163515279f061b",
       "file": "frontend/features/settings/VacancyDetails.tsx",
-      "line": 120,
+      "line": 121,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2127,7 +2127,7 @@
     {
       "id": "12e60b7b29331fe4",
       "file": "frontend/features/settings/VacancyDetails.tsx",
-      "line": 283,
+      "line": 284,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2143,7 +2143,7 @@
     {
       "id": "b7163515279f061b-2",
       "file": "frontend/features/settings/VacancyDetails.tsx",
-      "line": 341,
+      "line": 342,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2159,7 +2159,7 @@
     {
       "id": "e5719d32d73f0c49",
       "file": "frontend/features/settings/VacancyDetails.tsx",
-      "line": 445,
+      "line": 446,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",

@@ -50,6 +50,7 @@ type Options struct {
 	ManualTitleTest      ManualTitleTester
 	ClassificationDashboard ClassificationDashboardReader
 	ClassificationJobs ClassificationJobWriter
+	ManualDetails ManualDetailStore
 	HHProfessionalRoles  HHProfessionalRolesReader
 	HHRoleSettings       HHRoleSettingsStore
 	Vacancies            VacancyLister
@@ -149,6 +150,12 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("GET /api/classification/jobs", classificationDashboardHandler(opts.Auth, opts.ClassificationDashboard, false))
 		mux.HandleFunc("POST /api/classification/jobs", classificationJobWriteHandler(opts.Auth, opts.ClassificationJobs, false))
 		mux.HandleFunc("POST /api/classification/jobs/{id}/resume", classificationJobWriteHandler(opts.Auth, opts.ClassificationJobs, true))
+		mux.HandleFunc("GET /api/vacancy-details", manualDetailHandler(opts.Auth, opts.ManualDetails, "dashboard"))
+		mux.HandleFunc("GET /api/vacancy-details/{id}", manualDetailHandler(opts.Auth, opts.ManualDetails, "candidate"))
+		mux.HandleFunc("GET /api/vacancy-details/jobs/{id}", manualDetailHandler(opts.Auth, opts.ManualDetails, "batch"))
+		mux.HandleFunc("POST /api/vacancy-details/jobs", manualDetailHandler(opts.Auth, opts.ManualDetails, "submit"))
+		mux.HandleFunc("POST /api/vacancy-details/jobs/{id}/run", manualDetailHandler(opts.Auth, opts.ManualDetails, "resume"))
+		mux.HandleFunc("POST /api/vacancy-details/jobs/{id}/resume", manualDetailHandler(opts.Auth, opts.ManualDetails, "resume"))
 		mux.HandleFunc("GET /api/classification/jobs/{id}", classificationDashboardHandler(opts.Auth, opts.ClassificationDashboard, true))
 		mux.HandleFunc("GET /api/vacancy-import", parserImportReadHandler(opts.Auth, opts.ParserImportRead, false))
 		mux.HandleFunc("GET /api/vacancy-import/history/{id}", parserImportReadHandler(opts.Auth, opts.ParserImportRead, true))

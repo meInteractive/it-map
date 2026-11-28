@@ -694,10 +694,14 @@
     },
     {
       "id": "vacancy-details",
-      "implementation": "unported",
-      "level": "Legacy stage contract in source",
-      "gap": "GET/detail jobs/create/run HTTP и extraction wiring остаются GO-025/046.",
+      "implementation": "partial",
+      "level": "Go HTTP: тексты, структурированные поля, история и ручные пакеты через воркер",
+      "gap": "Проверка на опубликованном интерфейсе и перенос продолжения пакетов старого JS-воркера остаются открытыми.",
       "evidence": [
+        {
+          "file": "internal/httpapi/manual_detail_routes_test.go",
+          "symbol": "TestManualDetailRoutes"
+        },
         {
           "file": "internal/httpapi/handler.go"
         },
@@ -882,7 +886,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "2e3139de2f4ec155d8ea2cd82c255ef6c9a1822f2a7a5038bc84ccb8a1efeb91",
+    "internal/httpapi/handler.go": "b42128e3087a22ec679985bdcadd7b9c107b950c274953172315ae8ebe4542d6",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

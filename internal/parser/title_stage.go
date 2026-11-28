@@ -106,7 +106,8 @@ func (s TitleStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (titleSnap
 	} else if e != nil {
 		return x, ErrSettingsStorage
 	}
-	if imported.Valid && readManualClassificationPayload(j).BatchID != "" {
+	detail := manualDetailJob(j)
+	if imported.Valid && (readManualClassificationPayload(j).BatchID != "" || detail.BatchID != "") {
 		return x, ErrCandidateChanged
 	}
 	if !utf8.ValidString(x.Raw) || strings.ContainsRune(x.Raw, 0) || utf8.RuneCountInString(x.Raw) > 500 || jsStageTrim(x.Raw) == "" {
@@ -151,6 +152,12 @@ func (s TitleStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (titleSnap
 	}
 	if len(x.Roles) == 0 {
 		return x, ErrCandidateChanged
+	}
+	if detail.BatchID != "" {
+		hash, err := manualClassificationInputHash(x)
+		if err != nil || hash != detail.InputHash {
+			return x, ErrCandidateChanged
+		}
 	}
 	return x, nil
 }

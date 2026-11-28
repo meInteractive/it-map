@@ -131,4 +131,84 @@ func TestMariaDBClassificationDashboardDisposable(t *testing.T) {
 		t.Fatalf("неверный результат завершённого задания: %+v %v", done, err)
 	}
 
+	t.Run("manual-details", func(t *testing.T) {
+		const vacancyURL = "https://careers.example.org/jobs/synthetic"
+		exec("UPDATE vacancy_candidates SET vacancy_url=? WHERE id=?", vacancyURL, candidateID)
+		exec("INSERT INTO vacancy_source_parsing(company_id,source_id,source_url,enabled) VALUES(1,'companySite','https://careers.example.org/jobs',1)")
+		details := ManualDetailRepository{DB: db}
+		dashboard, err := details.ReadDetails(ctx)
+		if err != nil || dashboard.Statistics["pendingFetch"] != 1 || len(dashboard.Candidates) != 1 {
+			t.Fatalf("неверное состояние полных текстов: %+v %v", dashboard, err)
+		}
+		view, err := details.ReadDetail(ctx, candidateID)
+		if err != nil || !view.Eligible || view.RawStatus != "missing" {
+			t.Fatalf("неверная карточка: %+v %v", view, err)
+		}
+		input := ManualDetailInput{RequestID: "44444444-4444-4444-8444-444444444444", CandidateID: &candidateID, Limit: 1, Action: "refresh"}
+		if _, err = details.SubmitDetails(ctx, generation, input); !errors.Is(err, ErrJobInput) {
+			t.Fatalf("повторная платная загрузка без подтверждения: %v", err)
+		}
+		input.Action = "pipeline"
+		queued, err := details.SubmitDetails(ctx, generation, input)
+		if err != nil || queued.Queued != 1 || len(queued.JobIDs) != 1 {
+			t.Fatalf("обработка текста не поставлена в очередь: %+v %v", queued, err)
+		}
+		batch, err := details.ReadDetailBatch(ctx, queued.JobIDs[0])
+		if err != nil || batch.Selected != 1 || batch.State != "queued" {
+			t.Fatalf("неверный пакет: %+v %v", batch, err)
+		}
+		first, err := scanJob(db.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM scheduler_jobs WHERE id=?", batch.Items[0].JobID))
+		if err != nil || first.Type != "fetch_full_text" {
+			t.Fatalf("ожидалась загрузка: %+v %v", first, err)
+		}
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handoff := CandidateHandoff{Planner: SQLCandidateHandoffPlanner{Owner: "Eugene"}}
+		err = handoff.Enqueue(ctx, tx, first)
+		if err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		exec("UPDATE scheduler_jobs SET status='completed' WHERE id=?", first.ID)
+		second, err := scanJob(db.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM scheduler_jobs WHERE id=?", batch.Items[0].NextID))
+		if err != nil || second.Type != "extract_vacancy" {
+			t.Fatalf("ожидалось структурирование: %+v %v", second, err)
+		}
+		tx, err = db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = handoff.Enqueue(ctx, tx, second)
+		if err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		var jobs int
+		err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM scheduler_jobs WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.detailBatchId'))=?`, batch.ID).Scan(&jobs)
+		if err != nil || jobs != 2 {
+			t.Fatalf("ручная обработка продолжилась за границу структурирования: %d %v", jobs, err)
+		}
+		exec("UPDATE scheduler_jobs SET status='failed',reason_code='invalid_output' WHERE id=?", second.ID)
+		batch, err = details.ReadDetailBatch(ctx, batch.ID)
+		if err != nil || !batch.CanResume || batch.State != "paused" {
+			t.Fatalf("повтор не отображается: %+v %v", batch, err)
+		}
+		if err := details.ResumeDetails(ctx, generation, batch.ID); err != nil {
+			t.Fatal(err)
+		}
+		exec("UPDATE scheduler_jobs SET status='completed' WHERE id=?", second.ID)
+		batch, err = details.ReadDetailBatch(ctx, batch.ID)
+		if err != nil || batch.State != "completed" || batch.Completed != 1 {
+			t.Fatalf("неверное завершение: %+v %v", batch, err)
+		}
+	})
+
 }
