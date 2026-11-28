@@ -114,6 +114,11 @@
       "evidence": [
         {
           "file": "internal/storage/vacancy_create_http_test.go",
+          "symbol": "TestMariaDBVacancyImportHTTPDisposable",
+          "required": true
+        },
+        {
+          "file": "internal/storage/vacancy_create_http_test.go",
           "symbol": "TestMariaDBVacancyCreateHTTPDisposable",
           "required": true
         },
@@ -651,9 +656,17 @@
     {
       "id": "classification",
       "implementation": "partial",
-      "level": "GET settings + PUT root enabled/prompt CAS: Go HTTP, disposable MariaDB and strict access checks",
-      "gap": "POST /api/classification/test, JEV jobs/resume, реальное выполнение классификации, полный legacy JS→Go golden и UI live-smoke ещё не приняты.",
+      "level": "Go HTTP: настройки, CAS промтов, ручная проверка заголовка, счётчики кандидатов и сохранённые пакеты",
+      "gap": "Запуск и продолжение пакетов JEV и проверка опубликованного интерфейса остаются открытыми.",
       "evidence": [
+        {
+          "file": "internal/httpapi/classification_dashboard_routes_test.go",
+          "symbol": "TestClassificationDashboardRoutes"
+        },
+        {
+          "file": "internal/httpapi/classification_test_route_test.go",
+          "symbol": "TestManualTitleRoute"
+        },
         {
           "file": "internal/httpapi/classification_settings_routes_test.go",
           "symbol": "TestClassificationSettingsHTTPIsAdminOnlyAndDoesNotCallProviders"
@@ -775,11 +788,15 @@
     {
       "id": "exports",
       "implementation": "partial",
-      "level": "Go XLSX export вакансий и компаний, HTTP unit и MariaDB synthetic read",
-      "gap": "Отдельные Excel-выгрузки источников и отзывов ещё не перенесены.",
+      "level": "Go XLSX export вакансий, компаний, источников вакансий и отзывов, HTTP unit и MariaDB synthetic read",
+      "gap": "Скачивание отдельных выгрузок источников и отзывов через опубликованный интерфейс требует проверки.",
       "evidence": [
         {
           "file": "internal/httpapi/handler.go"
+        },
+        {
+          "file": "internal/httpapi/vacancy_export_test.go",
+          "symbol": "TestCompanySourceExportRoutes"
         },
         {
           "file": "frontend/features/settings/Settings.tsx"
@@ -857,7 +874,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "305f2dcfbbf05df659060563fa96fb296bae74a339257f61514c8cd7edd2c7ad",
+    "internal/httpapi/handler.go": "b7ba8716c15d5d9eba5f268310c8a32dc22b24f29c1ee74df578b9390771b8f8",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
