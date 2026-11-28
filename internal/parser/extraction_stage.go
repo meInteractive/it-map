@@ -116,12 +116,20 @@ func (s ExtractionStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (extr
 	if e != nil {
 		return x, e
 	}
+	return readExtractionSettings(ctx, tx, x, true)
+}
+
+func readExtractionSettings(ctx context.Context, tx *sql.Tx, x extractionSnapshot, lock bool) (extractionSnapshot, error) {
 	p := profiles.DefaultPrompts().Prompts["vacancy_extraction"]
 	m := profiles.DefaultModels()["vacancy_extraction"]
 	x.Prompt = p.Markdown
 	x.Config = profiles.ModelInput{Provider: m.Provider, OpenAIModel: m.OpenAIModel, OpenRouterModel: "best_free", ReasoningEffort: m.ReasoningEffort, Revision: m.Revision}
 	var promptRev, modelRev int64
-	e = tx.QueryRowContext(ctx, `SELECT markdown,prompt_revision,provider,openai_model,reasoning_effort,model_revision FROM vacancy_detail_settings WHERE id=1 FOR UPDATE`).Scan(&x.Prompt, &promptRev, &x.Config.Provider, &x.Config.OpenAIModel, &x.Config.ReasoningEffort, &modelRev)
+	query := "SELECT markdown,prompt_revision,provider,openai_model,reasoning_effort,model_revision FROM vacancy_detail_settings WHERE id=1"
+	if lock {
+		query += " FOR UPDATE"
+	}
+	e := tx.QueryRowContext(ctx, query).Scan(&x.Prompt, &promptRev, &x.Config.Provider, &x.Config.OpenAIModel, &x.Config.ReasoningEffort, &modelRev)
 	if e != nil && !errors.Is(e, sql.ErrNoRows) {
 		return x, ErrSettingsStorage
 	}

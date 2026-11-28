@@ -86,7 +86,8 @@ func (e firecrawlFullTextExecutor) read(ctx context.Context, tx *sql.Tx, job Job
 	if sameFirecrawlPage(plan.URL, cached.FinalURL) && len(CheckFulltextContent(cached.Markdown, 200)) == 0 {
 		input := CandidateStageInput{TitleUpdatedAt: plan.Updated, Snapshot: &CandidateStageSnapshot{ID: cached.ID, FetchedAt: cached.FetchedAt}}
 		refresh, err := candidateTextRefresh(input)
-		plan.Cached = !refresh
+		refreshFrom := manualDetailJob(job).RefreshSnapshot
+		plan.Cached = !refresh && (refreshFrom == nil || *refreshFrom != cached.ID)
 		return plan, err
 	}
 	return plan, nil

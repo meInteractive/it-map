@@ -15,6 +15,7 @@ interface Job {
   reason: string;
   selected: number;
   completed: number;
+  canResume: boolean;
   durationMs: number;
   items: Item[];
 }
@@ -117,7 +118,7 @@ function Inspector({ id, onChange }: { id: number; onChange: () => void }) {
       return;
     if (intent.current?.action !== action) intent.current = { action, id: crypto.randomUUID() };
     const at = epoch.current;
-    const result = await mutate<{ queued: number; execution: string }>(
+    const result = await mutate<{ queued: number; execution: string; reason?: string }>(
       '/api/vacancy-details/jobs',
       'POST',
       {
@@ -132,7 +133,7 @@ function Inspector({ id, onChange }: { id: number; onChange: () => void }) {
     setMessage(
       result.queued
         ? 'Пакет создан. Результат появится после выполнения.'
-        : 'Все выбранные этапы уже актуальны.',
+        : result.reason || 'Все выбранные этапы уже актуальны.',
     );
     q.reload();
     onChange();
@@ -338,7 +339,7 @@ export default function VacancyDetails() {
               onSubmit={async () => {
                 intent.current ??= crypto.randomUUID();
                 const at = epoch.current;
-                const result = await mutate<{ queued: number; execution: string }>(
+                const result = await mutate<{ queued: number; execution: string; reason?: string }>(
                   '/api/vacancy-details/jobs',
                   'POST',
                   { requestId: intent.current, limit },
@@ -420,8 +421,8 @@ export default function VacancyDetails() {
             </details>
             <h3>Пакеты</h3>
             <p className="resume-hint">
-              Фоновое окно — до 24 секунд. После паузы продолжите пакет: успешные этапы сохраняются.
-              Для медленного провайдера доступно выполнение следующего окна до двух минут.
+              Пакеты выполняет Go-воркер. Завершённые этапы сохраняются, а повтор доступен для
+              заданий, которые можно безопасно запустить снова.
             </p>
             {q.data.jobs.map((j) => (
               <article className="settings-card" key={j.id}>
@@ -438,7 +439,7 @@ export default function VacancyDetails() {
                     </p>
                   ))}
                 </details>
-                {j.state !== 'completed' && (
+                {j.canResume && (
                   <ActionForm
                     lockWhileBusy
                     onSubmit={async () => {
@@ -448,7 +449,7 @@ export default function VacancyDetails() {
                   >
                     {(busy) => (
                       <button className="settings-button secondary" disabled={busy}>
-                        {busy ? 'Продолжаем…' : 'Продолжить пакет (до 2 мин)'}
+                        {busy ? 'Продолжаем…' : 'Продолжить пакет'}
                       </button>
                     )}
                   </ActionForm>

@@ -95,7 +95,8 @@ func (e HHFullTextExecutor) readHHFullTextPlan(ctx context.Context, tx *sql.Tx, 
 	if err != nil {
 		return plan, err
 	}
-	if !refresh {
+	refreshFrom := manualDetailJob(j).RefreshSnapshot
+	if !refresh && (refreshFrom == nil || *refreshFrom != cached.ID) {
 		plan.Cached = &cached
 	}
 	return plan, nil

@@ -23,6 +23,10 @@ func (h *CandidateHandoff) Enqueue(ctx context.Context, tx *sql.Tx, job Job) err
 	if h == nil || h.Planner == nil || tx == nil || job.Generation == "" || job.CandidateID == nil || job.SourceID == nil || (job.CompanyID == nil) == (job.AgencyID == nil) {
 		return ErrJobInput
 	}
+	if detail := manualDetailJob(job); detail.BatchID != "" {
+		// Никогда не продолжаем ручную обработку текста до записи вакансии.
+		return handoffManualDetail(ctx, tx, job, detail)
+	}
 	publishedAt := job.hhPublishedAt
 	if job.Type != "scan_source" && *job.SourceID == "hh" {
 		var metadata struct {

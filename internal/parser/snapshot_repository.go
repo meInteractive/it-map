@@ -19,10 +19,18 @@ type snapshotRow struct {
 // Читает исходный снимок в транзакции вызывающей стадии. Владелец, scope и
 // текущий URL кандидата должны быть проверены в той же owned транзакции.
 func ReadRawSnapshot(ctx context.Context, tx *sql.Tx, candidateID int64, sourceURL, sourceID string) (StoredRawSnapshot, error) {
+	return readRawSnapshot(ctx, tx, candidateID, sourceURL, sourceID, true)
+}
+
+func readRawSnapshot(ctx context.Context, tx *sql.Tx, candidateID int64, sourceURL, sourceID string, lock bool) (StoredRawSnapshot, error) {
 	if tx == nil || candidateID < 1 || sourceURL == "" || sourceID == "" {
 		return StoredRawSnapshot{}, ErrJobInput
 	}
-	rows, e := tx.QueryContext(ctx, `SELECT id,content_hash,source_url,final_url,created_at,fetched_at,markdown_raw,content_status FROM vacancy_raw_snapshots WHERE candidate_id=? AND source_url=? ORDER BY created_at DESC,id DESC LIMIT 2 FOR UPDATE`, candidateID, sourceURL)
+	suffix := ""
+	if lock {
+		suffix = " FOR UPDATE"
+	}
+	rows, e := tx.QueryContext(ctx, `SELECT id,content_hash,source_url,final_url,created_at,fetched_at,markdown_raw,content_status FROM vacancy_raw_snapshots WHERE candidate_id=? AND source_url=? ORDER BY created_at DESC,id DESC LIMIT 2`+suffix, candidateID, sourceURL)
 	if e != nil {
 		return StoredRawSnapshot{}, ErrSettingsStorage
 	}
@@ -56,7 +64,7 @@ func ReadRawSnapshot(ctx context.Context, tx *sql.Tx, candidateID int64, sourceU
 	if s.inline.Valid {
 		inline = &s.inline.String
 	} else {
-		rows, e = tx.QueryContext(ctx, "SELECT part_index,markdown_raw FROM vacancy_raw_snapshot_parts WHERE snapshot_id=? ORDER BY part_index FOR UPDATE", s.ID)
+		rows, e = tx.QueryContext(ctx, "SELECT part_index,markdown_raw FROM vacancy_raw_snapshot_parts WHERE snapshot_id=? ORDER BY part_index"+suffix, s.ID)
 		if e != nil {
 			return StoredRawSnapshot{}, ErrSettingsStorage
 		}
