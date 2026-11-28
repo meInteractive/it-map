@@ -100,7 +100,7 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
-	billing := &manualRelevanceBilling{db: s.DB, check: check, fingerprint: "inflight:" + fingerprint}
+	billing := &manualAIBilling{db: s.DB, task: "manual_relevance", check: func(ctx context.Context, tx *sql.Tx) error { return check(ctx, tx) }, fingerprint: "inflight:" + fingerprint}
 	out, err := s.Generator.Automatic(ctx, req, input.config, billing)
 	if err != nil {
 		return ManualRelevanceResult{}, err
@@ -140,14 +140,15 @@ func lockManualRelevance(ctx context.Context, tx *sql.Tx, check func(context.Con
 
 // Запись перед вызовом провайдера защищает от повторного запроса с теми же
 // данными в течение двух минут, в том числе после обрыва соединения.
-type manualRelevanceBilling struct {
+type manualAIBilling struct {
+	task        string
 	db          *sql.DB
-	check       func(context.Context, relevanceQuery) error
+	check       func(context.Context, *sql.Tx) error
 	fingerprint string
 	receipt     int64
 }
 
-func (b *manualRelevanceBilling) Run(ctx context.Context, request json.RawMessage, work func(context.Context) (json.RawMessage, error)) (json.RawMessage, error) {
+func (b *manualAIBilling) Run(ctx context.Context, request json.RawMessage, work func(context.Context) (json.RawMessage, error)) (json.RawMessage, error) {
 	var meta struct {
 		Model string `json:"model"`
 		Free  bool   `json:"free"`
@@ -166,17 +167,21 @@ func (b *manualRelevanceBilling) Run(ctx context.Context, request json.RawMessag
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err = lockManualRelevance(ctx, tx, b.check); err != nil {
+	var generation string
+	if err = tx.QueryRowContext(ctx, "SELECT generation FROM app_runtime_generation WHERE id=1 FOR UPDATE").Scan(&generation); err != nil {
+		return nil, err
+	}
+	if err = b.check(ctx, tx); err != nil {
 		return nil, err
 	}
 	var exists bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM openrouter_ai_logs WHERE task='manual_relevance' AND error_code=? AND created_at >= UTC_TIMESTAMP() - INTERVAL 2 MINUTE)", b.fingerprint).Scan(&exists); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM openrouter_ai_logs WHERE task=? AND error_code=? AND created_at >= UTC_TIMESTAMP() - INTERVAL 2 MINUTE)", b.task, b.fingerprint).Scan(&exists); err != nil {
 		return nil, err
 	}
 	if exists {
 		return nil, ErrManualRelevanceBusy
 	}
-	row, err := tx.ExecContext(ctx, "INSERT INTO openrouter_ai_logs(created_at,task,requested_primary_model,success,error_code) VALUES(UTC_TIMESTAMP(),'manual_relevance',?,0,?)", meta.Model, b.fingerprint)
+	row, err := tx.ExecContext(ctx, "INSERT INTO openrouter_ai_logs(created_at,task,requested_primary_model,success,error_code) VALUES(UTC_TIMESTAMP(),?,?,0,?)", b.task, meta.Model, b.fingerprint)
 	if err != nil {
 		return nil, err
 	}

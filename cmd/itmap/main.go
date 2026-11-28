@@ -66,6 +66,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.SchedulerHHScanSchedule = parser.HHScanScheduleRepository{DB: db}
 		opts.SchedulerQueue = parser.QueueRepository{DB: db}
 		opts.SchedulerRunRead = parser.RunReadRepository{DB: db}
+		opts.ParserImportRead = parser.CandidateImportReader{DB: db}
 		configureScheduler(&opts, db)
 		opts.BackupExports = backup.Repository{DB: db}
 		opts.BackupRestores = backup.Repository{DB: db}
@@ -80,10 +81,14 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.Roles = roles.Repository{DB: db}
 		opts.RoleWrites = roles.Repository{DB: db}
 		opts.ClassificationSettings = classification.Repository{DB: db}
+		opts.ManualTitleTest = parser.ManualTitleService{DB: db, Classifier: router}
+		opts.ClassificationDashboard = parser.ClassificationDashboardRepository{DB: db}
 		opts.Vacancies = vacancies.Repository{DB: db}
 		opts.VacancyDetails = vacancies.Repository{DB: db}
 		opts.VacancyExports = vacancies.Repository{DB: db}
+		opts.VacancyImports = vacancies.Repository{DB: db}
 		opts.CompanyExports = catalog.Repository{DB: db}
+		opts.CompanySourceExports = catalog.Repository{DB: db}
 		opts.CompanyImports = catalog.Repository{DB: db}
 		opts.CatalogRatings = catalog.Repository{DB: db}
 		opts.VacancyRelevance = parser.ManualRelevanceService{DB: db, Generator: aiproviders.NewGenerator(openAI, router)}
