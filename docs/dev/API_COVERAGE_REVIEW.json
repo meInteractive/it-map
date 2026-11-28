@@ -656,9 +656,13 @@
     {
       "id": "classification",
       "implementation": "partial",
-      "level": "GET settings + PUT root enabled/prompt CAS: Go HTTP, disposable MariaDB and strict access checks",
-      "gap": "POST /api/classification/test, JEV jobs/resume, реальное выполнение классификации, полный legacy JS→Go golden и UI live-smoke ещё не приняты.",
+      "level": "Go HTTP: настройки, CAS промтов и ручная проверка заголовка",
+      "gap": "Пакетные задания JEV, полное сравнение JS и Go и проверка опубликованного интерфейса остаются открытыми.",
       "evidence": [
+        {
+          "file": "internal/httpapi/classification_test_route_test.go",
+          "symbol": "TestManualTitleRoute"
+        },
         {
           "file": "internal/httpapi/classification_settings_routes_test.go",
           "symbol": "TestClassificationSettingsHTTPIsAdminOnlyAndDoesNotCallProviders"
@@ -862,7 +866,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "d4ca055baef161aa350cc2ca2ebcbe95c7ae962181d81f20cf6b962a674d858f",
+    "internal/httpapi/handler.go": "51ee98240412a0ab43fbe1430858adfca52efd4af12388a8699058f22da083ea",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
