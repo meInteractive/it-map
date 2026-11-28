@@ -1,4 +1,4 @@
-// Package roles provides read-only vacancy-role projections for the migration.
+// Package roles manages the vacancy-role catalog.
 package roles
 
 import (
@@ -43,12 +43,20 @@ func (r Repository) Read(ctx context.Context) (Catalog, error) {
 	if r.DB == nil {
 		return Catalog{}, errors.New("vacancy role database unavailable")
 	}
+	return readCatalog(ctx, r.DB)
+}
+
+type catalogReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func readCatalog(ctx context.Context, reader catalogReader) (Catalog, error) {
 	const q = `SELECT r.id,r.stable_key,r.name,r.parent_id,r.sort_order,
  (SELECT COUNT(DISTINCT a.vacancy_id) FROM vacancy_role_assignments AS a WHERE a.role_id=r.id) AS usageCount,
  (SELECT COUNT(*) FROM vacancy_roles AS child WHERE child.parent_id=r.id) AS childCount
  FROM vacancy_roles AS r
  ORDER BY (r.parent_id IS NOT NULL),r.parent_id,r.sort_order,r.id`
-	rows, err := r.DB.QueryContext(ctx, q)
+	rows, err := reader.QueryContext(ctx, q)
 	if err != nil {
 		return Catalog{}, err
 	}

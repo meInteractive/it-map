@@ -79,6 +79,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.ChannelWrites = channels.Repository{DB: db, CatalogSources: backup.StoredCatalogSourceURLs}
 		opts.Contacts = contacts.Repository{DB: db, CatalogNames: backup.StoredCatalogNames}
 		opts.Roles = roles.Repository{DB: db}
+		opts.RoleWrites = roles.Repository{DB: db}
 		opts.ClassificationSettings = classification.Repository{DB: db}
 		opts.ManualTitleTest = parser.ManualTitleService{DB: db, Classifier: router}
 		opts.ClassificationDashboard = parser.ClassificationDashboardRepository{DB: db}

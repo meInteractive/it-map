@@ -45,6 +45,7 @@ type Options struct {
 	ChannelWrites        ChannelWriter
 	Contacts             HiringContactStore
 	Roles                RoleReader
+	RoleWrites           RoleWriter
 	ClassificationSettings ClassificationSettingsStore
 	ManualTitleTest      ManualTitleTester
 	ClassificationDashboard ClassificationDashboardReader
@@ -317,6 +318,9 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 			mux.HandleFunc("GET /api/vacancies/{id}", VacancyDetailHandler(opts.Auth, opts.VacancyDetails))
 		}
 		mux.HandleFunc("GET /api/vacancy-roles", VacancyRoleHandler(opts.Auth, opts.Roles, "all"))
+		mux.HandleFunc("POST /api/vacancy-roles", vacancyRoleWriteHandler(opts.Auth, opts.RoleWrites))
+		mux.HandleFunc("PUT /api/vacancy-roles/{id}", vacancyRoleWriteHandler(opts.Auth, opts.RoleWrites))
+		mux.HandleFunc("DELETE /api/vacancy-roles/{id}", vacancyRoleWriteHandler(opts.Auth, opts.RoleWrites))
 		mux.HandleFunc("GET /api/vacancy-roles/roots", VacancyRoleHandler(opts.Auth, opts.Roles, "roots"))
 		mux.HandleFunc("GET /api/vacancy-roles/leaves", VacancyRoleHandler(opts.Auth, opts.Roles, "leaves"))
 		mux.HandleFunc("GET /api/vacancy-roles/{id}/descendants", VacancyRoleHandler(opts.Auth, opts.Roles, "descendants"))
