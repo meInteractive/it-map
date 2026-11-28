@@ -713,9 +713,13 @@
     {
       "id": "vacancy-import",
       "implementation": "partial",
-      "level": "Go HTTP: кандидаты с полным текстом, пакеты и история операций",
-      "gap": "Ручные preview/role assignment/confirm/run остаются открытыми.",
+      "level": "Go HTTP: кандидаты, предпросмотр дублей, конечные роли, подтверждение, выполнение и история импорта",
+      "gap": "Ручной импорт ограничен компаниями с поддерживаемыми источниками Go. Приёмка через опубликованный интерфейс остаётся открытой.",
       "evidence": [
+        {
+          "file": "internal/httpapi/manual_import_routes_test.go",
+          "symbol": "TestManualImportRoutes"
+        },
         {
           "file": "internal/httpapi/parser_import_read_routes_test.go",
           "symbol": "TestParserImportReadRoutes"
@@ -886,7 +890,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "b42128e3087a22ec679985bdcadd7b9c107b950c274953172315ae8ebe4542d6",
+    "internal/httpapi/handler.go": "23940ffeab4c9cddbd1d566e09909866062f86d74f2536ce4a9bbbc05cdd4d9b",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

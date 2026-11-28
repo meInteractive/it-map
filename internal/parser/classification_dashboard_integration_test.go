@@ -5,6 +5,7 @@ package parser
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -209,6 +210,149 @@ func TestMariaDBClassificationDashboardDisposable(t *testing.T) {
 		if err != nil || batch.State != "completed" || batch.Completed != 1 {
 			t.Fatalf("неверное завершение: %+v %v", batch, err)
 		}
+	})
+
+	t.Run("manual-import", func(t *testing.T) {
+		const url = "https://careers.example.org/jobs/synthetic"
+		const title = "Синтетическая вакансия"
+		const body = "Описание тестовой вакансии. Команда проектирует и поддерживает сервисы, проверяет результаты и улучшает производительность."
+		const stamp = "2026-01-01T00:00:00.000Z"
+		exec("UPDATE vacancy_candidates SET canonical_url=?,source_url='https://careers.example.org/jobs' WHERE id=?", url, candidateID)
+		exec("INSERT INTO vacancy_roles(id,stable_key,name,parent_id) VALUES(3,'synthetic-leaf','Конечная роль',1)")
+		exec("INSERT INTO app_catalog(id,data_json) VALUES(1,?)", `{"companies":[{"name":"Синтетическая компания","jobs":[]}],"agencies":[]}`)
+		exec(`INSERT INTO vacancy_raw_snapshots(id,candidate_id,source_url,final_url,markdown_raw,content_hash,fetched_at,firecrawl_mode,content_status,diagnostics,created_at)
+			VALUES('synthetic-snapshot',?,?,?,?,?,?,'free','valid','{}',?)`, candidateID, url, url, body, stageHash(body), stamp, stamp)
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config, err := readExtractionSettings(ctx, tx, extractionSnapshot{}, false)
+		tx.Rollback()
+		if err != nil {
+			t.Fatal(err)
+		}
+		extraction := map[string]any{"title": title, "description_md": body}
+		for _, field := range []string{"employer_name", "location", "work_format", "employment_type", "level", "salary_from", "salary_to", "salary_currency", "salary_period", "salary_tax_type", "responsibilities", "requirements", "conditions", "published_at", "language"} {
+			extraction[field] = nil
+		}
+		extraction["level"] = "Middle"
+		raw, err := json.Marshal(extraction)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(`INSERT INTO vacancy_extractions(id,candidate_id,snapshot_id,provider,model_id,config_hash,prompt_version,schema_version,extracted_data,processed_at,duration_ms,status)
+			VALUES('synthetic-extract',?,'synthetic-snapshot',?,'synthetic',?,?,?, ?,?,1,'success')`,
+			candidateID, config.Config.Provider, config.ConfigHash, config.PromptHash, ExtractionSchemaVersion, string(raw), stamp)
+		repo := ManualImportRepository{DB: db}
+		const requestID = "55555555-5555-4555-8555-555555555555"
+		input := ManualImportPreviewInput{CandidateIDs: []int64{candidateID}, RequestID: requestID}
+		missing, err := repo.Preview(ctx, generation, input)
+		if err != nil || missing.Plans[0].Code != "roles_pending" {
+			t.Fatalf("не показано отсутствие ролей: %+v %v", missing, err)
+		}
+		queued, err := repo.QueueRoles(ctx, generation, candidateID)
+		if err != nil || queued.Queued != 1 {
+			t.Fatalf("роли не поставлены в очередь: %+v %v", queued, err)
+		}
+		tx, err = db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings, err := readManualDetailSettings(ctx, tx)
+		if err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		p, err := readManualImportCandidate(ctx, tx, generation, candidateID, settings)
+		tx.Rollback()
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := p.snapshot
+		exec(`INSERT INTO vacancy_role_results(id,candidate_id,snapshot_id,input_hash,tree_hash,prompt_version,config_hash,model_id,provider,role_ids,status,processed_at,duration_ms)
+			VALUES('synthetic-roles',?,'synthetic-snapshot',?,?,?,?,'synthetic',?,'[3]','success',?,1)`,
+			candidateID, l.InputHash, l.TreeHash, l.PromptHash, l.ConfigHash, l.Config.Provider, stamp)
+		exec("INSERT INTO company_crm(company_name) VALUES('Синтетическая компания')")
+		exec(`INSERT INTO company_vacancies(id,company_name,entity_type,url,title,description_md)
+			VALUES(41,'Синтетическая компания','company','https://other.example.org/jobs/1',?,'Ручное описание')`, title)
+		duplicates, err := repo.Preview(ctx, generation, input)
+		if err != nil || duplicates.Plans[0].Status != "possible_duplicate" || duplicates.Plans[0].PossibleDuplicates[0].ID != 41 {
+			t.Fatalf("дубль не показан: %+v %v", duplicates, err)
+		}
+		target := int64(41)
+		input.Resolutions = map[string]ImportResolution{"3": {ExistingVacancyID: &target}}
+		preview, err := repo.Preview(ctx, generation, input)
+		if err != nil || preview.Plans[0].Status != "update" {
+			t.Fatalf("предпросмотр: %+v %v", preview, err)
+		}
+		if _, err := repo.Run(ctx, generation, preview.Batch.ID); !errors.Is(err, ErrManualImportConfirmation) {
+			t.Fatalf("запуск без подтверждения: %v", err)
+		}
+		exec("UPDATE company_vacancies SET description_md='Изменено после просмотра' WHERE id=41")
+		stale, err := repo.Confirm(ctx, generation, preview.Batch.ID)
+		if err != nil || stale.Completed != 0 || stale.State != "completed" {
+			t.Fatalf("устаревший план выполнен: %+v %v", stale, err)
+		}
+		preview, err = repo.Preview(ctx, generation, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done, err := repo.Confirm(ctx, generation, preview.Batch.ID)
+		if err != nil || done.Completed != 1 {
+			t.Fatalf("импорт не выполнен: %+v %v", done, err)
+		}
+		replayed, err := repo.Confirm(ctx, generation, preview.Batch.ID)
+		if err != nil || replayed.Completed != 1 {
+			t.Fatalf("повтор подтверждения: %+v %v", replayed, err)
+		}
+		var description string
+		var linked int64
+		if err := db.QueryRowContext(ctx, "SELECT description_md FROM company_vacancies WHERE id=41").Scan(&description); err != nil || description != "Изменено после просмотра" {
+			t.Fatalf("ручное описание изменилось: %q %v", description, err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT main_vacancy_id FROM vacancy_candidates WHERE id=?", candidateID).Scan(&linked); err != nil || linked != 41 {
+			t.Fatalf("нет связи с карточкой: %d %v", linked, err)
+		}
+		history, err := (CandidateImportReader{DB: db}).ImportHistory(ctx, candidateID)
+		if err != nil || len(history) != 2 || history[0].BatchID == nil || *history[0].BatchID != preview.Batch.ID {
+			t.Fatalf("неверная история: %+v %v", history, err)
+		}
+		const otherURL = "https://careers.example.org/jobs/another"
+		exec(`INSERT INTO vacancy_candidates(id,creation_token,company_id,title_raw,title_hash,acquisition_method,source_id,source_url,vacancy_url,canonical_url,first_seen_at,last_seen_at,created_at,updated_at)
+			SELECT 4,UUID(),company_id,title_raw,title_hash,acquisition_method,source_id,source_url,?,?,first_seen_at,last_seen_at,created_at,updated_at FROM vacancy_candidates WHERE id=3`, otherURL, otherURL)
+		exec(`INSERT INTO vacancy_classification_attempts(id,candidate_id,title_raw,title_hash,title_revision,model_key,model_id,requested_roles_json,errors_json,outcome,classified_at,duration_ms)
+			SELECT 'second-attempt',4,title_raw,title_hash,title_revision,model_key,model_id,requested_roles_json,errors_json,outcome,classified_at,duration_ms FROM vacancy_classification_attempts WHERE id='success'`)
+		exec(`INSERT INTO vacancy_classifications(candidate_id,attempt_id,root_role_id,root_role_name,decision,model_key,model_id,prompt_version,prompt_revision,title_hash,title_revision,classified_at)
+			SELECT 4,'second-attempt',root_role_id,root_role_name,decision,model_key,model_id,prompt_version,prompt_revision,title_hash,title_revision,classified_at FROM vacancy_classifications WHERE candidate_id=3`)
+		exec(`INSERT INTO vacancy_raw_snapshots(id,candidate_id,source_url,final_url,markdown_raw,content_hash,fetched_at,firecrawl_mode,content_status,diagnostics,created_at)
+			SELECT 'second-snapshot',4,?,?,markdown_raw,content_hash,fetched_at,firecrawl_mode,content_status,diagnostics,created_at FROM vacancy_raw_snapshots WHERE id='synthetic-snapshot'`, otherURL, otherURL)
+		exec(`INSERT INTO vacancy_extractions(id,candidate_id,snapshot_id,provider,model_id,config_hash,prompt_version,schema_version,extracted_data,processed_at,duration_ms,status)
+			SELECT 'second-extract',4,'second-snapshot',provider,model_id,config_hash,prompt_version,schema_version,extracted_data,processed_at,duration_ms,status FROM vacancy_extractions WHERE id='synthetic-extract'`)
+		tx, err = db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err = readManualImportCandidate(ctx, tx, generation, 4, settings)
+		tx.Rollback()
+		if err != nil {
+			t.Fatal(err)
+		}
+		l = p.snapshot
+		exec(`INSERT INTO vacancy_role_results(id,candidate_id,snapshot_id,input_hash,tree_hash,prompt_version,config_hash,model_id,provider,role_ids,status,processed_at,duration_ms)
+			VALUES('second-roles',4,'second-snapshot',?,?,?,?,'synthetic',?,'[3]','success',?,1)`, l.InputHash, l.TreeHash, l.PromptHash, l.ConfigHash, l.Config.Provider, stamp)
+		create, err := repo.Preview(ctx, generation, ManualImportPreviewInput{CandidateIDs: []int64{4},
+			RequestID: "66666666-6666-4666-8666-666666666666", Resolutions: map[string]ImportResolution{"4": {CreateNew: true}}})
+		if err != nil || create.Plans[0].Status != "create" {
+			t.Fatalf("не удалось подтвердить отдельную публикацию: %+v %v", create, err)
+		}
+		done, err = repo.Confirm(ctx, generation, create.Batch.ID)
+		if err != nil || done.Completed != 1 {
+			t.Fatalf("отдельная вакансия не создана: %+v %v", done, err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT main_vacancy_id FROM vacancy_candidates WHERE id=4").Scan(&linked); err != nil || linked == 41 {
+			t.Fatalf("не создана новая карточка: %d %v", linked, err)
+		}
+
 	})
 
 }

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"itmap/internal/vacancies"
 )
 
 var ErrImportBlocked = errors.New("vacancy import needs manual resolution")
@@ -44,26 +46,43 @@ func importNonempty(v string) any {
 	return v
 }
 
-func writeVacancyImport(ctx context.Context, tx *sql.Tx, j Job, company, url, canonical string, namespace, external sql.NullString, s leafSnapshot, leaf *leafCache) (HHImportResult, error) {
+var importFields = []string{"url", "title", "description_md", "salary_from", "salary_to", "level", "published_at"}
+
+type importMutation struct {
+	target            int64
+	keys              []string
+	input             vacancies.Input
+	metadata          map[string]any
+	incoming, current []any
+	plans             []importFieldPlan
+}
+
+func prepareImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url, canonical string, s leafSnapshot, leaf *leafCache, resolution *ImportResolution) (importMutation, error) {
 	target, keys, err := readImportTarget(ctx, tx, *j.CandidateID, canonical, *j.SourceID == "hh")
 	if err != nil {
-		return HHImportResult{}, err
+		return importMutation{}, err
 	}
 	if err = checkImportCatalog(ctx, tx, company); err != nil {
-		return HHImportResult{}, err
+		return importMutation{}, err
 	}
 	normalized, err := NormalizeExtraction(s.ExtractCache.Data, s.Extraction.Snapshot.Markdown)
 	if err != nil || len(normalized.Corrections) != 0 {
-		return HHImportResult{}, ErrSnapshotInvalid
+		return importMutation{}, ErrSnapshotInvalid
 	}
 	input, err := mapImportExtraction(company, url, s.Extraction.Snapshot.FetchedAt, leaf.IDs, normalized.Data)
 	if err != nil {
-		return HHImportResult{}, err
+		return importMutation{}, err
 	}
 	if target == 0 && *j.SourceID == "hh" {
 		target, err = readImportContentTarget(ctx, tx, company, canonical, input.Title, input.DescriptionMD)
 		if err != nil {
-			return HHImportResult{}, err
+			return importMutation{}, err
+		}
+	}
+	if resolution != nil {
+		target, err = resolveManualImportTarget(ctx, tx, target, company, canonical, input.Title, input.DescriptionMD, *resolution)
+		if err != nil {
+			return importMutation{}, err
 		}
 	}
 	var main importMain
@@ -71,10 +90,10 @@ func writeVacancyImport(ctx context.Context, tx *sql.Tx, j Job, company, url, ca
 	if existing {
 		err = tx.QueryRowContext(ctx, "SELECT id,company_name,entity_type,url,title,description_md,salary_from,salary_to,level,published_at FROM company_vacancies WHERE id=? FOR UPDATE", target).Scan(&main.ID, &main.Company, &main.Entity, &main.URL, &main.Title, &main.Description, &main.SalaryFrom, &main.SalaryTo, &main.Level, &main.Published)
 		if err != nil || main.Company != company || main.Entity != "company" {
-			return HHImportResult{}, ErrImportIdentityConflict
+			return importMutation{}, ErrImportIdentityConflict
 		}
 	}
-	fields := []string{"url", "title", "description_md", "salary_from", "salary_to", "level", "published_at"}
+	fields := importFields
 	incoming := []any{input.URL, input.Title, input.DescriptionMD, ptrSalary(input.SalaryFrom), ptrSalary(input.SalaryTo), importNonempty(input.Level), importNonempty(input.PublishedAt)}
 	current := []any{nil, nil, nil, nil, nil, nil, nil}
 	if existing {
@@ -87,12 +106,29 @@ func writeVacancyImport(ctx context.Context, tx *sql.Tx, j Job, company, url, ca
 		if existing {
 			err = tx.QueryRowContext(ctx, "SELECT value_json,manual FROM vacancy_parser_fields WHERE vacancy_id=? AND field=? FOR UPDATE", target, field).Scan(&ledger, &manual)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return HHImportResult{}, ErrSettingsStorage
+				return importMutation{}, ErrSettingsStorage
 			}
 		}
 		plans[i] = planImportField(current[i], incoming[i], existing, manual != 0, ledger)
 	}
 	plans[3], plans[4] = protectImportSalary(plans[3], plans[4], current[3], current[4])
+	return importMutation{target, keys, input, normalized.Data, incoming, current, plans}, nil
+}
+
+func writeVacancyImport(ctx context.Context, tx *sql.Tx, j Job, company, url, canonical string, namespace, external sql.NullString, s leafSnapshot, leaf *leafCache) (HHImportResult, error) {
+	mutation, err := prepareImportMutation(ctx, tx, j, company, url, canonical, s, leaf, nil)
+	if err != nil {
+		return HHImportResult{}, err
+	}
+	return applyImportMutation(ctx, tx, j, company, url, canonical, namespace, external, s, leaf, mutation, nil)
+}
+
+func applyImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url, canonical string, namespace, external sql.NullString, s leafSnapshot, leaf *leafCache, mutation importMutation, batch *string) (HHImportResult, error) {
+	target, keys, input, normalized := mutation.target, mutation.keys, mutation.input, mutation.metadata
+	incoming, current, plans := mutation.incoming, mutation.current, mutation.plans
+	existing := target != 0
+	fields := importFields
+	var err error
 	if _, err = tx.ExecContext(ctx, "INSERT INTO company_crm(company_name) VALUES(?) ON DUPLICATE KEY UPDATE company_name=VALUES(company_name)", company); err != nil {
 		return HHImportResult{}, ErrSettingsStorage
 	}
@@ -166,21 +202,7 @@ func writeVacancyImport(ctx context.Context, tx *sql.Tx, j Job, company, url, ca
 				}
 			}
 		}
-		metadata := map[string]any{}
-		for k, v := range normalized.Data {
-			switch k {
-			case "title", "description_md", "salary_from", "salary_to", "level", "published_at":
-			default:
-				metadata[k] = v
-			}
-		}
-		if input.Level == "" && normalized.Data["level"] != nil {
-			metadata["level"] = normalized.Data["level"]
-		}
-		if normalized.Data["salary_currency"] != "RUB" || normalized.Data["salary_period"] != "month" {
-			metadata["salary_from"] = normalized.Data["salary_from"]
-			metadata["salary_to"] = normalized.Data["salary_to"]
-		}
+		metadata := importUnmappedMetadata(normalized, input.Level)
 		raw, err := json.Marshal(metadata)
 		if err != nil {
 			return HHImportResult{}, ErrSettingsStorage
@@ -237,10 +259,29 @@ func writeVacancyImport(ctx context.Context, tx *sql.Tx, j Job, company, url, ca
 	if err != nil {
 		return HHImportResult{}, ErrSettingsStorage
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO vacancy_import_operations(id,candidate_id,vacancy_id,action,status,processed_at,input_hash,changes_json) VALUES(?,?,?,?,'success',?,?,?)", j.ID, j.CandidateID, target, action, at, s.InputHash, string(receiptBytes)); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO vacancy_import_operations(id,candidate_id,vacancy_id,batch_id,action,status,processed_at,input_hash,changes_json) VALUES(?,?,?,?,?,'success',?,?,?)", j.ID, j.CandidateID, target, batch, action, at, s.InputHash, string(receiptBytes)); err != nil {
 		return HHImportResult{}, ErrSettingsStorage
 	}
 	return HHImportResult{*j.CandidateID, target, action, false}, nil
+}
+
+func importUnmappedMetadata(normalized map[string]any, level string) map[string]any {
+	metadata := map[string]any{}
+	for k, v := range normalized {
+		switch k {
+		case "title", "description_md", "salary_from", "salary_to", "level", "published_at":
+		default:
+			metadata[k] = v
+		}
+	}
+	if level == "" && normalized["level"] != nil {
+		metadata["level"] = normalized["level"]
+	}
+	if normalized["salary_currency"] != "RUB" || normalized["salary_period"] != "month" {
+		metadata["salary_from"] = normalized["salary_from"]
+		metadata["salary_to"] = normalized["salary_to"]
+	}
+	return metadata
 }
 
 // Каталог старых вакансий должен быть перенесён до первого импорта компании.
@@ -289,20 +330,28 @@ func checkImportCatalog(ctx context.Context, tx *sql.Tx, company string) error {
 	return nil
 }
 
-func writeImportRoles(ctx context.Context, tx *sql.Tx, target, candidate int64, auto []int64) (bool, error) {
+type importRoleMutation struct {
+	Names, Paths                  map[int64]string
+	Old, Owned, Automatic, Result map[int64]bool
+	Changed                       bool
+}
+
+func prepareImportRoles(ctx context.Context, tx *sql.Tx, target int64, auto []int64) (importRoleMutation, error) {
 	catalog, err := leafRoleCatalog(ctx, tx)
 	if err != nil {
-		return false, err
+		return importRoleMutation{}, err
 	}
 	roleNames := map[int64]string{}
+	rolePaths := map[int64]string{}
 	for _, r := range catalog.Leaves {
 		roleNames[r.ID] = r.Name
+		rolePaths[r.ID] = r.Path
 	}
 	old := map[int64]bool{}
 	owned := map[int64]bool{}
 	rows, err := tx.QueryContext(ctx, "SELECT role_id FROM vacancy_role_assignments WHERE vacancy_id=? ORDER BY role_id FOR UPDATE", target)
 	if err != nil {
-		return false, ErrSettingsStorage
+		return importRoleMutation{}, ErrSettingsStorage
 	}
 	for rows.Next() {
 		var id int64
@@ -316,11 +365,11 @@ func writeImportRoles(ctx context.Context, tx *sql.Tx, target, candidate int64, 
 	}
 	rows.Close()
 	if err != nil {
-		return false, ErrSettingsStorage
+		return importRoleMutation{}, ErrSettingsStorage
 	}
 	rows, err = tx.QueryContext(ctx, "SELECT role_id FROM vacancy_parser_roles WHERE vacancy_id=? FOR UPDATE", target)
 	if err != nil {
-		return false, ErrSettingsStorage
+		return importRoleMutation{}, ErrSettingsStorage
 	}
 	for rows.Next() {
 		var id int64
@@ -334,17 +383,17 @@ func writeImportRoles(ctx context.Context, tx *sql.Tx, target, candidate int64, 
 	}
 	rows.Close()
 	if err != nil {
-		return false, ErrSettingsStorage
+		return importRoleMutation{}, ErrSettingsStorage
 	}
 	automatic := map[int64]bool{}
 	for _, id := range auto {
 		if _, ok := roleNames[id]; !ok {
-			return false, ErrCandidateChanged
+			return importRoleMutation{}, ErrCandidateChanged
 		}
 		automatic[id] = true
 	}
 	if len(automatic) == 0 {
-		return false, ErrCandidateChanged
+		return importRoleMutation{}, ErrCandidateChanged
 	}
 	result := map[int64]bool{}
 	for id := range old {
@@ -356,11 +405,11 @@ func writeImportRoles(ctx context.Context, tx *sql.Tx, target, candidate int64, 
 		result[id] = true
 	}
 	if len(result) > 12 {
-		return false, ErrImportBlocked
+		return importRoleMutation{}, ErrImportBlocked
 	}
 	for id := range result {
 		if _, ok := roleNames[id]; !ok {
-			return false, ErrImportBlocked
+			return importRoleMutation{}, ErrImportBlocked
 		}
 	}
 	changed := len(result) != len(old)
@@ -372,6 +421,15 @@ func writeImportRoles(ctx context.Context, tx *sql.Tx, target, candidate int64, 
 			}
 		}
 	}
+	return importRoleMutation{roleNames, rolePaths, old, owned, automatic, result, changed}, nil
+}
+
+func writeImportRoles(ctx context.Context, tx *sql.Tx, target, candidate int64, auto []int64) (bool, error) {
+	p, err := prepareImportRoles(ctx, tx, target, auto)
+	if err != nil {
+		return false, err
+	}
+	roleNames, old, owned, automatic, result, changed := p.Names, p.Old, p.Owned, p.Automatic, p.Result, p.Changed
 	if _, err = tx.ExecContext(ctx, "DELETE FROM vacancy_parser_roles WHERE vacancy_id=? AND candidate_id=?", target, candidate); err != nil {
 		return false, ErrSettingsStorage
 	}

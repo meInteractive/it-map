@@ -2239,7 +2239,7 @@
     {
       "id": "3ad15c5f74f67121",
       "file": "frontend/features/settings/VacancyImport.tsx",
-      "line": 361,
+      "line": 367,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2255,7 +2255,7 @@
     {
       "id": "0f4e86be1bafb93f",
       "file": "frontend/features/settings/VacancyImport.tsx",
-      "line": 401,
+      "line": 407,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
