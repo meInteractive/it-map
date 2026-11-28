@@ -776,11 +776,15 @@
     {
       "id": "exports",
       "implementation": "partial",
-      "level": "Go XLSX export вакансий и компаний, HTTP unit и MariaDB synthetic read",
-      "gap": "Отдельные Excel-выгрузки источников и отзывов ещё не перенесены.",
+      "level": "Go XLSX export вакансий, компаний, источников вакансий и отзывов, HTTP unit и MariaDB synthetic read",
+      "gap": "Скачивание отдельных выгрузок источников и отзывов через опубликованный интерфейс требует проверки.",
       "evidence": [
         {
           "file": "internal/httpapi/handler.go"
+        },
+        {
+          "file": "internal/httpapi/vacancy_export_test.go",
+          "symbol": "TestCompanySourceExportRoutes"
         },
         {
           "file": "frontend/features/settings/Settings.tsx"
@@ -858,7 +862,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "77d421ccc9d930efd95e492895a56db4220fc4551d7773745502fcff26c9f38c",
+    "internal/httpapi/handler.go": "d4ca055baef161aa350cc2ca2ebcbe95c7ae962181d81f20cf6b962a674d858f",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

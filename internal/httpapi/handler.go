@@ -53,6 +53,7 @@ type Options struct {
 	VacancyExports       VacancyExporter
 	VacancyImports       VacancyImporter
 	CompanyExports       CompanyExporter
+	CompanySourceExports CompanySourceExporter
 	CompanyImports       CompanyImporter
 	CatalogRatings       CatalogRatingWriter
 	VacancyCreates       ManualVacancyCreator
@@ -290,6 +291,8 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("/api/exports/vacancies", vacancyExportHandler(opts.Auth, opts.VacancyExports))
 		mux.HandleFunc("POST /api/vacancies/import", vacancyImportHandler(opts.Auth, opts.VacancyImports))
 		mux.HandleFunc("/api/exports/companies", companyExportHandler(opts.Auth, opts.CompanyExports))
+		mux.HandleFunc("/api/exports/companies-vacancies", companyVacancySourcesExportHandler(opts.Auth, opts.CompanySourceExports))
+		mux.HandleFunc("/api/exports/companies-reviews", companyReviewSourcesExportHandler(opts.Auth, opts.CompanySourceExports))
 		if opts.VacancyCreates != nil {
 			mux.HandleFunc("POST /api/vacancies", ManualVacancyCreateHandler(opts.Auth, opts.VacancyCreates))
 		}
