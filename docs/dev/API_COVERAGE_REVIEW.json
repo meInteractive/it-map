@@ -114,6 +114,11 @@
       "evidence": [
         {
           "file": "internal/storage/vacancy_create_http_test.go",
+          "symbol": "TestMariaDBVacancyImportHTTPDisposable",
+          "required": true
+        },
+        {
+          "file": "internal/storage/vacancy_create_http_test.go",
           "symbol": "TestMariaDBVacancyCreateHTTPDisposable",
           "required": true
         },
@@ -853,7 +858,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "f6f0d1567507e301621bc27b5c7a6acd2646ba5efc6535b7b38c9d690563824f",
+    "internal/httpapi/handler.go": "77d421ccc9d930efd95e492895a56db4220fc4551d7773745502fcff26c9f38c",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
