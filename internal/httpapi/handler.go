@@ -94,6 +94,7 @@ type Options struct {
 	BackupExports        BackupExporter
 	BackupRestores       BackupRestorer
 	SchedulerRunRead     SchedulerRunReader
+	ParserImportRead      ParserImportReadStore
 	SchedulerCycle       SchedulerCycleRunner
 	SchedulerTick        SchedulerTickRunner
 	SchedulerProbe       SchedulerProbeRunner
@@ -145,6 +146,8 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("/api/classification/test", manualTitleTestHandler(opts.Auth, opts.ManualTitleTest))
 		mux.HandleFunc("GET /api/classification/jobs", classificationDashboardHandler(opts.Auth, opts.ClassificationDashboard, false))
 		mux.HandleFunc("GET /api/classification/jobs/{id}", classificationDashboardHandler(opts.Auth, opts.ClassificationDashboard, true))
+		mux.HandleFunc("GET /api/vacancy-import", parserImportReadHandler(opts.Auth, opts.ParserImportRead, false))
+		mux.HandleFunc("GET /api/vacancy-import/history/{id}", parserImportReadHandler(opts.Auth, opts.ParserImportRead, true))
 		mux.HandleFunc("/api/classification/roles/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "roles"))
 		mux.HandleFunc("/api/classification/prompts/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "prompts"))
 		mux.HandleFunc("GET /api/hh/professional-roles", HHProfessionalRolesHandler(opts.Auth, opts.HHProfessionalRoles))
