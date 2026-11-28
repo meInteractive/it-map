@@ -241,9 +241,13 @@
     {
       "id": "vacancy-roles",
       "implementation": "partial",
-      "level": "Source GET tree/roots/leaves/descendants и строгие ID:166 HTTP frames +166 SELECT-only MariaDB HTTP, GO-341",
-      "gap": "POST/PUT/DELETE role management не зарегистрированы; остальные методы/URL вне bounded GET paths и полная GO-011/GO-002 отдельно.",
+      "level": "Source GET tree/roots/leaves/descendants и запись Go HTTP + MariaDB",
+      "gap": "POST/PUT/DELETE подключены. Проверка записи через опубликованный интерфейс и полная GO-011 остаются открытыми.",
       "evidence": [
+        {
+          "file": "internal/httpapi/role_write_routes_test.go",
+          "symbol": "TestRoleWriteRoutes"
+        },
         {
           "file": "internal/httpapi/role_routes_test.go",
           "symbol": "TestVacancyRoleRoutes"
@@ -853,7 +857,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "f6f0d1567507e301621bc27b5c7a6acd2646ba5efc6535b7b38c9d690563824f",
+    "internal/httpapi/handler.go": "d3bd690fd526934c6a6735432055e70984a9f7276cd16f8bfec7e7cdc98338dc",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
