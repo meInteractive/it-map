@@ -98,6 +98,7 @@ type Options struct {
 	BackupRestores       BackupRestorer
 	SchedulerRunRead     SchedulerRunReader
 	ParserImportRead      ParserImportReadStore
+	ManualImports ManualImportStore
 	SchedulerCycle       SchedulerCycleRunner
 	SchedulerTick        SchedulerTickRunner
 	SchedulerProbe       SchedulerProbeRunner
@@ -159,6 +160,11 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("GET /api/classification/jobs/{id}", classificationDashboardHandler(opts.Auth, opts.ClassificationDashboard, true))
 		mux.HandleFunc("GET /api/vacancy-import", parserImportReadHandler(opts.Auth, opts.ParserImportRead, false))
 		mux.HandleFunc("GET /api/vacancy-import/history/{id}", parserImportReadHandler(opts.Auth, opts.ParserImportRead, true))
+		mux.HandleFunc("POST /api/vacancy-import/preview", manualImportHandler(opts.Auth, opts.ManualImports, "preview"))
+		mux.HandleFunc("POST /api/vacancy-import/roles/{id}", manualImportHandler(opts.Auth, opts.ManualImports, "roles"))
+		mux.HandleFunc("GET /api/vacancy-import/batches/{id}", manualImportHandler(opts.Auth, opts.ManualImports, "batch"))
+		mux.HandleFunc("POST /api/vacancy-import/batches/{id}/confirm", manualImportHandler(opts.Auth, opts.ManualImports, "confirm"))
+		mux.HandleFunc("POST /api/vacancy-import/batches/{id}/run", manualImportHandler(opts.Auth, opts.ManualImports, "run"))
 		mux.HandleFunc("/api/classification/roles/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "roles"))
 		mux.HandleFunc("/api/classification/prompts/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "prompts"))
 		mux.HandleFunc("GET /api/hh/professional-roles", HHProfessionalRolesHandler(opts.Auth, opts.HHProfessionalRoles))

@@ -227,11 +227,17 @@ export default function VacancyImport() {
                   lockWhileBusy
                   onSubmit={async () => {
                     const at = epoch.current;
-                    await mutate('/api/vacancy-import/roles/' + p.candidateId, 'POST', {});
+                    const result = await mutate<{ queued: number }>(
+                      '/api/vacancy-import/roles/' + p.candidateId,
+                      'POST',
+                      {},
+                    );
                     if (at === epoch.current) {
                       setPreview(undefined);
                       setMessage(
-                        'Результат определения ролей сохранён. Повторите проверку импорта.',
+                        result.queued
+                          ? 'Определение ролей поставлено в очередь. Повторите проверку после обработки.'
+                          : 'Актуальные роли уже сохранены. Повторите проверку импорта.',
                       );
                     }
                   }}

@@ -67,6 +67,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.SchedulerQueue = parser.QueueRepository{DB: db}
 		opts.SchedulerRunRead = parser.RunReadRepository{DB: db}
 		opts.ParserImportRead = parser.CandidateImportReader{DB: db}
+		opts.ManualImports = parser.ManualImportRepository{DB: db}
 		configureScheduler(&opts, db)
 		opts.BackupExports = backup.Repository{DB: db}
 		opts.BackupRestores = backup.Repository{DB: db}
