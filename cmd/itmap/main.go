@@ -83,6 +83,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.ClassificationSettings = classification.Repository{DB: db}
 		opts.ManualTitleTest = parser.ManualTitleService{DB: db, Classifier: router}
 		opts.ClassificationDashboard = parser.ClassificationDashboardRepository{DB: db}
+		opts.ClassificationJobs = parser.ClassificationDashboardRepository{DB: db}
 		opts.Vacancies = vacancies.Repository{DB: db}
 		opts.VacancyDetails = vacancies.Repository{DB: db}
 		opts.VacancyExports = vacancies.Repository{DB: db}

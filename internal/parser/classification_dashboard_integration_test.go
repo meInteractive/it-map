@@ -74,4 +74,61 @@ func TestMariaDBClassificationDashboardDisposable(t *testing.T) {
 	if _, err := repo.ReadClassificationBatch(ctx, oldID); !errors.Is(err, ErrClassificationJobMissing) {
 		t.Fatalf("пакет из прежнего поколения доступен: %v", err)
 	}
+	exec(`INSERT INTO company_identity(id,company_name) VALUES(1,'Синтетическая компания')`)
+	exec(`UPDATE vacancy_candidates SET company_id=1,source_id='companySite'`)
+	exec(`INSERT INTO firecrawl_settings(id,favorites_only,scheduler_json) VALUES(1,0,'{"enabled":true,"ownerName":"Eugene","sourceIds":["companySite"],"dayBudgetUsd":1,"monthBudgetUsd":2}')`)
+	const intentID = "33333333-3333-4333-8333-333333333333"
+	candidateID := int64(3)
+	input := ClassificationJobInput{RequestID: intentID, CandidateID: &candidateID, Limit: 5, Force: true}
+	if _, err := repo.SubmitClassification(ctx, generation, input); !errors.Is(err, ErrJobInput) {
+		t.Fatalf("принудительный запрос без подтверждения принят: %v", err)
+	}
+	input.Confirmed = true
+	if _, err := repo.SubmitClassification(ctx, "00000000-0000-0000-0000-000000000000", input); !errors.Is(err, ErrSettingsGeneration) {
+		t.Fatalf("принято действие после смены поколения: %v", err)
+	}
+	submission, err := repo.SubmitClassification(ctx, generation, input)
+	if err != nil || submission.Queued != 1 || len(submission.JobIDs) != 1 {
+		t.Fatalf("ошибка постановки: %+v %v", submission, err)
+	}
+	replay, err := repo.SubmitClassification(ctx, generation, input)
+	if err != nil || len(replay.JobIDs) != 1 || replay.JobIDs[0] != submission.JobIDs[0] {
+		t.Fatalf("повтор запроса создал новый пакет: %+v %v", replay, err)
+	}
+	batchID := submission.JobIDs[0]
+	queued, err := repo.ReadClassificationBatch(ctx, batchID)
+	if err != nil || queued.State != "queued" || queued.Selected != 1 || queued.Reason != "" {
+		t.Fatalf("неверное состояние очереди: %+v %v", queued, err)
+	}
+	queuedJob, err := scanJob(db.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM scheduler_jobs WHERE id=?", queued.Items[0].schedulerJobID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := (TitleStageStore{Owner: "Eugene"}).Prepare(ctx, tx, queuedJob)
+	tx.Rollback()
+	if err != nil || plan.Cached != nil || len(plan.TitleRoles) != 1 {
+		t.Fatalf("принудительный пересчёт переиспользовал старое решение: %+v %v", plan, err)
+	}
+	exec("UPDATE scheduler_jobs SET status='failed',reason_code='money_uncertain' WHERE id=?", queuedJob.ID)
+	if err := repo.ResumeClassification(ctx, generation, batchID); !errors.Is(err, ErrClassificationResumeBlocked) {
+		t.Fatalf("разрешён повтор неизвестного результата: %v", err)
+	}
+	exec("UPDATE scheduler_jobs SET reason_code='invalid_output' WHERE id=?", queuedJob.ID)
+	paused, err := repo.ReadClassificationBatch(ctx, batchID)
+	if err != nil || !paused.CanResume || paused.State != "paused" {
+		t.Fatalf("безопасный повтор не отображается: %+v %v", paused, err)
+	}
+	if err := repo.ResumeClassification(ctx, generation, batchID); err != nil {
+		t.Fatalf("безопасное возобновление не удалось: %v", err)
+	}
+	exec("UPDATE scheduler_jobs SET status='completed' WHERE id=?", queuedJob.ID)
+	done, err := repo.ReadClassificationBatch(ctx, batchID)
+	if err != nil || done.State != "completed" || done.Accepted != 1 {
+		t.Fatalf("неверный результат завершённого задания: %+v %v", done, err)
+	}
+
 }

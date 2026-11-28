@@ -661,7 +661,7 @@
     {
       "id": "7596bc34fb2dca2c",
       "file": "frontend/features/settings/CandidateClassification.tsx",
-      "line": 51,
+      "line": 52,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -677,7 +677,7 @@
     {
       "id": "ef642c13896a33a6",
       "file": "frontend/features/settings/CandidateClassification.tsx",
-      "line": 52,
+      "line": 53,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -693,7 +693,7 @@
     {
       "id": "b6e59606e787c6b0",
       "file": "frontend/features/settings/CandidateClassification.tsx",
-      "line": 141,
+      "line": 142,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -709,7 +709,7 @@
     {
       "id": "b5533726689b4abf",
       "file": "frontend/features/settings/CandidateClassification.tsx",
-      "line": 299,
+      "line": 298,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",

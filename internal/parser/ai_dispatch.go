@@ -49,5 +49,9 @@ func (d AIStageDispatcher) Execute(ctx context.Context, lease *JobLease) (AIStag
 	if err != nil {
 		return AIStageOutput{}, err
 	}
+	if lease.Job().Type == "classify_title" && readManualClassificationPayload(lease.Job()).BatchID != "" {
+		// Ручная проверка не запускает следующие платные стадии.
+		executor.Handoff = nil
+	}
 	return executor.Execute(ctx, lease)
 }

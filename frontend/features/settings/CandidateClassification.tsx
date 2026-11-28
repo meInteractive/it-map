@@ -8,6 +8,7 @@ interface Job {
   selected: number;
   completed: number;
   remaining: number;
+  canResume: boolean;
   accepted: number;
   rejected: number;
   errors: number;
@@ -77,7 +78,7 @@ export default function CandidateClassification() {
     return () => clearInterval(timer);
   }, [pending]);
   const available = (sources.data?.sources || []).filter(
-      (s) => !s.agencyId || s.supported !== false,
+      (s) => ['hh', 'companySite', 'getmatch'].includes(s.sourceId) && s.supported !== false,
     ),
     companies = [
       ...new Map(
@@ -257,10 +258,8 @@ export default function CandidateClassification() {
               Обновить классификацию
             </button>
             <p className="resume-hint">
-              Обработка выполняется на сервере независимо от открытой вкладки. Если пакет не успел
-              завершиться в окне фонового выполнения, остаток сохранён: нажмите «Продолжить пакет».
-              До 2 обращений JEV одновременно, до 3 повторов временной ошибки. Firecrawl для
-              классификации не вызывается.
+              Пакеты выполняет Go-воркер по настройкам планировщика. Если задание завершилось
+              ошибкой и его можно повторить, появится кнопка «Продолжить пакет».
             </p>
             {q.data!.jobs.map((job) => (
               <article key={job.id} className="classification-result">
@@ -291,7 +290,7 @@ export default function CandidateClassification() {
                       ' попыток неизвестна, она не включена в сумму.'
                     : 'Сумма по данным API.'}
                 </p>
-                {job.state !== 'completed' && (
+                {job.canResume && (
                   <ActionForm
                     lockWhileBusy
                     disabled={job.state === 'running' || !stats.activeRoles}
