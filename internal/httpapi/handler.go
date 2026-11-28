@@ -46,6 +46,7 @@ type Options struct {
 	Contacts             HiringContactStore
 	Roles                RoleReader
 	ClassificationSettings ClassificationSettingsStore
+	ManualTitleTest      ManualTitleTester
 	HHProfessionalRoles  HHProfessionalRolesReader
 	HHRoleSettings       HHRoleSettingsStore
 	Vacancies            VacancyLister
@@ -138,6 +139,7 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("GET /logout", LogoutHandler())
 		mux.HandleFunc("GET /api/session", SessionHandler(opts.Auth))
 		mux.HandleFunc("/api/classification/settings", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "settings"))
+		mux.HandleFunc("/api/classification/test", manualTitleTestHandler(opts.Auth, opts.ManualTitleTest))
 		mux.HandleFunc("/api/classification/roles/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "roles"))
 		mux.HandleFunc("/api/classification/prompts/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "prompts"))
 		mux.HandleFunc("GET /api/hh/professional-roles", HHProfessionalRolesHandler(opts.Auth, opts.HHProfessionalRoles))
