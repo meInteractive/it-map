@@ -788,10 +788,11 @@
     },
     {
       "id": "catalog-operations",
-      "implementation": "unported",
-      "level": "Legacy UI action only",
-      "gap": "POST recalculate-rating/import agency/companies отдельно; GO-032 остаётся средним.",
+      "implementation": "partial",
+      "level": "Go POST: пересчёт рейтинга компаний и агентств",
+      "gap": "Нужна приёмка на синтетической MariaDB и в рабочем интерфейсе.",
       "evidence": [
+        {"file": "internal/httpapi/catalog_rating_test.go", "symbol": "TestCatalogRatingRoute"},
         {
           "file": "internal/httpapi/handler.go"
         },
@@ -856,7 +857,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "5b44a6b65c29ff0da22b4c222c04d1fc04022f2bee66b17a1b485e6b04dce9a8",
+    "internal/httpapi/handler.go": "ff785793e3bffa36b446d981c8fecb7de88d4b6fac47f86eeb41520fa67a5237",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
