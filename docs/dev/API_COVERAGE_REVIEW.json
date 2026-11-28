@@ -687,10 +687,14 @@
     },
     {
       "id": "vacancy-import",
-      "implementation": "unported",
-      "level": "Legacy importer/provenance contract only",
-      "gap": "preview/role assignment/confirm/run/history и atomic dedup/import/relevance GO-026 ещё не перенесены.",
+      "implementation": "partial",
+      "level": "Go HTTP: кандидаты с полным текстом, пакеты и история операций",
+      "gap": "Ручные preview/role assignment/confirm/run остаются открытыми.",
       "evidence": [
+        {
+          "file": "internal/httpapi/parser_import_read_routes_test.go",
+          "symbol": "TestParserImportReadRoutes"
+        },
         {
           "file": "internal/httpapi/handler.go"
         },
@@ -853,7 +857,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "f6f0d1567507e301621bc27b5c7a6acd2646ba5efc6535b7b38c9d690563824f",
+    "internal/httpapi/handler.go": "305f2dcfbbf05df659060563fa96fb296bae74a339257f61514c8cd7edd2c7ad",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
