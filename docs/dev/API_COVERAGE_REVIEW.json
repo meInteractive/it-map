@@ -660,9 +660,13 @@
     {
       "id": "classification",
       "implementation": "partial",
-      "level": "Go HTTP: настройки, CAS промтов, ручная проверка заголовка, счётчики кандидатов и сохранённые пакеты",
-      "gap": "Запуск и продолжение пакетов JEV и проверка опубликованного интерфейса остаются открытыми.",
+      "level": "Go HTTP: настройки, CAS промтов, ручная проверка заголовка, счётчики и запуск пакетов через Go-воркер",
+      "gap": "Приёмка на опубликованном интерфейсе и перенос продолжения пакетов старого JS-воркера остаются открытыми.",
       "evidence": [
+        {
+          "file": "internal/httpapi/classification_job_actions_test.go",
+          "symbol": "TestClassificationJobWriteRoutes"
+        },
         {
           "file": "internal/httpapi/classification_dashboard_routes_test.go",
           "symbol": "TestClassificationDashboardRoutes"
@@ -878,7 +882,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "0fa8464c66f233471959dd9a53a78142ed72913d1113c563775860228b67884b",
+    "internal/httpapi/handler.go": "2e3139de2f4ec155d8ea2cd82c255ef6c9a1822f2a7a5038bc84ccb8a1efeb91",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

@@ -49,6 +49,7 @@ type ClassificationBatch struct {
 	Reason              string                    `json:"reason"`
 	Selected            int                       `json:"selected"`
 	Completed           int                       `json:"completed"`
+	CanResume           bool                      `json:"canResume"`
 	Remaining           int                       `json:"remaining"`
 	Accepted            int                       `json:"accepted"`
 	Rejected            int                       `json:"rejected"`
@@ -64,12 +65,13 @@ type ClassificationBatch struct {
 }
 
 type ClassificationBatchItem struct {
-	CandidateID int64             `json:"candidateId"`
-	Outcome     string            `json:"outcome"`
-	Status      *string           `json:"status"`
-	Attempts    int               `json:"attempts"`
-	Error       json.RawMessage   `json:"error"`
-	Log         []json.RawMessage `json:"log"`
+	schedulerJobID string
+	CandidateID    int64             `json:"candidateId"`
+	Outcome        string            `json:"outcome"`
+	Status         *string           `json:"status"`
+	Attempts       int               `json:"attempts"`
+	Error          json.RawMessage   `json:"error"`
+	Log            []json.RawMessage `json:"log"`
 }
 
 const currentTitleDecision = `SELECT x.decision FROM vacancy_classifications x
@@ -77,11 +79,13 @@ const currentTitleDecision = `SELECT x.decision FROM vacancy_classifications x
 	AND x.title_hash=c.title_hash AND x.prompt_version=a.prompt_version AND x.model_key=?
 	ORDER BY x.id DESC LIMIT 1`
 
+const activeClassificationPromptSQL = `TRIM(REGEXP_REPLACE(p.markdown,'[[:space:]\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]',''))<>''`
+
 const classificationStatisticsSQL = `WITH active AS (
 	SELECT r.id AS role_id,SHA2(p.markdown,256) AS prompt_version
 	FROM vacancy_roles r JOIN vacancy_role_classification p ON p.role_id=r.id
 	WHERE r.parent_id IS NULL AND p.parsing_enabled=1
-		AND TRIM(REGEXP_REPLACE(p.markdown,'[[:space:]\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]',''))<>''
+		AND ` + activeClassificationPromptSQL + `
 ), projected AS (
 	SELECT c.id,c.main_vacancy_id,
 		EXISTS(SELECT 1 FROM active a WHERE (` + currentTitleDecision + `)='match') AS matched,
@@ -176,6 +180,12 @@ func (r ClassificationDashboardRepository) ReadClassificationDashboard(ctx conte
 	if err := rows.Err(); err != nil {
 		return p, err
 	}
+	rows.Close()
+	for i := range p.Jobs {
+		if err := p.Jobs[i].readSchedulerJobs(ctx, tx); err != nil {
+			return p, err
+		}
+	}
 	return p, tx.Commit()
 }
 
@@ -183,11 +193,26 @@ func (r ClassificationDashboardRepository) ReadClassificationBatch(ctx context.C
 	if r.DB == nil {
 		return ClassificationBatch{}, ErrSettingsStorage
 	}
-	batch, err := scanClassificationBatch(r.DB.QueryRowContext(ctx, classificationBatchQuery+" WHERE j.id=?", id), time.Now().UnixMilli())
-	if errors.Is(err, sql.ErrNoRows) {
-		err = ErrClassificationJobMissing
+	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return ClassificationBatch{}, err
 	}
-	return batch, err
+	defer tx.Rollback()
+	now, err := runClock(ctx, tx)
+	if err != nil {
+		return ClassificationBatch{}, err
+	}
+	batch, err := scanClassificationBatch(tx.QueryRowContext(ctx, classificationBatchQuery+" WHERE j.id=?", id), now)
+	if errors.Is(err, sql.ErrNoRows) {
+		return batch, ErrClassificationJobMissing
+	}
+	if err != nil {
+		return batch, err
+	}
+	if err := batch.readSchedulerJobs(ctx, tx); err != nil {
+		return batch, err
+	}
+	return batch, tx.Commit()
 }
 
 func scanClassificationBatch(row interface{ Scan(...any) error }, now int64) (ClassificationBatch, error) {
@@ -208,7 +233,7 @@ func scanClassificationBatch(row interface{ Scan(...any) error }, now int64) (Cl
 
 func (b *ClassificationBatch) readItems(raw []byte) error {
 	var items []struct {
-		ID int64 `json:"id"`
+		classificationQueueItem
 		ClassificationBatchItem
 	}
 	if err := json.Unmarshal(raw, &items); err != nil || items == nil {
@@ -217,6 +242,7 @@ func (b *ClassificationBatch) readItems(raw []byte) error {
 	for _, entry := range items {
 		item := entry.ClassificationBatchItem
 		item.CandidateID = entry.ID
+		item.schedulerJobID = entry.JobID
 		switch item.Outcome {
 		case "complete":
 			b.Completed++

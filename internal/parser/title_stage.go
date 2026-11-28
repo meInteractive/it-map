@@ -99,12 +99,15 @@ func (s TitleStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (titleSnap
 	}
 
 	x := titleSnapshot{CandidateID: *j.CandidateID}
-	var company, agency sql.NullInt64
+	var company, agency, imported sql.NullInt64
 	var source sql.NullString
-	if e = tx.QueryRowContext(ctx, "SELECT title_raw,title_hash,title_revision,company_id,agency_id,source_id FROM vacancy_candidates WHERE id=? FOR UPDATE", x.CandidateID).Scan(&x.Raw, &x.Hash, &x.Revision, &company, &agency, &source); errors.Is(e, sql.ErrNoRows) {
+	if e = tx.QueryRowContext(ctx, "SELECT title_raw,title_hash,title_revision,company_id,agency_id,source_id,main_vacancy_id FROM vacancy_candidates WHERE id=? FOR UPDATE", x.CandidateID).Scan(&x.Raw, &x.Hash, &x.Revision, &company, &agency, &source, &imported); errors.Is(e, sql.ErrNoRows) {
 		return x, ErrCandidateChanged
 	} else if e != nil {
 		return x, ErrSettingsStorage
+	}
+	if imported.Valid && readManualClassificationPayload(j).BatchID != "" {
+		return x, ErrCandidateChanged
 	}
 	if !utf8.ValidString(x.Raw) || strings.ContainsRune(x.Raw, 0) || utf8.RuneCountInString(x.Raw) > 500 || jsStageTrim(x.Raw) == "" {
 		return x, ErrCandidateChanged
@@ -156,10 +159,18 @@ func (s TitleStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AIStag
 	if e != nil {
 		return AIStagePlan{}, e
 	}
+	manual := readManualClassificationPayload(j)
+	if manual.BatchID != "" {
+		fingerprint, err := manualClassificationInputHash(x)
+		if err != nil || fingerprint != manual.InputHash {
+			return AIStagePlan{}, ErrCandidateChanged
+		}
+	}
 	cached := aiproviders.TitleResult{Results: []aiproviders.TitleDecision{}}
 	for _, role := range x.Roles {
 		var decision, model string
-		e = tx.QueryRowContext(ctx, "SELECT decision,model_id FROM vacancy_classifications WHERE candidate_id=? AND root_role_id=? AND title_hash=? AND title_revision=? AND prompt_version=? AND model_key=? ORDER BY id DESC LIMIT 1 FOR UPDATE", x.CandidateID, role.Role.RoleID, x.Hash, x.Revision, role.Hash, aiproviders.JEVModelID).Scan(&decision, &model)
+		var decisionID int64
+		e = tx.QueryRowContext(ctx, "SELECT decision,model_id,id FROM vacancy_classifications WHERE candidate_id=? AND root_role_id=? AND title_hash=? AND title_revision=? AND prompt_version=? AND model_key=? ORDER BY id DESC LIMIT 1 FOR UPDATE", x.CandidateID, role.Role.RoleID, x.Hash, x.Revision, role.Hash, aiproviders.JEVModelID).Scan(&decision, &model, &decisionID)
 		if errors.Is(e, sql.ErrNoRows) {
 			x.Needed = append(x.Needed, role.Role)
 			continue
@@ -169,6 +180,10 @@ func (s TitleStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AIStag
 		}
 		if decision != "match" && decision != "reject" || model == "" {
 			return AIStagePlan{}, ErrSettingsStorage
+		}
+		if manual.ForceThroughID != nil && decisionID <= *manual.ForceThroughID {
+			x.Needed = append(x.Needed, role.Role)
+			continue
 		}
 		choice := decision
 		cached.Model = model
