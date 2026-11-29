@@ -5,10 +5,10 @@ import { importHelp, backupRestoreHelp } from './TransferHelp';
 async function download(url: string, fallback: string) {
   const response = await fetch(url, { credentials: 'same-origin' });
   if (!response.ok) {
-    const body = (await response.json()) as {
+    const body = (await response.json().catch(() => null)) as {
       error?: string;
-    };
-    throw new Error(body.error || 'Не удалось скачать файл.');
+    } | null;
+    throw new Error(body?.error || `Не удалось скачать файл (HTTP ${response.status}).`);
   }
   const blob = await response.blob(),
     href = URL.createObjectURL(blob),
@@ -41,7 +41,7 @@ export function ExportCard({
       <ActionForm
         onSubmit={async () => {
           await download(
-            url + (only ? '?unranked=1' : ''),
+            url + (backup ? '?format=gzip' : only ? '?unranked=1' : ''),
             backup ? 'it-employers-backup.json' : 'it-employers.xlsx',
           );
           setMessage('Файл скачан.');
@@ -57,11 +57,11 @@ export function ExportCard({
             )}
             <div className="settings-actions">
               <button className="settings-button" type="submit" disabled={busy}>
-                {backup ? 'Скачать бэкап' : 'Скачать Excel'}
+                {backup && busy ? 'Подготовка бэкапа…' : backup ? 'Скачать бэкап' : 'Скачать Excel'}
               </button>
             </div>
             <div className="backup-state" role="status">
-              {message}
+              {backup && busy ? 'Готовим архив и загружаем файл.' : message}
             </div>
           </>
         )}
@@ -225,7 +225,7 @@ export function BackupRestore() {
       <input
         className="settings-file-input"
         type="file"
-        accept=".json,application/json"
+        accept=".json,.gz,application/json,application/gzip"
         disabled={busy}
         onChange={async (e) => {
           const f = e.target.files?.[0],

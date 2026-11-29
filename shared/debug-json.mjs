@@ -90,7 +90,7 @@ const SCHEMA = Object.freeze({
         legacyCurrentPageLedgerMissingRunId:number,
         legacySavedRunNoCurrentLedger:number,unverifiedMalformedCursor:number,
         unverifiedOtherProof:number,missingOperation:number,orphanPaid:number,
-        reconcileCandidate:number,launchCooldown:number,launchCandidate:number,other:number,
+        reconcileCandidate:number,budgetDeferred:number,launchCooldown:number,launchCandidate:number,other:number,
         unconfirmedRunId:number,oldestUnconfirmedAt:time,
         oldestPendingAt:time,oldestUnverifiedAt:time,oldestReconcileAt:time,
         oldestCooldownAt:time,

@@ -1445,7 +1445,7 @@
     {
       "id": "d121acc08c4213cc",
       "file": "frontend/features/settings/ParserHHScanSchedule.tsx",
-      "line": 277,
+      "line": 283,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2751,13 +2751,13 @@
   ],
   "forwarders": [
     {
-      "id": "a5da57182842cf7a",
+      "id": "b7522e13db0f69a1",
       "file": "frontend/features/settings/Transfer.tsx",
       "line": 43,
       "call": "download argument",
       "method": "BOUND",
       "methodExpression": "download forwarding",
-      "urlExpression": "url + (only ? '?unranked=1' : '')",
+      "urlExpression": "url + (backup ? '?format=gzip' : only ? '?unranked=1' : '')",
       "literalFragments": [],
       "families": [
         "dynamic"

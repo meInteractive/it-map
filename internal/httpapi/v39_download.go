@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"net/http"
@@ -54,11 +56,23 @@ func BackupDownloadHandler(manager *auth.Manager, store BackupExporter) http.Han
 			}
 			return
 		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("Content-Disposition", `attachment; filename="it-employers-backup-`+file.CreatedAt.UTC().Format("2006-01-02")+`.json"`)
-		w.Header().Set("Content-Length", strconv.Itoa(len(file.Bytes)))
+		filename := "it-employers-backup-" + file.CreatedAt.UTC().Format("2006-01-02") + ".json"
+		contentType := "application/json; charset=utf-8"
+		body := file.Bytes
+		if r.URL.Query().Get("format") == "gzip" {
+			var compressed bytes.Buffer
+			archive := gzip.NewWriter(&compressed)
+			_, _ = archive.Write(body)
+			_ = archive.Close()
+			body = compressed.Bytes()
+			contentType = "application/gzip"
+			filename += ".gz"
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(200)
-		_, _ = w.Write(file.Bytes)
+		_, _ = w.Write(body)
 	})
 }
