@@ -379,7 +379,7 @@ func (r IssuesRepository) ReadIssues(ctx context.Context) (json.RawMessage, erro
 	return raw, settingsFailure(ctx, err)
 }
 
-// Sample вызывается только штатным защищённым тиком планировщика.
+// Sample записывает замер из штатного воркера или защищённого тика планировщика.
 func (r IssuesRepository) Sample(ctx context.Context) error {
 	now := r.clock()
 	report, owner, err := r.collect(ctx, now, false)
