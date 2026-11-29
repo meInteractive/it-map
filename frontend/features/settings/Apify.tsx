@@ -1,7 +1,8 @@
 import TargetHH from './TargetHH';
 import CopyDebugJSON from './CopyDebugJSON';
 import { apifyUsageSnapshot } from '../../../shared/provider-debug.mjs';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { CatalogSourceScheduling } from './CatalogSourceScheduling';
 import { useApi, mutate } from '../../api/client';
 import { ActionForm, ErrorText, Field, State, dateLabel } from '../../components/Common';
 import { useDirty } from '../../hooks/useDirty';
@@ -421,6 +422,7 @@ function HHSources() {
   );
 }
 export default function ApifySettings() {
+  const catalogSources = useContext(CatalogSourceScheduling);
   const q = useApi<ApifyState>('/api/apify/settings');
   return (
     <section className="settings-card firecrawl-settings">
@@ -435,7 +437,7 @@ export default function ApifySettings() {
               {q.data.enabled ? 'Сбор включён' : 'Сбор выключен'} · Starter{' '}
               {q.data.paidAllowed ? 'разрешён' : 'не разрешён'}
             </p>
-            <HHSources />
+            {!catalogSources && <HHSources />}
             <ApifyBudgets />
             <TargetHH />
             <details>

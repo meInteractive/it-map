@@ -20,7 +20,7 @@ func TestMariaDBSchedulerSourcesDisposable(t *testing.T) {
 		known       bool
 		partial     bool
 		want        int
-	}{{"eligible source", false, false, false, false, false, 1}, {"outside favorites", true, false, false, false, false, 0}, {"new favorite", true, true, false, false, false, 1}, {"shortened interval", false, false, true, false, false, 1}, {"known failed scan", false, false, false, true, false, 0}, {"partial source", false, false, false, false, true, 1}} {
+	}{{"eligible source", false, false, false, false, false, 1}, {"catalog source without settings", false, false, false, false, false, 1}, {"outside favorites", true, false, false, false, false, 0}, {"new favorite", true, true, false, false, false, 1}, {"shortened interval", false, false, true, false, false, 1}, {"known failed scan", false, false, false, true, false, 0}, {"partial source", false, false, false, false, true, 1}} {
 		t.Run(tc.name, func(t *testing.T) {
 			items := []json.RawMessage{}
 			if tc.partial {
@@ -39,6 +39,9 @@ func TestMariaDBSchedulerSourcesDisposable(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.exec("DELETE FROM scheduler_jobs WHERE id='CI_HH_SCAN'")
+			if tc.name == "catalog source without settings" {
+				s.exec("DELETE FROM vacancy_source_parsing WHERE company_id=991302 AND source_id='hh'")
+			}
 			if tc.known {
 				s.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,payload,status,priority,run_after,created_at,updated_at) VALUES('CI_KNOWN_SCAN',?,?,'scan_source',991302,'hh','{}','failed',20,0,0,0)`, s.repo.Generation, testStageHash("scan:991302:hh:1:0:0"))
 			}

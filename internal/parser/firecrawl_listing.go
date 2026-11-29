@@ -62,6 +62,11 @@ func (e firecrawlListingExecutor) read(ctx context.Context, tx *sql.Tx, job Job)
 		payload.SourceURL != plan.url || payload.ScheduleRevision != settings.Revision {
 		return plan, ErrCandidateChanged
 	}
+	if payload.CatalogSource {
+		if err := checkScheduledCatalogSource(ctx, tx, *job.SourceID, plan.name, plan.url); err != nil {
+			return plan, err
+		}
+	}
 	plan.host = host
 	return plan, nil
 }

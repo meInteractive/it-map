@@ -1,5 +1,6 @@
+import { CatalogSourceScheduling } from './CatalogSourceScheduling';
 import { runScheduler } from './scheduler-run';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import ParserIssues, { IssueSummary, type IssuesReport } from './ParserIssues';
 import ParserFunnel from './ParserFunnel';
 import ParserUnitCost from './ParserUnitCost';
@@ -259,6 +260,7 @@ function Pagination({
 }
 function ScopeForm({ settings: s, options }: { settings: Settings; options: SourceOption[] }) {
   const [saved, setSaved] = useState(s);
+  const catalogSources = useContext(CatalogSourceScheduling);
   const [agenciesEnabled, setAgenciesEnabled] = useState(s.agenciesEnabled ?? false),
     [allCompanies, setAllCompanies] = useState(!s.favoritesOnly),
     [sourceIds, setSourceIds] = useState(s.sourceIds || []),
@@ -339,8 +341,9 @@ function ScopeForm({ settings: s, options }: { settings: Settings; options: Sour
             <fieldset className="scheduler-source-options" disabled={busy}>
               <legend>Источники вакансий</legend>
               <p className="resume-hint">
-                Выберите один или несколько источников. Этот список общий для всех компаний
-                выбранной области.
+                {catalogSources
+                  ? 'Выбранные источники включаются для всех компаний в выбранной области, у которых есть подходящая ссылка в каталоге.'
+                  : 'Выберите один или несколько источников. Этот список общий для всех компаний выбранной области.'}
               </p>
               <div className="scheduler-checkbox-grid">
                 {options

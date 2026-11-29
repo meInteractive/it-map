@@ -92,6 +92,11 @@ func readArray(v *jsonValue) ([]*jsonValue, error) {
 
 // CatalogHHSourceURLs reads the normalized company projection once.
 func CatalogHHSourceURLs(data []byte) (map[string]string, error) {
+	return CatalogCompanySourceURLs(data, "hh")
+}
+
+// CatalogCompanySourceURLs возвращает ссылки компаний для одного источника.
+func CatalogCompanySourceURLs(data []byte, source string) (map[string]string, error) {
 	root, err := storedReadCatalog(data)
 	if err != nil {
 		return nil, err
@@ -103,10 +108,10 @@ func CatalogHHSourceURLs(data []byte) (map[string]string, error) {
 			out[name] = ""
 			continue
 		}
-		hh := company.field("vacancySources").field("hh")
+		link := company.field("vacancySources").field(source)
 		out[name] = ""
-		if hh != nil && hh.kind == 's' {
-			out[name] = stringFromUnits(hh.text)
+		if link != nil && link.kind == 's' {
+			out[name] = stringFromUnits(link.text)
 		}
 	}
 	return out, nil

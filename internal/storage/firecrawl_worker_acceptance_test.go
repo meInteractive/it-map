@@ -91,7 +91,17 @@ func testFirecrawlWorker(t *testing.T, source, listing, vacancyURL, config strin
 			}
 		}
 	})
-	f.exec("INSERT INTO app_catalog(id,data_json) VALUES(1,?)", `{"companies":[{"name":"CI Firecrawl Pipeline"}],"agencies":[]}`)
+	catalog, err := json.Marshal(map[string]any{
+		"companies": []map[string]any{{
+			"name":           "CI Firecrawl Pipeline",
+			"vacancySources": map[string]string{source: listing},
+		}},
+		"agencies": []any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec("INSERT INTO app_catalog(id,data_json) VALUES(1,?)", string(catalog))
 	f.exec("INSERT INTO company_identity(id,company_name) VALUES(94901,'CI Firecrawl Pipeline')")
 	f.exec("INSERT INTO vacancy_source_parsing(company_id,source_id,source_url,enabled,auto_enabled,config_json) VALUES(94901,?,?,1,1,?)", source, listing, config)
 	f.exec("INSERT INTO vacancy_roles(id,stable_key,name,sort_order) VALUES(94901,'ci-firecrawl-root','CI Engineering',0)")
