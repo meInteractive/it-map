@@ -20,6 +20,7 @@ interface HHScheduleSummary {
 interface HHPendingBreakdown {
   pending: number;
   notDue: number;
+  budgetDeferred?: number;
   unverifiedCursor: number;
   orphanPaid: number;
   reconcileCandidate: number;
@@ -86,6 +87,8 @@ const isHHPendingBreakdown = (v: unknown): v is HHPendingBreakdown => {
   ];
   return (
     nonnegative(v.pending) &&
+    (v.budgetDeferred === undefined ||
+      (nonnegative(v.budgetDeferred) && Number(v.budgetDeferred) <= Number(v.notDue))) &&
     fields.every((key) => nonnegative(v[key])) &&
     fields.reduce((sum, key) => sum + Number(v[key]), 0) === v.pending &&
     (v.oldestPendingAt === null || nonnegative(v.oldestPendingAt))
@@ -230,12 +233,15 @@ export function HHScanScheduleView({ report: r }: { report: HHScanScheduleReport
         <div>
           <p className="resume-hint">
             Предварительная классификация {n(r.pendingBreakdown.pending)} ожидающих HH-заданий: срок
-            выполнения ещё не наступил — {n(r.pendingBreakdown.notDue)}; неподтверждённый курсор —{' '}
-            {n(r.pendingBreakdown.unverifiedCursor)}; существующий запуск для дочитывания —{' '}
-            {n(r.pendingBreakdown.reconcileCandidate)}; курсор с неподтверждённой записью запуска —{' '}
-            {n(r.pendingBreakdown.orphanPaid)}; ограничение частоты нового запуска —{' '}
-            {n(r.pendingBreakdown.launchCooldown)}; потенциально готовы к новому запуску —{' '}
-            {n(r.pendingBreakdown.launchCandidate)}; прочие причины — {n(r.pendingBreakdown.other)}.
+            выполнения ещё не наступил — {n(r.pendingBreakdown.notDue)}
+            {r.pendingBreakdown.budgetDeferred !== undefined &&
+              ` (из них отложено по бюджету — ${n(r.pendingBreakdown.budgetDeferred)})`}
+            ; неподтверждённый курсор — {n(r.pendingBreakdown.unverifiedCursor)}; существующий
+            запуск для дочитывания — {n(r.pendingBreakdown.reconcileCandidate)}; курсор с
+            неподтверждённой записью запуска — {n(r.pendingBreakdown.orphanPaid)}; ограничение
+            частоты нового запуска — {n(r.pendingBreakdown.launchCooldown)}; потенциально готовы к
+            новому запуску — {n(r.pendingBreakdown.launchCandidate)}; прочие причины —{' '}
+            {n(r.pendingBreakdown.other)}.
           </p>
           {r.pendingBreakdown.oldestPendingAt !== null && (
             <p className="resume-hint">

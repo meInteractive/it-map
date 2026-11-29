@@ -203,3 +203,20 @@ func TestSavedHHLegacyPaidEvidenceUsesPresenceOnly(t *testing.T) {
         t.Fatalf("пустой курсор не должен подтверждать paid state: %+v",empty)
     }
 }
+
+func TestHHPendingBreakdownBudgetWait(t *testing.T) {
+	now := int64(1_000)
+	hh, companySite := "hh", "companySite"
+	jobs := []Job{
+		{Type: "scan_source", Status: "pending", SourceID: &hh, RunAfter: now + 1, ReasonCode: "budget"},
+		{Type: "scan_source", Status: "pending", SourceID: &hh, RunAfter: now + 1, ReasonCode: "apify_budget"},
+		{Type: "scan_source", Status: "pending", SourceID: &hh, RunAfter: now + 1, ReasonCode: "scheduler_budget"},
+		{Type: "scan_source", Status: "pending", SourceID: &hh, RunAfter: now + 1, ReasonCode: "deferred"},
+		{Type: "scan_source", Status: "pending", SourceID: &hh, RunAfter: now, ReasonCode: "budget"},
+		{Type: "scan_source", Status: "pending", SourceID: &companySite, RunAfter: now + 1, ReasonCode: "budget"},
+	}
+	got := summarizeHHPending(jobs, now, DefaultSettings(), claimView{})
+	if got.Pending != 5 || got.NotDue != 4 || got.BudgetDeferred != 3 {
+		t.Fatalf("неверная разбивка ожидания бюджета HH: %+v", got)
+	}
+}

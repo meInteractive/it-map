@@ -170,6 +170,12 @@ const hhSchedule={
     jobId:secret,runId:secret},
   companyIds:[secret],sourceUrl:'https://private.example/?token='+secret,
 };
+const budgetReport={...hhSchedule,pendingBreakdown:{...hhSchedule.pendingBreakdown,
+  notDue:2,budgetDeferred:1,launchCooldown:2}};
+const budgetJSON=JSON.parse(serializeDebugJSON({
+  section:'parser_hh_schedule',capturedAt:now,...hhScanScheduleSnapshot(budgetReport),
+}));
+assert.equal(budgetJSON.summary.pendingBreakdown.budgetDeferred,1);
 const hhJSON=JSON.parse(serializeDebugJSON({
   section:'parser_hh_schedule',capturedAt:now,...hhScanScheduleSnapshot(hhSchedule),
 }));

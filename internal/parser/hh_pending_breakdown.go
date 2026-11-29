@@ -11,6 +11,8 @@ import (
 type HHPendingBreakdown struct {
 	Pending             int64  `json:"pending"`
 	NotDue              int64  `json:"notDue"`
+	// BudgetDeferred входит в NotDue и отражает сохранённую причину ожидания.
+	BudgetDeferred      int64  `json:"budgetDeferred"`
 	UnverifiedCursor    int64  `json:"unverifiedCursor"`
 	UnverifiedLineage   int64  `json:"unverifiedLineage"`
 	UnverifiedSourceChanged int64 `json:"unverifiedSourceChanged"`
@@ -82,6 +84,10 @@ func summarizeHHPendingWithPaidEvidence(jobs []Job, now int64, settings Settings
 		switch {
 		case job.RunAfter > now:
 			out.NotDue++
+			switch job.ReasonCode {
+			case "budget", "apify_budget", "scheduler_budget":
+				out.BudgetDeferred++
+			}
 			continue
 		case view.blockedHHScans[job.ID]:
 			out.UnverifiedCursor++
