@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -85,8 +87,23 @@ func TestV39RestoreHTTPContract(t *testing.T) {
 	if p.calls != 0 {
 		t.Fatal("denied/invalid requests reached restore storage")
 	}
+	var archive bytes.Buffer
+	gz := gzip.NewWriter(&archive)
+	_, _ = gz.Write([]byte(`{}`))
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"/api/backup", "/api/backup/validate"} {
-		w := call("eugene", "POST", path, "https://itmap.test", io.MultiReader(strings.NewReader("\ufeff"), strings.NewReader(strings.Repeat(" ", 25*1024*1024)), strings.NewReader("{}")), -1)
+		w := call("eugene", "POST", path, "", bytes.NewReader(archive.Bytes()), -1)
+		if w.Code != 200 || string(p.body) != `{}` {
+			t.Fatal("не удалось прочитать gzip-бэкап", w.Code)
+		}
+		calls := p.calls
+		w = call("eugene", "POST", path, "", bytes.NewReader(archive.Bytes()[:archive.Len()-1]), -1)
+		if w.Code != 400 || p.calls != calls {
+			t.Fatal("повреждённый архив дошёл до хранилища", w.Code)
+		}
+		w = call("eugene", "POST", path, "https://itmap.test", io.MultiReader(strings.NewReader("\ufeff"), strings.NewReader(strings.Repeat(" ", 25*1024*1024)), strings.NewReader("{}")), -1)
 		if w.Code != 200 || strings.TrimSpace(string(p.body)) != "{}" || !strings.Contains(w.Body.String(), `"ok":true`) {
 			t.Fatal("BOM/summary differs")
 		}

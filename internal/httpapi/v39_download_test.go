@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,12 +30,12 @@ func TestV39DownloadContract(t *testing.T) {
 		t.Fatal(e)
 	}
 	store := &exportProbe{}
-	call := func(user, method string, enabled bool) *httptest.ResponseRecorder {
+	call := func(user, method string, enabled bool, query ...string) *httptest.ResponseRecorder {
 		opts := Options{Auth: manager}
 		if enabled {
 			opts.BackupExports = store
 		}
-		r := httptest.NewRequest(method, "https://itmap.test/api/backup", nil)
+		r := httptest.NewRequest(method, "https://itmap.test/api/backup"+strings.Join(query, ""), nil)
 		if user != "" {
 			password := "CI_ADMIN"
 			if user == "demo" {
@@ -65,6 +67,19 @@ func TestV39DownloadContract(t *testing.T) {
 	w := call("eugene", "GET", true)
 	if w.Code != 200 || w.Header().Get("Content-Disposition") != `attachment; filename="it-employers-backup-2026-10-27.json"` || !strings.Contains(w.Header().Get("Cache-Control"), "private") || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 		t.Fatal("download contract/headers differ")
+	}
+	compressed := call("eugene", "GET", true, "?format=gzip")
+	if compressed.Code != 200 || compressed.Header().Get("Content-Disposition") != `attachment; filename="it-employers-backup-2026-10-27.json.gz"` || compressed.Header().Get("Content-Type") != "application/gzip" || compressed.Header().Get("Content-Encoding") != "" {
+		t.Fatal("неверные заголовки gzip-бэкапа")
+	}
+	archive, err := gzip.NewReader(compressed.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	decoded, err := io.ReadAll(archive)
+	if err != nil || string(decoded) != w.Body.String() {
+		t.Fatal("архив должен содержать исходный JSON", err)
 	}
 	store.err = errors.New("CI_SQL_DETAILS_NOT_PUBLIC")
 	w = call("eugene", "GET", true)
