@@ -4,7 +4,9 @@ package backup
 // It also preserves lone UTF-16 surrogates as escapes. A map[string]any roundtrip
 // loses both properties, so integrity uses this small ordered JSON tree.
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -336,9 +338,19 @@ func DigestJSON(data []byte) (string, error) {
 	return digest(v), nil
 }
 
-// ReadRequest нормализует JSON, включая UTF-8 BOM.
+// ReadRequest читает JSON или gzip-архив и нормализует JSON, включая UTF-8 BOM.
 func ReadRequest(r io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(r)
+	reader := bufio.NewReader(r)
+	var input io.Reader = reader
+	if magic, _ := reader.Peek(2); bytes.Equal(magic, []byte{0x1f, 0x8b}) {
+		archive, err := gzip.NewReader(reader)
+		if err != nil {
+			return nil, invalid("Не удалось прочитать gzip-архив бэкапа.")
+		}
+		defer archive.Close()
+		input = archive
+	}
+	data, err := io.ReadAll(input)
 	if err != nil {
 		return nil, invalid("Не удалось прочитать файл бэкапа.")
 	}

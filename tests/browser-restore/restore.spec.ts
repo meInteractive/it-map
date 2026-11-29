@@ -1,3 +1,4 @@
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import type { Page, Locator } from '@playwright/test';
 import { test, expect } from '../browser/fixtures.js';
@@ -28,7 +29,8 @@ test('Бэкап: скачать, проверить, отменить и вос
   await activate(page.getByRole('button', { name: 'Скачать бэкап', exact: true }));
   const download = await downloadEvent, filePath = await download.path();
   if (!filePath) throw new Error('Synthetic download missing.');
-  const body = await readFile(filePath);
+  expect(download.suggestedFilename()).toMatch(/\.json\.gz$/);
+  const body = gunzipSync(await readFile(filePath));
   expect(JSON.parse(body.toString()).version).toBe(39);
   // Change real synthetic SQL state after the snapshot, then prove UI restore
   // replaces it. This is fixture setup through an already accepted API.
@@ -40,7 +42,7 @@ test('Бэкап: скачать, проверить, отменить и вос
   const card = restoreCard(page), button = card.getByRole('button', { name: 'Восстановить данные', exact: true });
   await expect(button).toBeDisabled();
   const validation = page.waitForResponse(r => new URL(r.url()).pathname === '/api/backup/validate' && r.request().method() === 'POST');
-  await card.locator('input[type=file]').setInputFiles({ name: 'CI-backup-v39.json', mimeType: 'application/json', buffer: Buffer.concat([body, Buffer.alloc(25 * 1024 * 1024, 32)]) });
+  await card.locator('input[type=file]').setInputFiles({ name: 'CI-backup-v39.json.gz', mimeType: 'application/gzip', buffer: gzipSync(Buffer.concat([body, Buffer.alloc(25 * 1024 * 1024, 32)])) });
   expect((await validation).status()).toBe(200);
   await expect(card.locator('.backup-preview')).toContainText('Разделов данных:');
   await expect(button).toBeEnabled();
