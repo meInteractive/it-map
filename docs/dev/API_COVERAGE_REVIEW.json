@@ -308,7 +308,7 @@
       "id": "scheduler",
       "implementation": "partial",
       "level": "Settings/dashboard/retry/cancel/queue/GET saved run; ручной запуск с NDJSON, probe и tick за серверным флагом, mock SQL/HTTP приёмка GO-404; ручное продолжение выбранного HH dataset; точечная команда HH одной компании; продолжение одного этапа выбранного HH сканирования; GO-107: admin-only issues, read-only P1/P2 и автоматические дневные замеры; GO-108: admin-only funnel с фактами стадий, независимыми датами событий/когорты и фильтрами source/parser; GO-433: админский SELECT-only расчёт частичной стоимости новой уникальной карточки за 7/30 дней, фильтр источника и синтетическая MariaDB-проверка",
-      "gap": "Cloud-owner, приёмка реального пилота GO-108 и полноценный source HTTP golden для issues и остальных маршрутов, включая timing потока, остаются открыты; планирование ограничено разрешёнными HH-источниками. Реальные провайдеры и автоматический timer не включены. GO-433: нет полной когортной атрибуции Apify/Firecrawl и provider-verified USD, произвольных периодов, реального пилота.",
+      "gap": "В Go-интерфейсе удалена привязка ChatGPT для расписания GPT Sites. Приёмка реального пилота GO-108 и полноценный source HTTP golden для issues и остальных маршрутов, включая timing потока, остаются открыты; планирование ограничено разрешёнными HH-источниками. Реальные провайдеры и автоматический timer не включены. GO-433: нет полной когортной атрибуции Apify/Firecrawl и provider-verified USD, произвольных периодов, реального пилота.",
       "evidence": [
         {
           "file": "internal/storage/scheduler_jobs_integration_test.go",

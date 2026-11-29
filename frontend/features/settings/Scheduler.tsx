@@ -46,7 +46,6 @@ interface Settings {
   dayBudgetUsd: number;
   monthBudgetUsd: number;
   revision: number;
-  cloudConnected: boolean;
   favoritesOnly: boolean;
   sourceIds: string[];
   intervalDays: number;
@@ -109,9 +108,6 @@ interface Dashboard {
     timezone: string;
   };
   lastSuccessAt?: number | null;
-  lastSignalAt: number | null;
-  nextSignalAt: number | null;
-  cloudStatus: string;
 }
 interface Job {
   id: string;
@@ -943,19 +939,13 @@ export default function Scheduler({
                     </article>
                     <article className="settings-card">
                       <h3>Автоматический запуск</h3>
-                      <p>Последний серверный тик облачной серии: {stamp(d.lastSignalAt)}.</p>
                       <p>Последняя успешная обработка: {stamp(d.lastSuccessAt)}.</p>
-                      {d.cloudStatus === 'signal_overdue' && (
-                        <p className="error" role="alert">
-                          Автоматические сигналы не поступали более 75 минут.
-                        </p>
-                      )}
                       <button
                         type="button"
                         className="settings-button secondary"
                         onClick={() => openIssue('connection')}
                       >
-                        Журнал и подключение
+                        Техническая проверка
                       </button>
                     </article>
                   </div>
@@ -1131,39 +1121,7 @@ export default function Scheduler({
                       <details id="parser-connection" className="settings-card">
                         <summary>Расписание и техническая проверка</summary>
                         <div className="scheduler-stack">
-                          <p>
-                            {d.cloudStatus === 'signal_received'
-                              ? 'Облачный сигнал получен сервером.'
-                              : s.cloudConnected
-                                ? 'Учётная запись привязана; проверьте поступление облачного сигнала.'
-                                : 'Для облачного запуска привяжите учётную запись ChatGPT в администраторском сеансе.'}
-                          </p>
-                          <p className="resume-hint">
-                            Внешнее расписание только вызывает серверный тик. Очередь, сроки,
-                            повторные попытки и бюджеты управляются it-map. Число и частота внешних
-                            расписаний настраиваются в GPT Sites.
-                          </p>
-                          <a
-                            className="settings-button secondary"
-                            href="/signin-with-chatgpt?return_to=%2F"
-                            target="_top"
-                          >
-                            Войти через ChatGPT
-                          </a>
-                          <ActionForm
-                            lockWhileBusy
-                            onSubmit={async () => {
-                              await mutate('/api/scheduler/cloud-owner', 'POST', {
-                                confirmed: true,
-                              });
-                            }}
-                          >
-                            {(running) => (
-                              <button className="settings-button secondary" disabled={running}>
-                                Привязать мою учётную запись ChatGPT
-                              </button>
-                            )}
-                          </ActionForm>
+                          <p className="resume-hint">Расписание выполняет серверный воркер.</p>
                           <ActionForm
                             lockWhileBusy
                             onSubmit={async () => {

@@ -1763,7 +1763,7 @@
     {
       "id": "ab313e001aa9f9bc",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 156,
+      "line": 152,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1779,7 +1779,7 @@
     {
       "id": "ab313e001aa9f9bc-2",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 295,
+      "line": 291,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1795,7 +1795,7 @@
     {
       "id": "26c1d01282d0eb28",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 442,
+      "line": 438,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1811,7 +1811,7 @@
     {
       "id": "8fdb3aa4a5579e88",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 448,
+      "line": 444,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1827,7 +1827,7 @@
     {
       "id": "75e59256bf1a7125",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 587,
+      "line": 583,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1843,7 +1843,7 @@
     {
       "id": "e3d9c236dee6d850",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 615,
+      "line": 611,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1859,7 +1859,7 @@
     {
       "id": "e64433429e4391ad",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 665,
+      "line": 661,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1875,7 +1875,7 @@
     {
       "id": "4b60146604c370b2",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 666,
+      "line": 662,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1891,7 +1891,7 @@
     {
       "id": "c85278915ad72425",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 667,
+      "line": 663,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1907,7 +1907,7 @@
     {
       "id": "ab313e001aa9f9bc-3",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 757,
+      "line": 753,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1921,25 +1921,9 @@
       "dynamicURL": false
     },
     {
-      "id": "0f8303a5216fa000",
-      "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 1156,
-      "call": "mutate",
-      "method": "POST",
-      "methodExpression": "'POST'",
-      "urlExpression": "'/api/scheduler/cloud-owner'",
-      "literalFragments": [
-        "/api/scheduler/cloud-owner"
-      ],
-      "families": [
-        "scheduler"
-      ],
-      "dynamicURL": false
-    },
-    {
       "id": "952a1852bfcc4624",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 1170,
+      "line": 1128,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
