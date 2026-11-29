@@ -124,6 +124,7 @@ func TestMariaDBSchedulerFunnelDisposable(t *testing.T) {
 	imported(1,"unchanged","2026-11-07T11:00:00Z","ci-funnel-import-1-retry",991)
 	imported(2,"update","2026-11-07T10:00:00Z","ci-funnel-import-2",991)
 	imported(5,"create","2026-11-07T10:00:00Z","ci-funnel-import-5",992)
+	imported(8,"unchanged","invalid legacy timestamp","ci-funnel-import-8-undated",991)
 	f.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,candidate_id,source_id,
 	  status,reason_code,priority,run_after,created_at,updated_at)
 	  VALUES('ci-funnel-error',?,'ci-funnel-error','fetch_full_text',991,6,'companySite',
@@ -152,7 +153,7 @@ func TestMariaDBSchedulerFunnelDisposable(t *testing.T) {
 	must(all["cohort"].(map[string]any),map[string]float64{
 		"received":6,"accepted":2,"fulltext":1,"structured":1,"roles":1,
 		"published":3,"rejected":1,"error":1,"waiting":1,
-		"created":1,"linked":1,"undatedPublished":1,
+		"created":1,"linked":2,"undatedPublished":1,
 	})
 	window:=all["publicationWindow"].(map[string]any)
 	if window["asOf"]!="2026-11-07" || window["weekFrom"]!="2026-11-01"{
