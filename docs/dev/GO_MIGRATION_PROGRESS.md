@@ -2,11 +2,13 @@
 
 > **Актуальный срез 19.11.2026:** код `main` [`2e670273`](https://github.com/meInteractive/it-map/commit/2e67027363534b54b16295fe541dfdb4b968e693); [архитектурная схема](ARCHITECTURE.md), [матрица доказательств](GO-119-ARCHITECTURE-EVIDENCE.md). Сведения ниже с датой 09.11 — **исторический срез**, а не состояние текущего Worker. Никакие настоящие production SQL/платные операции в ходе этой редакции не запускались.
 
+**Решение по объёму от 29.11.2026.** Общий `GET /api/vacancies` без фильтра и семейство `/api/vacancy-candidates` исключены из обязательного переноса. См. [объём переноса](LEGACY_API_BASELINE.md#объём-переноса-в-go).
+
 ## Текущее состояние (19 ноября 2026)
 
 | Направление | Реализация в репозитории | Незакрытая приёмка |
 | --- | --- | --- |
-| API / React / CRM / задачи | Go `cmd/itmap` + Vite React, HTTP/SQL/browser CI | Все legacy API, эксплуатационные браузерные сценарии |
+| API / React / CRM / задачи | Go `cmd/itmap` + Vite React, HTTP/SQL/browser CI | Совместимость используемых API, эксплуатационные браузерные сценарии |
 | **Постоянный Go Worker** | `cmd/itmap-worker`, три профиля, lease/fence, graceful stop, recovery, диагностические GET; GO-431 PR #324–495 | Installed SHA, реальный consumer cutover, unknown paid outcomes; долговечная cross-candidate AI identity |
 | HH/Apify и расходы | Разделённые `launch/reconcile/pipeline`, read-only HH-контроль, guards платных POST | Полная проверка реальных Actor, legacy HH job и исторического провала 7/3 дней; запрещены повторные paid POST без evidence |
 | Письма | Ручная генерация OpenRouter и OpenAI, #277/#493 | Полная GO-018 и финансовые/live сценарии |
