@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"itmap/internal/storage"
 	"itmap/internal/workerengine"
@@ -195,5 +196,26 @@ func TestProductionApifyFreeHardLimit(t *testing.T) {
 	env["ITMAP_APIFY_TRUST_FREE_HARD_LIMIT"] = "invalid"
 	if _, err := load(getter(env)); !errors.Is(err, errConfig) {
 		t.Fatalf("invalid Apify limit setting: %v", err)
+	}
+}
+
+func TestSampleParserIssuesContinuesAfterFailure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	calls := 0
+	sampleParserIssues(ctx, time.Millisecond, func(sampleCtx context.Context) error {
+		calls++
+		if _, ok := sampleCtx.Deadline(); !ok {
+			t.Error("замер должен иметь ограниченное время выполнения")
+		}
+		if calls == 1 {
+			return errors.New("синтетическая ошибка записи")
+		}
+		cancel()
+		<-sampleCtx.Done()
+		return sampleCtx.Err()
+	})
+	if calls != 2 {
+		t.Fatalf("ожидались два замера, получено %d", calls)
 	}
 }

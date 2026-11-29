@@ -208,12 +208,19 @@ func runWorker(ctx context.Context, db *sql.DB, s settings) error {
 			}
 		}()
 	}
+	issuesDone := make(chan struct{})
+	go func() {
+		defer close(issuesDone)
+		sampleParserIssues(workerCtx, 15*time.Minute, (parser.IssuesRepository{DB: db}).Sample)
+	}()
 	err = (workerengine.Engine{Worker: w, Config: &s.runtime, Pause: pause, ReconcileStaleApify: true, OnResult: func(profile workerloop.ProfileName, outcome workerloop.ProfileOutcome) {
 		monitor.Record(profile, outcome)
 		if outcome == workerloop.ProfileFailed || outcome == workerloop.ProfileTimeout {
 			slog.Warn("worker step failed", "profile", profile, "outcome", outcome)
 		}
 	}}).Run(workerCtx)
+	stop()
+	<-issuesDone
 	if server != nil {
 		_ = server.Close()
 		if serveErr := <-serverDone; !errors.Is(serveErr, http.ErrServerClosed) {
@@ -221,6 +228,25 @@ func runWorker(ctx context.Context, db *sql.DB, s settings) error {
 		}
 	}
 	return err
+}
+
+// Снимает дневную статистику отдельно от очередей и вызовов провайдеров.
+func sampleParserIssues(ctx context.Context, interval time.Duration, sample func(context.Context) error) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		sampleCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := sample(sampleCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("scheduler issues sample failed", "component", "parser_error_daily")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // exitReason is a fixed category; it never includes driver or provider errors.
