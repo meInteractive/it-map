@@ -68,4 +68,4 @@
 |---|---|---|---|
 | GO-019 · скачивание и восстановление gzip, совместимость с JSON | Критический | Принято для этой части | [#606](https://github.com/meInteractive/it-map/pull/606) · [браузерная проверка на одноразовой MariaDB](https://github.com/meInteractive/it-map/actions/runs/46302186427/job/141469442853) на `975d9faf`. |
 | GO-431 · синтетическое восстановление воркера | Высокий | Принято для этой части | [#607](https://github.com/meInteractive/it-map/pull/607) · [остановка, потеря ACK и возобновление в CI](https://github.com/meInteractive/it-map/actions/runs/46298398479/job/141457587602). |
-| GO-447 · протокол совместного отката | Высокий | Принято для этой части | [#608](https://github.com/meInteractive/it-map/pull/608) · [проверка Go и протокола](https://github.com/meInteractive/it-map/actions/runs/46302186427/job/141469664630) на `975d9faf`. |
+| GO-447 · протокол совместного отката | Высокий | Принято для этой части | [#608](https://github.com/meInteractive/it-map/pull/608) · [проверка протокола](https://github.com/meInteractive/it-map/actions/runs/46302186427/job/141469442636) на `975d9faf`. |
