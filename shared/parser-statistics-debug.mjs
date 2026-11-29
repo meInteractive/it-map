@@ -164,7 +164,7 @@ export function hhScanScheduleSnapshot(report) {
         unverifiedOtherProof:p.unverifiedOtherProof??null,
         missingOperation:p.missingOperation??null,
         orphanPaid:p.orphanPaid,reconcileCandidate:p.reconcileCandidate,
-        launchCooldown:p.launchCooldown,launchCandidate:p.launchCandidate,
+        budgetDeferred:p.budgetDeferred??null,launchCooldown:p.launchCooldown,launchCandidate:p.launchCandidate,
         other:p.other,unconfirmedRunId:p.unconfirmedRunId??null,
         oldestUnconfirmedAt:p.oldestUnconfirmedAt??null,oldestPendingAt:p.oldestPendingAt,
         oldestUnverifiedAt:p.oldestUnverifiedAt??null,
