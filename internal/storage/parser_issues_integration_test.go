@@ -53,7 +53,8 @@ func TestMariaDBSchedulerErrorHistoryIssuesDisposable(t *testing.T) {
 	add("ci_active_scan_failed", "scan_source", "failed", "extraction", nil, now-8000)
 	add("ci_expected_wait", "fetch_full_text", "pending", "apify_running", 56, now-7000)
 	add("ci_pending_blocked", "classify_title", "pending", "stage_failed", 55, now-6000)
-	add("ci_old_extract_failed", "extract_vacancy", "failed", "storage", 57, now-5000)
+	// При одинаковом времени более поздний бинарный ID успешной попытки подавляет старый сбой.
+	add("ci_aa_extract_failed", "extract_vacancy", "failed", "storage", 57, now-4000)
 	add("ci_completed_extract", "extract_vacancy", "completed", "", 57, now-4000)
 
 	repo := parser.IssuesRepository{DB: f.db, Now: func() time.Time { return base }}

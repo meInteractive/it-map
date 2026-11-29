@@ -193,16 +193,27 @@ func (r IssuesRepository) collect(ctx context.Context, now time.Time, includeBac
 		args = append(args, agencies, row.favorite, owner)
 		// В отличие от SQLite IS, сравнение <=> сохраняет отдельные namespace
 		// для company/agency даже при одинаковых числовых идентификаторах.
-		query := `SELECT j.id,j.type,j.source_id,j.company_id,j.agency_id,j.candidate_id,
+		// В одном проходе отмечаем задания с более новым восстановлением.
+		// Порядок по времени и бинарному ID совпадает с правилами очереди.
+		query := `WITH ranked_jobs AS (
+			SELECT id,type,company_id,agency_id,source_id,candidate_id,status,reason_code,updated_at,run_after,
+			 MAX(status IN ('completed','running','pending')) OVER (
+			  PARTITION BY type,company_id,agency_id,source_id,candidate_id
+			  ORDER BY updated_at DESC,BINARY id DESC
+			  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+			 ) AS has_newer_recovery
+			FROM scheduler_jobs WHERE generation=?
+		)
+		SELECT j.id,j.type,j.source_id,j.company_id,j.agency_id,j.candidate_id,
 			j.status,j.reason_code,j.updated_at,j.run_after,
 			CASE WHEN j.agency_id IS NOT NULL THEN a.agency_name ELSE c.company_name END AS company_name,
 			(SELECT MAX(s.last_success_at) FROM vacancy_source_parsing s WHERE s.enabled=1
 			 AND BINARY s.source_id=BINARY j.source_id
 			 AND s.company_id<=>j.company_id AND s.agency_id<=>j.agency_id) AS last_success_at
-			FROM scheduler_jobs j
+			FROM ranked_jobs j
 			LEFT JOIN company_identity c ON c.id=j.company_id
 			LEFT JOIN agency_identity a ON a.id=j.agency_id
-			WHERE j.generation=? AND j.status IN ('failed','pending')
+			WHERE j.status IN ('failed','pending')
 			AND j.source_id IN (` + strings.Join(placeholders, ",") + `)
 			AND (j.company_id IS NOT NULL OR (?=1 AND j.agency_id IS NOT NULL))
 			AND (CASE WHEN j.agency_id IS NOT NULL THEN a.agency_name ELSE c.company_name END) IS NOT NULL
@@ -212,12 +223,7 @@ func (r IssuesRepository) collect(ctx context.Context, now time.Time, includeBac
 			AND EXISTS(SELECT 1 FROM vacancy_source_parsing s WHERE s.enabled=1
 			 AND BINARY s.source_id=BINARY j.source_id
 			 AND s.company_id<=>j.company_id AND s.agency_id<=>j.agency_id)
-			AND NOT EXISTS(SELECT 1 FROM scheduler_jobs newer
-			 WHERE newer.generation=j.generation AND newer.type=j.type
-			 AND newer.company_id<=>j.company_id AND newer.agency_id<=>j.agency_id
-			 AND newer.source_id<=>j.source_id AND newer.candidate_id<=>j.candidate_id
-			 AND newer.status IN ('completed','running','pending')
-			 AND (newer.updated_at>j.updated_at OR (newer.updated_at=j.updated_at AND BINARY newer.id>BINARY j.id)))
+			AND COALESCE(j.has_newer_recovery,0)=0
 			ORDER BY j.updated_at DESC,BINARY j.id DESC`
 		rows, queryErr := tx.QueryContext(ctx, query, args...)
 		if queryErr != nil {
