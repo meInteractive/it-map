@@ -15,6 +15,13 @@ func TestMariaDBFirecrawlScheduleDisposable(t *testing.T) {
 	f := openSchedulerFixture(t)
 	f.exec(`UPDATE firecrawl_settings SET enabled=1,key_encrypted='CI_SYNTHETIC',favorites_only=1,
 		scheduler_json='{"enabled":true,"ownerName":"CI_OWNER","sourceIds":["companySite"],"intervalDays":1}' WHERE id=1`)
+	f.exec(`INSERT INTO app_catalog(id,data_json) VALUES(1,'{"companies":[
+		{"name":"CI Firecrawl Due","vacancySources":{"companySite":"https://careers.company.com/jobs"}},
+		{"name":"CI Firecrawl Unsupported","vacancySources":{"companySite":"https://careers.company.com/jobs"}},
+		{"name":"CI Firecrawl Not Favorite","vacancySources":{"companySite":"https://careers.company.com/jobs"}},
+		{"name":"CI Catalog Getmatch","vacancySources":{"getmatch":"https://getmatch.ru/companies/ci"}}
+	],"agencies":[]}')`)
+	t.Cleanup(func() { f.exec("DELETE FROM app_catalog WHERE id=1") })
 	f.exec(`INSERT INTO company_identity(id,company_name) VALUES
 		(94801,'CI Firecrawl Due'),(94802,'CI Firecrawl Unsupported'),(94803,'CI Firecrawl Not Favorite')`)
 	t.Cleanup(func() {
@@ -27,7 +34,7 @@ func TestMariaDBFirecrawlScheduleDisposable(t *testing.T) {
 	f.exec(`INSERT INTO company_user_state(company_name,user_name,favorite) VALUES
 		('CI Firecrawl Due','CI_OWNER',1),('CI Firecrawl Unsupported','CI_OWNER',1)`)
 	f.exec(`INSERT INTO vacancy_source_parsing(company_id,source_id,source_url,enabled,auto_enabled,config_json) VALUES
-		(94801,'companySite','https://careers.company.com/jobs',1,1,'{"adapter":"generic","html":false,"titleClass":"","detailPathPrefix":"","allowedHosts":[],"pagination":null,"useEnhancedProxy":false}'),
+		(94801,'companySite','https://careers.company.com/jobs',0,0,'{"adapter":"generic","html":false,"titleClass":"","detailPathPrefix":"","allowedHosts":[],"pagination":null,"useEnhancedProxy":false}'),
 		(94802,'companySite','https://careers.company.com/jobs',1,1,'{"adapter":"selectel"}'),
 		(94803,'companySite','https://careers.company.com/jobs',1,1,'{}')`)
 	run := f.begin("CI_FIRECRAWL_SCHEDULE")
@@ -78,6 +85,25 @@ func TestMariaDBFirecrawlScheduleDisposable(t *testing.T) {
 	if f.count("SELECT COUNT(*) FROM scheduler_jobs WHERE source_id='companySite' AND type='classify_title' AND JSON_EXTRACT(payload,'$.firecrawlVersion')=1") != 1 {
 		t.Fatal("company worker did not queue the next stage")
 	}
+
+	if f.count("SELECT COUNT(*) FROM scheduler_jobs WHERE source_id='getmatch'") != 0 {
+		t.Fatal("выключенный Getmatch попал в очередь")
+	}
+	f.exec(`UPDATE firecrawl_settings SET favorites_only=0,
+		scheduler_json='{"enabled":true,"ownerName":"CI_OWNER","sourceIds":["getmatch"],"intervalDays":1}' WHERE id=1`)
+	t.Cleanup(func() {
+		f.exec("DELETE s FROM vacancy_source_parsing s JOIN company_identity c ON c.id=s.company_id WHERE c.company_name='CI Catalog Getmatch'")
+		f.exec("DELETE FROM company_identity WHERE company_name='CI Catalog Getmatch'")
+	})
+	next := f.begin("CI_CATALOG_GETMATCH")
+	if err := f.repo.ScheduleCompanySites(f.ctx, next.Run.ID, "CI_OWNER"); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(`SELECT COUNT(*) FROM scheduler_jobs j JOIN company_identity c ON c.id=j.company_id
+		WHERE c.company_name='CI Catalog Getmatch' AND j.source_id='getmatch' AND j.type='scan_source'`) != 1 {
+		t.Fatal("Getmatch отсутствует в очереди после включения общего источника")
+	}
+	f.finish(next)
 
 }
 

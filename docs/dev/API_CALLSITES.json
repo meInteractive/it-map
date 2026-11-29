@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 75,
+  "files": 76,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -517,7 +517,7 @@
     {
       "id": "a700cef598cd7540",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 65,
+      "line": 66,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -533,7 +533,7 @@
     {
       "id": "e119cd8c11236b90",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 95,
+      "line": 96,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -549,7 +549,7 @@
     {
       "id": "5a327ec1abad41b8",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 155,
+      "line": 156,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -565,7 +565,7 @@
     {
       "id": "681ccd135d8a836a",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 206,
+      "line": 207,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -581,7 +581,7 @@
     {
       "id": "a31ce83493a38633",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 207,
+      "line": 208,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -597,7 +597,7 @@
     {
       "id": "aac6287bbe74cd46",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 317,
+      "line": 318,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -613,7 +613,7 @@
     {
       "id": "09abb7df931d88f0",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 349,
+      "line": 350,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -629,7 +629,7 @@
     {
       "id": "aac6287bbe74cd46-2",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 377,
+      "line": 378,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -645,7 +645,7 @@
     {
       "id": "97a6926cc087d3be",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 424,
+      "line": 426,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -965,7 +965,7 @@
     {
       "id": "ef5a601382b193d6",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 167,
+      "line": 168,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -981,7 +981,7 @@
     {
       "id": "c6ec562c5310b769",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 191,
+      "line": 192,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -997,7 +997,7 @@
     {
       "id": "a392a7d8b75dff5a",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 225,
+      "line": 226,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1013,7 +1013,7 @@
     {
       "id": "7104c96eb3ab4e15",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 282,
+      "line": 283,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1029,7 +1029,7 @@
     {
       "id": "de2ac3976706545d",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 337,
+      "line": 338,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1045,7 +1045,7 @@
     {
       "id": "635e6f72e1c417aa",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 339,
+      "line": 340,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1061,7 +1061,7 @@
     {
       "id": "fab5d3db70d5fd2b",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 418,
+      "line": 419,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1077,7 +1077,7 @@
     {
       "id": "cee933ffeb9e8391",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 461,
+      "line": 462,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1093,7 +1093,7 @@
     {
       "id": "ef5a601382b193d6-2",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 559,
+      "line": 560,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1109,7 +1109,7 @@
     {
       "id": "532603c33f3c7536",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 576,
+      "line": 577,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1125,7 +1125,7 @@
     {
       "id": "c5427618b631d629",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 891,
+      "line": 893,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1141,7 +1141,7 @@
     {
       "id": "a1d118ab7cc0301f",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 930,
+      "line": 932,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -1157,7 +1157,7 @@
     {
       "id": "7f57af15acf71057",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 963,
+      "line": 965,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1173,7 +1173,7 @@
     {
       "id": "1e6e4aeff8e959c7",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 989,
+      "line": 991,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1189,7 +1189,7 @@
     {
       "id": "2e465262095cfaa2",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1017,
+      "line": 1019,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1205,7 +1205,7 @@
     {
       "id": "3d19f0340c52b06b",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1050,
+      "line": 1052,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1221,7 +1221,7 @@
     {
       "id": "ef5a601382b193d6-3",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1054,
+      "line": 1056,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1237,7 +1237,7 @@
     {
       "id": "59850f804d40ceb9",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1055,
+      "line": 1057,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1253,7 +1253,7 @@
     {
       "id": "ef5a601382b193d6-4",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1174,
+      "line": 1176,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1763,7 +1763,7 @@
     {
       "id": "ab313e001aa9f9bc",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 152,
+      "line": 153,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1779,7 +1779,7 @@
     {
       "id": "ab313e001aa9f9bc-2",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 291,
+      "line": 293,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1795,7 +1795,7 @@
     {
       "id": "26c1d01282d0eb28",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 438,
+      "line": 441,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1811,7 +1811,7 @@
     {
       "id": "8fdb3aa4a5579e88",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 444,
+      "line": 447,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1827,7 +1827,7 @@
     {
       "id": "75e59256bf1a7125",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 583,
+      "line": 586,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1843,7 +1843,7 @@
     {
       "id": "e3d9c236dee6d850",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 611,
+      "line": 614,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1859,7 +1859,7 @@
     {
       "id": "e64433429e4391ad",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 661,
+      "line": 664,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1875,7 +1875,7 @@
     {
       "id": "4b60146604c370b2",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 662,
+      "line": 665,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1891,7 +1891,7 @@
     {
       "id": "c85278915ad72425",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 663,
+      "line": 666,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1907,7 +1907,7 @@
     {
       "id": "ab313e001aa9f9bc-3",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 753,
+      "line": 756,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1923,7 +1923,7 @@
     {
       "id": "952a1852bfcc4624",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 1128,
+      "line": 1131,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",

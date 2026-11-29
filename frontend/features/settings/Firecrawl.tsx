@@ -1,7 +1,8 @@
+import { CatalogSourceScheduling } from './CatalogSourceScheduling';
 import type { ApifyState } from './Apify';
 import CopyDebugJSON from './CopyDebugJSON';
 import { firecrawlUsageSnapshot } from '../../../shared/provider-debug.mjs';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useApi, mutate, request, onCacheEvent } from '../../api/client';
 import { ActionForm, ErrorText, Field, State, dateLabel } from '../../components/Common';
 import { useDirty } from '../../hooks/useDirty';
@@ -884,6 +885,7 @@ export function DiscoveryResultView({ result }: { result: DiscoveryResult }) {
   );
 }
 function SourceTester({ source, ready }: { source: ParsingSource; ready: boolean }) {
+  const catalogSources = useContext(CatalogSourceScheduling);
   const [busy, setBusy] = useState(false),
     [configBusy, setConfigBusy] = useState(false),
     [result, setResult] = useState<DiscoveryResult>();
@@ -917,7 +919,7 @@ function SourceTester({ source, ready }: { source: ParsingSource; ready: boolean
         </a>
       </p>
       {source.reason && <p className="error">{source.reason}</p>}
-      <SourceForm source={source} onBusy={setConfigBusy} />
+      {!catalogSources && <SourceForm source={source} onBusy={setConfigBusy} />}
       {(pending.data?.runs || []).length > 0 && (
         <details>
           <summary>Приостановленные проверки ({pending.data!.runs.length})</summary>

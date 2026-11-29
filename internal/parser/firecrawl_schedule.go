@@ -15,6 +15,7 @@ type companyScanPayload struct {
 	Version          int    `json:"firecrawlVersion"`
 	SourceRevision   int64  `json:"sourceRevision"`
 	ScheduleRevision int64  `json:"scheduleRevision"`
+	CatalogSource    bool   `json:"catalogSource,omitempty"`
 	SourceURL        string `json:"sourceUrl"`
 	DueAt            int64  `json:"dueAt"`
 }
@@ -73,13 +74,18 @@ func (r RunRepository) ScheduleCompanySites(ctx context.Context, runID, owner st
 	if pending >= companyScanBacklog {
 		return nil
 	}
+	links, err := syncCatalogScheduleSources(ctx, tx, settings, row.favorite, "companySite", "getmatch")
+	if err != nil {
+		return storageError(ctx)
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,s.revision,COALESCE(s.next_run_at,0),s.source_url,s.config_json,s.source_id
 		FROM vacancy_source_parsing s JOIN company_identity c ON c.id=s.company_id
+		JOIN `+catalogScheduleLinksTable+` l ON BINARY l.name=BINARY c.company_name AND BINARY l.url=BINARY s.source_url AND l.source=s.source_id
 		WHERE s.source_id IN ('companySite','getmatch') AND s.enabled=1 AND s.auto_enabled=1 AND COALESCE(s.next_run_at,0)<=?
 		AND (?=0 OR EXISTS(SELECT 1 FROM company_user_state u WHERE u.company_name=c.company_name AND u.user_name=? AND u.favorite=1))
 		AND NOT EXISTS(SELECT 1 FROM scheduler_jobs j WHERE j.generation=? AND j.company_id=c.id AND j.source_id=s.source_id
 			AND j.type='scan_source' AND j.status IN ('pending','running'))
-		ORDER BY COALESCE(s.next_run_at,0), COALESCE(s.last_attempt_at,0), c.id FOR UPDATE`, now, row.favorite, owner, r.Generation)
+		ORDER BY COALESCE(s.next_run_at,0), COALESCE(s.last_attempt_at,0), c.id FOR UPDATE`, links, now, row.favorite, owner, r.Generation)
 	if err != nil {
 		return storageError(ctx)
 	}
@@ -121,7 +127,7 @@ func enqueueCompanyScan(ctx context.Context, tx *sql.Tx, generation string, sour
 	if settings.IntervalDays != 1 && settings.IntervalDays != 3 && settings.IntervalDays != 7 {
 		return ErrSettingsStorage
 	}
-	payload, err := json.Marshal(companyScanPayload{Version: 1, SourceRevision: source.revision, ScheduleRevision: settings.Revision, SourceURL: source.url, DueAt: source.due})
+	payload, err := json.Marshal(companyScanPayload{Version: 1, CatalogSource: true, SourceRevision: source.revision, ScheduleRevision: settings.Revision, SourceURL: source.url, DueAt: source.due})
 	if err != nil {
 		return err
 	}
