@@ -305,7 +305,7 @@ func (r FunnelRepository) ReadFunnel(ctx context.Context, sourceID, parserID str
 		if f.Published.Valid || f.MainID.Valid {
 			if f.Created {cohort.Created++
 			} else if f.Published.Valid {cohort.Linked++}
-			if !f.Published.Valid {cohort.UndatedPublished++}
+			if date[5]=="" {cohort.UndatedPublished++}
 		} else if f.ActiveRoles>0 && f.ResolvedRoles==f.ActiveRoles && f.MatchedRoles==0 {
 			cohort.Rejected++
 		} else if (f.ActiveRoles>f.ResolvedRoles && f.AttemptError) || jobErrors[entry.id] {
