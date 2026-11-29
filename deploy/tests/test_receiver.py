@@ -221,6 +221,58 @@ class JointReceiverTests(unittest.TestCase):
         self.assertEqual((self.worker_root / 'current').resolve(), self.old_worker)
         self.assertEqual((self.api_root / 'current').resolve(), self.old_api)
 
+    def test_readiness_failure_after_resume_drains_new_worker_before_rollback(self):
+        token = self.receiver.load()['pending']['release']
+        new_api = self.api_root / 'releases' / token
+        new_worker = self.worker_root / 'releases' / token
+        new_instance = dict(self.paused, instance='b' * 32, pid=43)
+        restored_instance = dict(self.paused, instance='c' * 32, pid=44)
+        events = []
+
+        def drain(request_token):
+            self.assertEqual(request_token, token)
+            target = (self.worker_root / 'current').resolve()
+            events.append(('drain', target))
+            self.worker.create_hold(token)
+            return self.paused if target == self.old_worker else new_instance
+
+        def service(action):
+            events.append((action, (self.worker_root / 'current').resolve()))
+
+        def resume(request_token, instance):
+            self.assertEqual(request_token, token)
+            self.assertEqual(self.worker.hold_token(), token)
+            events.append(('resume', instance['pid']))
+            self.worker.hold.unlink()
+
+        def health(binary):
+            if binary.parent == new_worker:
+                self.assertEqual((self.api_root / 'current').resolve(), new_api)
+                raise r.Rejected('worker_readiness_failed')
+            self.assertEqual(binary.parent, self.old_worker)
+            self.assertEqual((self.api_root / 'current').resolve(), self.old_api)
+
+        with (patch.object(self.worker, 'executable', return_value=self.current),
+              patch.object(self.worker, 'drain', side_effect=drain),
+              patch.object(self.worker, 'active', return_value=True),
+              patch.object(self.worker, 'service', side_effect=service),
+              patch.object(self.worker, 'resume', side_effect=resume),
+              patch.object(self.worker, 'wait_executable',
+                           side_effect=[new_instance, new_instance, restored_instance]),
+              patch.object(self.receiver, 'wait_joint_health', side_effect=health)):
+            result = self.receiver.apply()
+        self.assertEqual(result['result'], 'failed_rolled_back')
+        self.assertEqual(result['defer_reason'], 'worker_readiness_failed')
+        self.assertEqual((self.api_root / 'current').resolve(), self.old_api)
+        self.assertEqual((self.worker_root / 'current').resolve(), self.old_worker)
+        self.assertIsNone(self.worker.hold_token())
+        self.assertEqual(events, [
+            ('drain', self.old_worker), ('stop', self.old_worker),
+            ('start', new_worker), ('resume', 43),
+            ('drain', new_worker), ('stop', new_worker),
+            ('start', self.old_worker), ('resume', 44),
+        ])
+
     def test_interrupted_switch_restores_both_targets(self):
         token = self.receiver.load()['pending']['release']
         new_worker = self.worker_root / 'releases' / token
