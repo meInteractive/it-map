@@ -33,7 +33,7 @@ done
 [[ "$ready" == 1 ]] || { echo 'synthetic MariaDB did not start' >&2; exit 1; }
 docker exec -i "$container" mariadb -u root -pci_only_disposable_root itmap_worker_staging < "$repo_dir/db/testdata/empty-schema.sql"
 docker exec "$container" mariadb -u root -pci_only_disposable_root itmap_worker_staging -e \
-  "INSERT INTO app_runtime_generation(id,generation) VALUES(1,'11111111-2222-4333-8444-555555555555'); INSERT INTO firecrawl_settings(id,scheduler_json) VALUES(1,'{\"enabled\":false}');"
+  "INSERT INTO app_runtime_generation(id,generation) VALUES(1,'11111111-2222-4333-8444-555555555555'); INSERT INTO firecrawl_settings(id,scheduler_json) VALUES(1,'{\"enabled\":false,\"ownerName\":\"CI_OWNER\"}');"
 docker cp "$tmp_dir/itmap-worker" "$container:/tmp/itmap-worker"
 docker cp "$tmp_dir/itmap-recovery" "$container:/tmp/itmap-recovery"
 run_recovery() {
@@ -87,6 +87,14 @@ wait_live() {
 start_worker "$tmp_dir/term.log"
 wait_live || { echo 'worker did not become live' >&2; cat "$tmp_dir/term.log" >&2; exit 1; }
 http_get /readyz | grep -q 'HTTP/1.1 503' || { echo 'disabled scheduler reported ready' >&2; exit 1; }
+# Сборщик стартует сам, при закрытой админке и выключенном парсинге.
+sampled=0
+for _ in $(seq 1 15); do
+  samples="$(docker exec "$container" mariadb -u root -pci_only_disposable_root --skip-column-names --batch itmap_worker_staging -e "SELECT COUNT(*) FROM parser_error_daily WHERE owner_name='CI_OWNER' AND p1_peak=0 AND p2_peak=0 AND first_sample_at>0 AND last_sample_at>=first_sample_at")"
+  if [[ "$samples" == 1 ]]; then sampled=1; break; fi
+  sleep 1
+done
+[[ "$sampled" == 1 ]] || { echo 'standalone worker did not record P1/P2' >&2; exit 1; }
 # A second instance cannot bind the diagnostic socket. It must exit before
 # entering the engine, without disturbing the first process or leaking secrets.
 if timeout 30s docker exec --user mysql \
