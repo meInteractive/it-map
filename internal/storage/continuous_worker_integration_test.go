@@ -382,7 +382,23 @@ func TestMariaDBContinuousWorkerApifyBudgetDisposable(t *testing.T) {
 	if s.count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='scan_source' AND status='pending' AND reason_code='budget' AND attempts=0 AND run_after>0") != 1 || s.count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='scan_source' AND status='failed'") != 0 {
 		t.Fatal("budget exhaustion did not defer the unspent job")
 	}
+	// Даже если одно задание стало доступно раньше срока, общая пауза
+	// сохраняется в БД и видна новому экземпляру воркера.
+	s.exec("UPDATE scheduler_jobs SET run_after=0 WHERE reason_code='budget'")
+	options := parser.ClaimOptions{HHScanPhase: "launch", Types: []string{"scan_source"}, VerifiedHHOnly: true}
+	if eligible, err := s.repo.HasEligibleJob(s.ctx, options); err != nil || eligible {
+		t.Fatal("shared budget pause did not gate new HH claims", eligible, err)
+	}
+	// Свежий снимок прежнего исчерпанного бюджета не снимает паузу.
+	s.exec("UPDATE apify_settings SET free_account_json=JSON_SET(free_account_json,'$.checkedAt',CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS SIGNED)+1000) WHERE id=1")
+	if eligible, err := s.repo.HasEligibleJob(s.ctx, options); err != nil || eligible {
+		t.Fatal("an exhausted snapshot removed the budget pause", eligible, err)
+	}
 	// Только mock и одноразовая БД: имитируем новый платёжный период.
+	s.exec("UPDATE apify_settings SET free_account_json=JSON_SET(free_account_json,'$.providerUsedUsd',0) WHERE id=1")
+	if eligible, err := s.repo.HasEligibleJob(s.ctx, options); err != nil || !eligible {
+		t.Fatal("fresh budget did not reopen HH claims", eligible, err)
+	}
 	p.ExhaustedAccount = false
 	p.NewAccountPeriod = true
 	s.exec("UPDATE scheduler_jobs SET run_after=0 WHERE reason_code='budget'")

@@ -261,6 +261,15 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 	if len(types) == 0 {
 		return nil, nil
 	}
+	if options.HHScanPhase == "launch" && options.JobID == nil {
+		paused, err := hhBudgetPaused(ctx, tx, r.Generation, now)
+		if err != nil {
+			return nil, storageError(ctx)
+		}
+		if paused {
+			return nil, nil
+		}
+	}
 	view, e := readClaimView(ctx, tx, r.Generation, types["scan_source"])
 	if e != nil {
 		return nil, storageError(ctx)
