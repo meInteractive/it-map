@@ -41,7 +41,7 @@ interface Budget extends Account {
   remainingUsd: number;
   minimumReserveUsd: number;
 }
-interface Usage {
+export interface ApifyUsage {
   providerLimitMode?: boolean;
   profiles: Record<'free' | 'starter', Budget | null>;
   active: { id: string; profile: string; state: string; run_id: string; created_at: number }[];
@@ -204,7 +204,7 @@ function Permissions({ state }: { state: ApifyState }) {
   );
 }
 export function ApifyBudgets() {
-  const q = useApi<Usage>('/api/apify/usage');
+  const q = useApi<ApifyUsage>('/api/apify/usage');
   const session = useApi<{ isAdmin: boolean }>('/api/session');
   const isAuthorized = () => Boolean(session.data?.isAdmin && !session.error);
   return (

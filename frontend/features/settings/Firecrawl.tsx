@@ -318,7 +318,7 @@ function ModeForm({ state }: { state: FirecrawlState }) {
     </article>
   );
 }
-interface BudgetView {
+export interface FirecrawlBudgetView {
   mode: 'free' | 'hobby';
   fresh: boolean;
   status: string;
@@ -340,7 +340,7 @@ interface BudgetView {
   } | null;
 }
 export function FirecrawlBudget({ mode }: { mode: 'free' | 'hobby' }) {
-  const q = useApi<BudgetView>('/api/firecrawl/usage?mode=' + mode);
+  const q = useApi<FirecrawlBudgetView>('/api/firecrawl/usage?mode=' + mode);
   const [now, setNow] = useState(Date.now());
   const session = useApi<{ isAdmin: boolean }>('/api/session');
   const isAuthorized = () => Boolean(session.data?.isAdmin && !session.error);
