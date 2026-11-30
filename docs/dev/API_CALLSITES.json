@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 76,
+  "files": 77,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -725,7 +725,7 @@
     {
       "id": "5666303aa24560a7",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 64,
+      "line": 65,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -741,7 +741,7 @@
     {
       "id": "2a25aa9f8dcd45a0",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 124,
+      "line": 125,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -757,7 +757,7 @@
     {
       "id": "04a01804b0242db6",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 153,
+      "line": 154,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -773,7 +773,7 @@
     {
       "id": "2a25aa9f8dcd45a0-2",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 196,
+      "line": 197,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -789,7 +789,7 @@
     {
       "id": "cd15aa359895c579",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 354,
+      "line": 356,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1409,6 +1409,70 @@
         "openrouter"
       ],
       "dynamicURL": false
+    },
+    {
+      "id": "cadc845c9c1d72d4",
+      "file": "frontend/features/settings/ParserBudgetWarnings.tsx",
+      "line": 12,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/apify/settings'",
+      "literalFragments": [
+        "/api/apify/settings"
+      ],
+      "families": [
+        "apify"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "8749e894f1b0439a",
+      "file": "frontend/features/settings/ParserBudgetWarnings.tsx",
+      "line": 13,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/firecrawl/settings'",
+      "literalFragments": [
+        "/api/firecrawl/settings"
+      ],
+      "families": [
+        "firecrawl"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "da023d1a3791768b",
+      "file": "frontend/features/settings/ParserBudgetWarnings.tsx",
+      "line": 14,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "apify.data?.enabled && !apify.error ? '/api/apify/usage' : null",
+      "literalFragments": [
+        "/api/apify/usage"
+      ],
+      "families": [
+        "apify"
+      ],
+      "dynamicURL": true
+    },
+    {
+      "id": "f06e315a2246c188",
+      "file": "frontend/features/settings/ParserBudgetWarnings.tsx",
+      "line": 19,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "activeMode ? '/api/firecrawl/usage?mode=' + activeMode : null",
+      "literalFragments": [
+        "/api/firecrawl/usage?mode="
+      ],
+      "families": [
+        "firecrawl"
+      ],
+      "dynamicURL": true
     },
     {
       "id": "b3127a08b7babfce",

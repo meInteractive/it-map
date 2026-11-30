@@ -189,6 +189,7 @@ jobs:
         run: |
           node scripts/test-parser-funnel.mjs
           node scripts/test-parser-funnel-ui.mjs
+          node scripts/test-parser-budget-warnings-ui.mjs
           node scripts/test-parser-unit-cost-ui.mjs
           node scripts/test-parser-expense-repeats-ui.mjs
           node scripts/test-parser-hh-schedule-ui.mjs

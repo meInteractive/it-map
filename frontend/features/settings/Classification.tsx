@@ -4,6 +4,7 @@ import Scheduler from './Scheduler';
 import '../../styles/parser.css';
 import FirecrawlSettings from './Firecrawl';
 import ParsingTools from './ParsingTools';
+import ParserBudgetWarnings from './ParserBudgetWarnings';
 import { useState } from 'react';
 import { useApi, mutate } from '../../api/client';
 import { ActionForm, State, dateLabel } from '../../components/Common';
@@ -196,6 +197,7 @@ export function ParsingSettings({ onNavigate }: { onNavigate?: (tab: string) => 
   const q = useApi<ClassificationSettings>('/api/classification/settings');
   return (
     <section className="parser-settings">
+      <ParserBudgetWarnings />
       <Scheduler
         onSettings={onNavigate}
         roles={
