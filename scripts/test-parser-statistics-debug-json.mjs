@@ -47,11 +47,11 @@ const p2Breakdown={
   truncated:true,groupTruncated:false,
   byStatus:[{value:'failed',count:100},{value:'pending',count:25}],
   byType:[{value:'extract_vacancy',count:125}],
-  bySourceId:[{value:'hh',count:125}],
+  bySourceId:[{value:'companySite',count:125}],
   byReasonCode:[{value:'extract_failed',count:100},{value:'retry_due',count:25}],
   recentJobs:Array.from({length:10},(_,i)=>({
     jobId:'job-'+String(i).padStart(16,'0'),status:'failed',
-    type:'extract_vacancy',sourceId:'hh',reasonCode:'extract_failed',
+    type:'extract_vacancy',sourceId:'companySite',reasonCode:'extract_failed',
     updatedAt:now-i*1000,message:secret,companyName:secret,
   })),
   rawError:secret,
@@ -66,6 +66,8 @@ assert.equal(detailed.summary.p2Breakdown.truncated,true);
 assert.equal(detailed.summary.p2Breakdown.sampleLimited,true);
 assert.equal(detailed.summary.p2Breakdown.byStatus[1].count,25);
 assert.equal(detailed.summary.p2Breakdown.recentJobs.length,10);
+assert.equal(detailed.summary.p2Breakdown.bySourceId[0].value,'companySite');
+assert.equal(detailed.summary.p2Breakdown.recentJobs[0].sourceId,'companySite');
 assert.ok(!JSON.stringify(detailed).includes(secret));
 assert.throws(()=>serializeDebugJSON({
   section:'parser_issues',capturedAt:now,

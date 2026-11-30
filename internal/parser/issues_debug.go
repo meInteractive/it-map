@@ -71,18 +71,28 @@ func issueDebugCode(raw string) string {
 
 func (b *issueP2Breakdown) add(id, kind, source, status, rawReason string, updatedAt int64) {
     if b == nil { return }
-    kind, source, status = issueDebugCode(kind),issueDebugCode(source),issueDebugCode(status)
+    kind, status = issueDebugCode(kind), issueDebugCode(status)
+    safeSource := issueDebugCode(source)
+    if safeSource == "unknown" {
+        // Канонические ID источников могут содержать заглавные буквы.
+        for _, option := range SourceOptions() {
+            if option.ID == source {
+                safeSource = option.ID
+                break
+            }
+        }
+    }
     reason := issueDebugCode(rawReason)
     b.countsStatus[status]++
     b.countsType[kind]++
-    b.countsSource[source]++
+    b.countsSource[safeSource]++
     b.countsReason[reason]++
     // SQL уже сортирует записи по updated_at DESC, BINARY id DESC.
     if len(b.RecentJobs) < issueDebugJobsLimit {
         digest := sha256.Sum256([]byte(id))
         b.RecentJobs = append(b.RecentJobs, issueDebugJob{
             JobID:"job-"+hex.EncodeToString(digest[:8]), Status:status,
-            Type:kind,SourceID:source,ReasonCode:reason,UpdatedAt:updatedAt,
+            Type:kind,SourceID:safeSource,ReasonCode:reason,UpdatedAt:updatedAt,
         })
     }
 }
