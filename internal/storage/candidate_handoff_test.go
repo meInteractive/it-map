@@ -100,6 +100,44 @@ func TestMariaDBCandidateHandoffDisposable(t *testing.T) {
 			t.Fatal("duplicate next stage created")
 		}
 	})
+	t.Run("hh rediscovery preserves terminal decisions and explicit retry uses the same task", func(t *testing.T) {
+		const stageID = "12345678-1234-4234-8234-123456789ab4"
+		for _, tc := range []struct{ stage, status string }{
+			{"fetch_full_text", "failed"},
+			{"import_vacancy", "cancelled"},
+		} {
+			t.Run(tc.stage, func(t *testing.T) {
+				lease := handoffFixtureLease(t, f, nil)
+				job := lease.Job()
+				hh := "hh"
+				job.SourceID = &hh
+				job.Type = "scan_source"
+				key := tc.stage + ":990001:CI_HH_INPUT"
+				f.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,candidate_id,source_id,status,payload,priority,attempts,run_after,created_at,updated_at)
+					VALUES(?,?,?,?,?,990001,'hh',?,'{}',90,1,0,0,0)`, stageID, f.repo.Generation, testStageHash(key), tc.stage, *job.CompanyID, tc.status)
+				plan := &parser.CandidateStagePlan{Type: tc.stage, Key: key, CompanyID: job.CompanyID, CandidateID: 990001, SourceID: hh}
+				handoff := parser.CandidateHandoff{Planner: &handoffFixturePlanner{plan: plan}}
+				if err := lease.WithinOwned(f.ctx, func(tx *sql.Tx) error { return handoff.Enqueue(f.ctx, tx, job) }); err != nil {
+					t.Fatal("HH rediscovery handoff failed", err)
+				}
+				if f.count("SELECT COUNT(*) FROM scheduler_jobs WHERE type=? AND candidate_id=990001", tc.stage) != 1 ||
+					f.count("SELECT COUNT(*) FROM scheduler_jobs WHERE id=? AND status=? AND attempts=1", stageID, tc.status) != 1 {
+					t.Fatal("rediscovery changed the terminal decision or created a duplicate")
+				}
+				retry, err := (parser.JobActionsRepository{DB: f.db}).PrepareJobAction(f.ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := retry(f.ctx, stageID, "retry"); err != nil {
+					t.Fatal(err)
+				}
+				if f.count("SELECT COUNT(*) FROM scheduler_jobs WHERE id=? AND status='pending' AND attempts=0", stageID) != 1 ||
+					f.count("SELECT COUNT(*) FROM scheduler_attempts WHERE job_id=?", stageID) != 0 {
+					t.Fatal("explicit retry did not return the original task without dispatching a stage")
+				}
+			})
+		}
+	})
 	t.Run("cached", func(t *testing.T) {
 		lease := handoffFixtureLease(t, f, nil)
 		store := &aiStageFixtureStore{cached: true}

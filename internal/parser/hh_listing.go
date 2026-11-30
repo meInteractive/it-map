@@ -261,10 +261,11 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 					}
 					continue
 				}
-				if !errors.Is(err, errHHIdentity) {
+				var conflict hhIdentityConflict
+				if !errors.As(err, &conflict) {
 					return err
 				}
-				code = "identity_conflict"
+				code = string(conflict)
 			}
 			next.Quarantined++
 			if len(next.Quarantine) < 20 {

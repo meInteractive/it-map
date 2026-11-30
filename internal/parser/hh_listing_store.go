@@ -226,7 +226,15 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 	return plan, nil
 }
 
-var errHHIdentity = errors.New("идентификаторы или владелец кандидата конфликтуют")
+type hhIdentityConflict string
+
+const (
+	hhIdentityKeyMismatch        hhIdentityConflict = "identity_key_mismatch"
+	hhIdentityOwnerMismatch      hhIdentityConflict = "identity_owner_mismatch"
+	hhIdentityExternalIDMismatch hhIdentityConflict = "identity_external_id_mismatch"
+)
+
+func (e hhIdentityConflict) Error() string { return string(e) }
 
 func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sourceURL string, item hhListingVacancy) (int64, bool, bool, error) {
 	namespace := fmt.Sprintf("company:%d:hh:https://hh.ru", *job.CompanyID)
@@ -246,7 +254,7 @@ func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sour
 			break
 		}
 		if id != 0 && id != found {
-			err = errHHIdentity
+			err = hhIdentityKeyMismatch
 			break
 		}
 		id = found
@@ -284,8 +292,11 @@ func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sour
 		if err = tx.QueryRowContext(ctx, "SELECT company_id,agency_id,main_vacancy_id,source_namespace,external_job_id FROM vacancy_candidates WHERE id=? FOR UPDATE", id).Scan(&company, &agency, &main, &oldNamespace, &oldExternal); err != nil {
 			return 0, false, false, ErrSettingsStorage
 		}
-		if agency.Valid || company.Valid && company.Int64 != *job.CompanyID || oldNamespace.Valid && oldNamespace.String == namespace && oldExternal.Valid && oldExternal.String != item.ExternalID {
-			return 0, false, false, errHHIdentity
+		if agency.Valid || company.Valid && company.Int64 != *job.CompanyID {
+			return 0, false, false, hhIdentityOwnerMismatch
+		}
+		if oldNamespace.Valid && oldNamespace.String == namespace && oldExternal.Valid && oldExternal.String != item.ExternalID {
+			return 0, false, false, hhIdentityExternalIDMismatch
 		}
 		imported = main.Valid
 		_, err = tx.ExecContext(ctx, "UPDATE vacancy_candidates SET title_updated_at=CASE WHEN title_raw<>? THEN ? ELSE title_updated_at END,title_revision=title_revision+CASE WHEN title_hash<>? THEN 1 ELSE 0 END,title_raw=?,title_hash=?,company_id=?,company_name_raw=?,vacancy_url=?,canonical_url=?,source_url=?,source_id='hh',source_namespace=?,external_job_id=?,acquisition_method='site',last_seen_at=GREATEST(last_seen_at,?),updated_at=? WHERE id=?", item.Title, now, hash, item.Title, hash, job.CompanyID, name, item.URL, item.URL, sourceURL, namespace, item.ExternalID, now, now, id)
