@@ -189,6 +189,11 @@ function ConnectionForm({ state, mode }: { state: FirecrawlState; mode: 'free' |
       <ActionForm
         lockWhileBusy
         onSubmit={async () => {
+          if (key.trim().startsWith('apify_api_')) {
+            throw new Error(
+              'Это токен Apify. Сохраните его в разделе «Подключения и тариф Apify», выбрав Free или Starter.',
+            );
+          }
           await mutate('/api/firecrawl/key', 'PUT', {
             apiKey: key,
             revision: state.revision,
@@ -200,7 +205,7 @@ function ConnectionForm({ state, mode }: { state: FirecrawlState; mode: 'free' |
       >
         {(busy) => (
           <>
-            <Field label={'API-ключ ' + (mode === 'free' ? 'Free' : 'Hobby')}>
+            <Field label={'API-ключ Firecrawl ' + (mode === 'free' ? 'Free' : 'Hobby')}>
               <input
                 className="settings-input"
                 type="password"
@@ -212,7 +217,7 @@ function ConnectionForm({ state, mode }: { state: FirecrawlState; mode: 'free' |
               />
             </Field>
             <button className="settings-button" disabled={busy || !key.trim()}>
-              Сохранить ключ {mode === 'free' ? 'Free' : 'Hobby'}
+              Сохранить ключ Firecrawl {mode === 'free' ? 'Free' : 'Hobby'}
             </button>
           </>
         )}
