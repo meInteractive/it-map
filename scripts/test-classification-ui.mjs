@@ -18,13 +18,20 @@ globalThis.fetch=async(url,options={})=>{
  }
  if(url.startsWith('/api/scheduler/sources'))return Response.json({sources:[],total:0,page:1,pageSize:30});
  if(url.startsWith('/api/scheduler/queue'))return Response.json({jobs:[],total:0,page:1,pageSize:30});
- if(url==='/api/scheduler')return Response.json(JSON.parse(fs.readFileSync('scripts/fixtures/scheduler-dashboard.json')));
+ if(url==='/api/scheduler')return Response.json({
+  settings:{enabled:true,ownerName:'CI',dayBudgetUsd:10,monthBudgetUsd:100,revision:1,
+   favoritesOnly:true,agenciesEnabled:false,sourceIds:[],intervalDays:7,vacancyAgeDays:3,priorities:{}},
+  sourceOptions:[],counts:{},runs:[],attempts:[],statistics:{sources:0,found:0,accepted:0,imported:0},
+  spending:{dayUsd:0,monthUsd:0,byType:[]},
+ });
  if(url==='/api/vacancy-details')return Response.json({statistics:{accepted:0,pendingFetch:0,textLoaded:0,pendingLLM:0,extracted:0,ready:0,fetchErrors:0,llmErrors:0},jobs:[],candidates:[]});
  if(url==='/api/apify/settings')return Response.json({enabled:false,paidAllowed:false,revision:0,profiles:Object.fromEntries(['free','starter'].map(p=>[p,{configured:false,keyMask:'',account:null,lastError:'',limits:{priceUsd:p==='free'?0:19,creditsUsd:p==='free'?5:19}}]))});
  if(url==='/api/apify/usage')return Response.json({profiles:{free:null,starter:null},active:[]});
  if(url.startsWith('/api/firecrawl/usage'))return Response.json({mode:'free',fresh:false,status:'unknown',reason:'Обновите статистику',checkedAt:null,limits:{credits:1000,scrapePerMinute:10,browsers:2,appConcurrency:1},budget:null});
  if(url==='/api/firecrawl/settings')return Response.json({configured:false,keyMask:'',enabled:false,maxPages:3,concurrency:1,timeoutMs:45000,proxy:'basic',enhancedAllowed:false,revision:0,connectionStatus:'missing',lastError:'',checkedAt:null});
  if(url==='/api/firecrawl/sources')return Response.json({sources:[]});
+ if(url==='/api/hh/role-settings')return Response.json({roles:[]});
+ if(url==='/api/hh/professional-roles')return Response.json({categories:[]});
  return Response.json(settings);
 };
 const submit=node=>node.props.onSubmit({preventDefault(){}});
@@ -45,6 +52,16 @@ try{
  const toggle=root.root.findByProps({'aria-label':'Парсинг включён: IT Manager'}),toggleForm=root.root.findAllByType('form').find(f=>f.findAllByType('input').some(i=>i.props['aria-label']==='Парсинг включён: IT Manager'));
  await act(async()=>toggle.props.onChange({currentTarget:{form:{requestSubmit(){return submit(toggleForm);}}}}));
  assert.deepEqual(calls.at(-1),{url:'/api/classification/roles/1',body:{enabled:false,revision:2}});
+ await act(async()=>root.unmount());
+ ui.clearCache();
+ await act(async()=>{root=create(h(ui.ParsingSettings));});
+ await act(async()=>root.root.findByProps({id:'parser-tab-scope'}).props.onClick());
+ assert.equal(root.root.findByProps({'aria-label':'Парсинг включён: IT Manager'}).props.checked,false);
+ await act(async()=>root.unmount());
+ await act(async()=>{root=create(h(ui.ClassificationPrompts));});
+ assert.equal(root.root.findAllByType('textarea')[0].props.value,'standard');
+ await act(async()=>root.unmount());
+ await act(async()=>{root=create(h(ui.ParsingSettings));});
  await act(async()=>root.root.findByProps({id:'parser-tab-diagnostics'}).props.onClick());
  const toolSelect=root.root.findAllByType('select').find(s=>s.findAllByType('option').some(o=>o.props.value==='title'));await act(async()=>toolSelect.props.onChange({target:{value:'title'}}));
  const title=root.root.findByProps({'aria-label':'Название вакансии для классификации'});
