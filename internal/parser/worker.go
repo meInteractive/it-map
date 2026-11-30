@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -485,6 +486,11 @@ func (w Worker) cycleStep(ctx, bounded context.Context, stopClaims <-chan struct
 func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner string, denyActorStarts, deferUnspent bool) error {
 	kind := lease.Job().Type
 	ai := kind == "classify_title" || kind == "extract_vacancy" || kind == "assign_roles" || kind == "score_relevance"
+	var budgetRevision sql.NullInt64
+	if job := lease.Job(); deferUnspent && !denyActorStarts && kind == "scan_source" && job.SourceID != nil && *job.SourceID == "hh" {
+		_ = lease.repo.DB.QueryRowContext(ctx, "SELECT revision FROM apify_settings WHERE id=1").Scan(&budgetRevision)
+	}
+	var result json.RawMessage
 	var attempt *Attempt
 	var err error
 	if !ai {
@@ -537,7 +543,10 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 				finish = FinishOptions{Status: "pending", Code: "deferred", Delay: 30 * time.Second, Deferred: true}
 			}
 			if onlyAdmissionCause(executeErr, apifyruns.ErrBudget) {
-				finish = FinishOptions{Status: "pending", Code: "budget", Delay: 5 * time.Minute, Deferred: true}
+				finish = FinishOptions{Status: "pending", Code: "budget", Delay: hhBudgetProbeMin, Deferred: true}
+				if budgetRevision.Valid {
+					result = json.RawMessage(fmt.Sprintf(`{"hhBudgetRevision":%d}`, budgetRevision.Int64))
+				}
 			}
 		}
 		// Провайдер может отклонить GET из-за бюджета; это не разрешает
@@ -599,7 +608,7 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 				save = func(tx *sql.Tx) error { return completeScheduledHH(cleanup, tx, job, owner, out.code) }
 			}
 		}
-		err = attempt.FinishWithin(cleanup, AttemptFinish{Job: finish}, save)
+		err = attempt.FinishWithin(cleanup, AttemptFinish{Job: finish, Result: result}, save)
 	}
 	if err != nil {
 		return errors.Join(executeErr, err)
