@@ -183,6 +183,7 @@ jobs:
       - name: Проверить настройки Apify и обновление списка HH
         run: |
           node scripts/test-apify-ui.mjs
+          node scripts/test-classification-ui.mjs
           node scripts/test-apify-source-cache.mjs
           node scripts/test-target-hh-ui.mjs
       - name: Проверить историю ошибок парсера и интерфейс
