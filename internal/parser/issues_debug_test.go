@@ -59,3 +59,17 @@ func TestIssueP2DebugUnknownCodesAndReasonGroupLimit(t *testing.T) {
         t.Fatalf("empty sample has fake incidents: %+v",empty)
     }
 }
+
+func TestIssueP2DebugPreservesCanonicalSourceIDs(t *testing.T) {
+    for _, option := range SourceOptions() {
+        t.Run(option.ID, func(t *testing.T) {
+            b := newIssueP2Breakdown()
+            b.add("job-1", "scan_source", option.ID, "failed", "source", 1)
+            b.finish(1, false)
+            if len(b.BySourceID) != 1 || b.BySourceID[0].Value != option.ID ||
+                b.RecentJobs[0].SourceID != option.ID {
+                t.Fatalf("canonical source ID lost: %+v", b)
+            }
+        })
+    }
+}
