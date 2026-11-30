@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"time"
 
+	"itmap/internal/apifyruns"
 	"itmap/internal/apifysettings"
 	"itmap/internal/integrations/apify"
 )
@@ -148,6 +149,32 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 	if exists {
 		if cur.VacancyAgeDays != settings.VacancyAgeDays {
 			return plan, ErrHHListingChanged
+		}
+		if !e.ResumePrevious && cur.SchedulerHash == hash && cur.Operation.SettingsRevision < v.SettingsRevision {
+			previous := cur.Operation
+			previous.SettingsRevision = v.SettingsRevision
+			if reflect.DeepEqual(previous, v) && cur.Page == 0 && cur.Offset == 0 && !cur.Done &&
+				cur.PreviousOperation == nil && cur.RunID == "" && cur.DatasetID == "" && cur.Metadata == nil &&
+				cur.Candidates == 0 && len(cur.CandidateIDs) == 0 {
+				// Бюджетный отказ мог оставить курсор до первого резерва.
+				// Проверяем денежный журнал, даже если Run ID ещё неизвестен.
+				key := fmt.Sprintf("listing:%s:%d", plan.ID, cur.Page)
+				operation, err := apifyruns.HHOperationIdentity(cur.Operation, key, cur.options())
+				if err != nil {
+					return plan, err
+				}
+				var hasReservation bool
+				if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM apify_runs WHERE operation_key=?)", operation).Scan(&hasReservation); err != nil {
+					return plan, ErrSettingsStorage
+				}
+				if !hasReservation {
+					cur.Operation = v
+					cur.Revision++
+					if err := persistHHListingCursor(ctx, tx, plan.ID, e.Owner, job, cur, false); err != nil {
+						return plan, err
+					}
+				}
+			}
 		}
 		if !reflect.DeepEqual(cur.Operation, v) || cur.SchedulerHash != hash {
 			old := cur.Operation

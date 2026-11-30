@@ -21,16 +21,17 @@ import (
 )
 
 type hhScanProvider struct {
-	mu            sync.Mutex
-	starts        int
-	accounts      int
-	afterAccount  func()
-	rows          [][]json.RawMessage
-	afterRead     func()
-	modified      bool
-	pollSuccess   bool
-	startPending  bool
-	requireMoscow bool
+	mu               sync.Mutex
+	starts           int
+	accounts         int
+	afterAccount     func()
+	rows             [][]json.RawMessage
+	afterRead        func()
+	modified         bool
+	pollSuccess      bool
+	startPending     bool
+	exhaustedAccount bool
+	requireMoscow    bool
 }
 
 func (p *hhScanProvider) Account(ctx context.Context) (apify.BillingAccount, error) {
@@ -41,7 +42,12 @@ func (p *hhScanProvider) Account(ctx context.Context) (apify.BillingAccount, err
 	if hook != nil {
 		hook()
 	}
-	return (&runtimeProvider{}).Account(ctx)
+	account, err := (&runtimeProvider{}).Account(ctx)
+	if p.exhaustedAccount {
+		account.AccountID = "CIExhausted"
+		account.ProviderUsedUSD = account.ProviderLimitUSD
+	}
+	return account, err
 }
 func (p *hhScanProvider) Start(_ context.Context, source string, o apify.HHOptions) (apify.ActorRun, error) {
 	p.mu.Lock()
@@ -367,6 +373,47 @@ func (p *hhLateFailurePlanner) Next(ctx context.Context, tx *sql.Tx, j parser.Jo
 	return nil, errors.New("CI late handoff failure")
 }
 func TestMariaDBHHListingRecoveryDisposable(t *testing.T) {
+	t.Run("rotate token after budget rejection before reservation", func(t *testing.T) {
+		p := &hhScanProvider{exhaustedAccount: true, rows: [][]json.RawMessage{{hhScanItem(8400, "CI token rotation")}}}
+		f, s, lease, executor := hhScanFixture(t, p)
+		if _, err := executor.Execute(f.ctx, lease); !errors.Is(err, apifyruns.ErrBudget) || p.starts != 0 {
+			t.Fatal("expected budget refusal before launch", err, p.starts)
+		}
+		if s.count("SELECT COUNT(*) FROM apify_runs") != 0 {
+			t.Fatal("budget refusal unexpectedly reserved an operation")
+		}
+		p.exhaustedAccount = false
+		if _, err := f.repo.Settings.SaveKey(f.ctx, f.v.Generation, apifysettings.KeyInput{
+			Profile: "free", APIKey: "apify_api_" + strings.Repeat("s", 16), Revision: f.v.SettingsRevision,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		result, err := executor.Execute(f.ctx, lease)
+		if err != nil || !result.Done || p.starts != 1 || p.accounts != 2 {
+			t.Fatal("unreserved cursor did not proceed after token rotation", result, err, p.starts, p.accounts)
+		}
+		if s.count("SELECT COUNT(*) FROM apify_runs WHERE account_id='CIRuntime'") != 1 {
+			t.Fatal("new operation did not use the new account")
+		}
+	})
+	t.Run("rotate token with reserved operation and missing cursor run ID", func(t *testing.T) {
+		p := &hhScanProvider{startPending: true}
+		f, s, lease, executor := hhScanFixture(t, p)
+		if result, err := executor.Execute(f.ctx, lease); err != nil || result.Done || p.starts != 1 {
+			t.Fatal("expected running Actor", result, err, p.starts)
+		}
+		// Курсор может отстать от денежного журнала при потере ответа или сбое записи.
+		s.exec(`UPDATE vacancy_discovery_runs SET result_json=JSON_SET(result_json,'$.RunID','','$.DatasetID','') WHERE id='go399:CI_HH_SCAN'`)
+		if _, err := f.repo.Settings.SaveKey(f.ctx, f.v.Generation, apifysettings.KeyInput{
+			Profile: "free", APIKey: "apify_api_" + strings.Repeat("s", 16), Revision: f.v.SettingsRevision,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := executor.Execute(f.ctx, lease); !errors.Is(err, parser.ErrHHListingChanged) || p.starts != 1 || p.accounts != 1 {
+			t.Fatal("reserved cursor advanced after token rotation", err, p.starts, p.accounts)
+		}
+	})
+
 	t.Run("manual control resumes one saved job and replays its receipt", func(t *testing.T) {
 		rows := make([]json.RawMessage, 11)
 		for i := range rows {
