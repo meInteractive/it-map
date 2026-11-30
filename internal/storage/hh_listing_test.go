@@ -342,6 +342,50 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 			t.Fatal("completed scan replay started Actor", err)
 		}
 	})
+	t.Run("HH identity quarantine distinguishes conflicts without changing candidates", func(t *testing.T) {
+		p := &hhScanProvider{rows: [][]json.RawMessage{{
+			hhScanItem(8801, "CI pair conflict"),
+			hhScanItem(8802, "CI owner conflict"),
+			hhScanItem(8803, "CI external ID conflict"),
+		}}}
+		f, s, lease, executor := hhScanFixture(t, p)
+		s.exec("INSERT INTO company_identity(id,company_name) VALUES(991304,'CI Other HH Owner')")
+		t.Cleanup(func() {
+			s.exec("DELETE FROM vacancy_candidate_identities WHERE candidate_id IN (992101,992102)")
+			s.exec("DELETE FROM vacancy_candidates WHERE id IN (992101,992102)")
+			s.exec("DELETE FROM company_identity WHERE id=991304")
+		})
+		s.exec(`INSERT INTO vacancy_candidates(id,creation_token,company_id,title_raw,title_hash,source_namespace,external_job_id,acquisition_method,first_seen_at,last_seen_at,created_at,updated_at)
+			VALUES(992101,'CI_HH_QUARANTINE_1',991302,'CI unchanged',?,'company:991302:hh:https://hh.ru','8800','site','CI','CI','CI','CI'),
+			      (992102,'CI_HH_QUARANTINE_2',991304,'CI unchanged',?,'company:991304:hh:https://hh.ru','8802','site','CI','CI','CI','CI')`, strings.Repeat("a", 64), strings.Repeat("b", 64))
+		s.exec("INSERT INTO vacancy_candidate_identities(identity_key,candidate_id) VALUES(?,992101),(?,992102),(?,992102),(?,992101)",
+			"external:"+testStageHash(`["company:991302:hh:https://hh.ru","8801"]`),
+			"url:"+testStageHash("https://hh.ru/vacancy/8801"),
+			"url:"+testStageHash("https://hh.ru/vacancy/8802"),
+			"url:"+testStageHash("https://hh.ru/vacancy/8803"))
+		progress, err := executor.Execute(f.ctx, lease)
+		if err != nil || !progress.Done || progress.Quarantined != 3 || progress.Created != 0 {
+			t.Fatal("expected three quarantined records", progress, err)
+		}
+		var raw []byte
+		if err := s.db.QueryRowContext(s.ctx, "SELECT result_json FROM vacancy_discovery_runs WHERE id='go399:CI_HH_SCAN'").Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var cursor struct{ Quarantine []struct{ Code string } }
+		if err := json.Unmarshal(raw, &cursor); err != nil || len(cursor.Quarantine) != 3 {
+			t.Fatal("quarantine reasons not saved")
+		}
+		for i, code := range []string{"identity_key_mismatch", "identity_owner_mismatch", "identity_external_id_mismatch"} {
+			if cursor.Quarantine[i].Code != code {
+				t.Errorf("quarantine entry %d: got %q, want %q", i, cursor.Quarantine[i].Code, code)
+			}
+		}
+		if s.count("SELECT COUNT(*) FROM vacancy_candidates WHERE id IN (992101,992102) AND title_raw='CI unchanged' AND title_revision=1") != 2 ||
+			s.count("SELECT COUNT(*) FROM vacancy_candidate_identities WHERE candidate_id IN (992101,992102)") != 4 ||
+			s.count("SELECT COUNT(*) FROM scheduler_jobs WHERE candidate_id IN (992101,992102)") != 0 {
+			t.Fatal("quarantine changed candidate links or enqueued stage work")
+		}
+	})
 	t.Run("two HH pages preserve exact page and run identity", func(t *testing.T) {
 		first := []json.RawMessage{}
 		for i := 0; i < 100; i++ {
