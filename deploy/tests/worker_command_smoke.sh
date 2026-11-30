@@ -142,25 +142,84 @@ counts="$(docker exec "$container" mariadb -u root -pci_only_disposable_root --s
 [[ "$counts" == 0 ]] || { echo 'isolated smoke unexpectedly created work' >&2; exit 1; }
 # Exercise production configuration against the same isolated, empty DB only.
 # Scheduler remains disabled, so the process must not create paid work.
-docker exec --user mysql \
-  -e APP_ENV=production -e DB_HOST=127.0.0.1 -e DB_PORT=3306 \
-  -e DB_NAME=itmap_worker_staging -e DB_USER=itmap_worker_app \
-  -e DB_PASSWORD=ci_only_disposable_worker \
-  -e SESSION_SECRET=ci_only_synthetic_session_secret_32_characters \
-  -e ITMAP_WORKER_ENABLED=1 -e ITMAP_PARSER_EXECUTION_ENABLED=1 \
-  -e ITMAP_WORKER_PRODUCTION_ENABLED=1 -e ITMAP_WORKER_HEALTH_ENABLED=1 \
-  "$container" sh -c 'echo $$ > /tmp/itmap-worker-smoke.pid; exec /tmp/itmap-worker' >"$tmp_dir/production.log" 2>&1 &
-worker_pid=$!
-wait_live || { echo 'production configuration did not become live on disposable DB' >&2; cat "$tmp_dir/production.log" >&2; exit 1; }
+docker exec "$container" sh -ec '
+  install -d -m 0755 /opt/itmap/worker /opt/itmap/worker/previous /opt/itmap/worker/candidate
+  install -d -m 0700 -o mysql -g mysql /run/itmap-worker
+  install -m 0755 /tmp/itmap-worker /opt/itmap/worker/previous/itmap-worker
+  install -m 0755 /tmp/itmap-worker /opt/itmap/worker/candidate/itmap-worker
+'
+
+start_release_worker() {
+  local release="$1"
+  docker exec --user mysql \
+    -e APP_ENV=production -e DB_HOST=127.0.0.1 -e DB_PORT=3306 \
+    -e DB_NAME=itmap_worker_staging -e DB_USER=itmap_worker_app \
+    -e DB_PASSWORD=ci_only_disposable_worker \
+    -e SESSION_SECRET=ci_only_synthetic_session_secret_32_characters \
+    -e ITMAP_WORKER_ENABLED=1 -e ITMAP_PARSER_EXECUTION_ENABLED=1 \
+    -e ITMAP_WORKER_PRODUCTION_ENABLED=1 -e ITMAP_WORKER_HEALTH_ENABLED=1 \
+    -e ITMAP_WORKER_RELEASE_CONTROL_ENABLED=1 \
+    "$container" sh -c 'echo $$ > /tmp/itmap-worker-smoke.pid; exec "$1"' _ \
+    "/opt/itmap/worker/$release/itmap-worker" >"$tmp_dir/$release.log" 2>&1 &
+  worker_pid=$!
+}
+
+release_request() {
+  local endpoint="$1" body="${2:-}"
+  if [[ -z "$body" ]]; then
+    printf 'GET /%s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$endpoint"
+  else
+    printf 'POST /%s HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: %s\r\n\r\n%s' "$endpoint" "${#body}" "$body"
+  fi | timeout 5s docker exec -i "$container" socat STDIO,ignoreeof UNIX-CONNECT:/run/itmap-worker/release.sock |
+    python3 -c 'import json, sys; header, body = sys.stdin.buffer.read().split(b"\r\n\r\n", 1); assert header.split()[1] == b"200", (sys.argv[1], header.splitlines()[0]); print(json.dumps(json.loads(body), sort_keys=True))' "$endpoint"
+}
+
+instance_nonce() {
+  local release="$1" paused="$2" info
+  info="$(release_request instance)"
+  local pid
+  pid="$(docker exec "$container" cat /tmp/itmap-worker-smoke.pid)"
+  [[ "$(docker exec --user mysql "$container" readlink "/proc/$pid/exe")" == "/opt/itmap/worker/$release/itmap-worker" ]] || return 1
+  python3 -c 'import json, sys; data = json.loads(sys.argv[1]); assert data["pid"] == int(sys.argv[2]) and data["paused"] == json.loads(sys.argv[3]), (data["pid"], sys.argv[2], data["paused"], sys.argv[3]); print(data["instance"])' "$info" "$pid" "$paused"
+}
+
+stop_release_worker() {
+  docker exec "$container" sh -c 'kill -TERM "$(cat /tmp/itmap-worker-smoke.pid)"'
+  for _ in $(seq 1 30); do
+    if ! kill -0 "$worker_pid" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if kill -0 "$worker_pid" 2>/dev/null; then echo 'release worker did not stop on SIGTERM' >&2; return 1; fi
+  wait "$worker_pid"
+  worker_pid=""
+}
+
+start_release_worker previous
+wait_live || { echo 'production configuration did not become live on disposable DB' >&2; cat "$tmp_dir/previous.log" >&2; exit 1; }
 http_get /readyz | grep -q 'HTTP/1.1 503' || { echo 'disabled scheduler reported ready in production configuration' >&2; exit 1; }
-docker exec "$container" sh -c 'kill -TERM "$(cat /tmp/itmap-worker-smoke.pid)"'
-for _ in $(seq 1 30); do
-  if ! kill -0 "$worker_pid" 2>/dev/null; then break; fi
-  sleep 1
-done
-if kill -0 "$worker_pid" 2>/dev/null; then echo 'production configuration did not stop' >&2; exit 1; fi
-if ! wait "$worker_pid"; then echo 'production configuration did not stop cleanly' >&2; exit 1; fi
-worker_pid=""
+previous_nonce="$(instance_nonce previous false)"
+ledger="$(release_request ledger)"
+token=ci_joint_rollback
+docker exec "$container" sh -ec 'umask 022; printf "%s\n" "$1" > /opt/itmap/worker/release-hold' _ "$token"
+release_request pause "{\"instance\":\"$previous_nonce\",\"token\":\"$token\"}" | grep -q '"state": "held"'
+stop_release_worker
+
+start_release_worker candidate
+wait_live || { echo 'candidate worker did not become live' >&2; exit 1; }
+candidate_nonce="$(instance_nonce candidate true)"
+[[ "$candidate_nonce" != "$previous_nonce" ]]
+[[ "$(release_request ledger)" == "$ledger" ]]
+stop_release_worker
+
+start_release_worker previous
+wait_live || { echo 'restored worker did not become live' >&2; exit 1; }
+restored_nonce="$(instance_nonce previous true)"
+[[ "$restored_nonce" != "$candidate_nonce" && "$restored_nonce" != "$previous_nonce" ]]
+docker exec "$container" rm /opt/itmap/worker/release-hold
+release_request resume "{\"instance\":\"$restored_nonce\",\"token\":\"$token\"}" | grep -q '"state": "resumed"'
+[[ "$(instance_nonce previous false)" == "$restored_nonce" ]]
+[[ "$(release_request ledger)" == "$ledger" ]]
+stop_release_worker
 counts="$(docker exec "$container" mariadb -u root -pci_only_disposable_root --skip-column-names --batch itmap_worker_staging -e 'SELECT (SELECT COUNT(*) FROM apify_runs)+(SELECT COUNT(*) FROM scheduler_attempts)+(SELECT COUNT(*) FROM scheduler_jobs)')"
 [[ "$counts" == 0 ]] || { echo 'production configuration unexpectedly created work' >&2; exit 1; }
 echo 'PASS: isolated worker lifecycle; no network or paid operations'
