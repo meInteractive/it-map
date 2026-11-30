@@ -981,7 +981,7 @@
     {
       "id": "c6ec562c5310b769",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 192,
+      "line": 197,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -997,7 +997,7 @@
     {
       "id": "a392a7d8b75dff5a",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 226,
+      "line": 231,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1013,7 +1013,7 @@
     {
       "id": "7104c96eb3ab4e15",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 283,
+      "line": 288,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1029,7 +1029,7 @@
     {
       "id": "de2ac3976706545d",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 338,
+      "line": 343,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1045,7 +1045,7 @@
     {
       "id": "635e6f72e1c417aa",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 340,
+      "line": 345,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1061,7 +1061,7 @@
     {
       "id": "fab5d3db70d5fd2b",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 419,
+      "line": 424,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1077,7 +1077,7 @@
     {
       "id": "cee933ffeb9e8391",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 462,
+      "line": 467,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1093,7 +1093,7 @@
     {
       "id": "ef5a601382b193d6-2",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 560,
+      "line": 565,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1109,7 +1109,7 @@
     {
       "id": "532603c33f3c7536",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 577,
+      "line": 582,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1125,7 +1125,7 @@
     {
       "id": "c5427618b631d629",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 893,
+      "line": 898,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1141,7 +1141,7 @@
     {
       "id": "a1d118ab7cc0301f",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 932,
+      "line": 937,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -1157,7 +1157,7 @@
     {
       "id": "7f57af15acf71057",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 965,
+      "line": 970,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1173,7 +1173,7 @@
     {
       "id": "1e6e4aeff8e959c7",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 991,
+      "line": 996,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1189,7 +1189,7 @@
     {
       "id": "2e465262095cfaa2",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1019,
+      "line": 1024,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1205,7 +1205,7 @@
     {
       "id": "3d19f0340c52b06b",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1052,
+      "line": 1057,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1221,7 +1221,7 @@
     {
       "id": "ef5a601382b193d6-3",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1056,
+      "line": 1061,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1237,7 +1237,7 @@
     {
       "id": "59850f804d40ceb9",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1057,
+      "line": 1062,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1253,7 +1253,7 @@
     {
       "id": "ef5a601382b193d6-4",
       "file": "frontend/features/settings/Firecrawl.tsx",
-      "line": 1176,
+      "line": 1181,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

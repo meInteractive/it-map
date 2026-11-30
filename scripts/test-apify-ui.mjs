@@ -44,7 +44,7 @@ try{
  assert.match(text(),/Подтверждено настроек HH: .*1/);
  assert.ok(!formWith('Включить новые источники HH (1)'));
 
- for(const name of ['Free','Starter']){const secret='apify_api_SYNTHETIC_'+name+'_1234',form=formWith('Сохранить токен '+name);await act(async()=>form.findByType('input').props.onChange({target:{value:secret}}));await act(async()=>submit(form));assert.equal(calls.at(-1).body.apiKey,secret);assert.ok(!text().includes(secret));}
+ for(const name of ['Free','Starter']){const secret='apify_api_SYNTHETIC_'+name+'_1234',form=formWith('Сохранить токен Apify '+name);await act(async()=>form.findByType('input').props.onChange({target:{value:secret}}));await act(async()=>submit(form));assert.equal(calls.at(-1).body.apiKey,secret);assert.ok(!text().includes(secret));}
  await act(async()=>submit(formWith('Проверить подключение Free')));assert.deepEqual(calls.at(-1),{url:'/api/apify/check',body:{profile:'free'}});assert.match(text(),/Подключение проверено/);assert.match(text(),/использовано/);assert.ok(!calls.some(c=>c.url.includes('/actor')));
  assert.equal(label('Разрешить платный').props.disabled,false);await act(async()=>label('Apify включён').props.onChange({target:{checked:true}}));await act(async()=>label('Разрешить платный').props.onChange({target:{checked:true}}));
  globalThis.window.confirm=()=>{confirms++;return false;};const before=calls.length;await act(async()=>submit(formWith('Сохранить настройки Apify')));assert.equal(calls.length,before,'paid cancellation sends no mutation');

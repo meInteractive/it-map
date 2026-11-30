@@ -83,7 +83,7 @@ function Connection({ state, profile }: { state: ApifyState; profile: 'free' | '
               />
             </Field>
             <button className="settings-button" disabled={busy || !key.trim()}>
-              Сохранить токен {name}
+              Сохранить токен Apify {name}
             </button>
           </>
         )}

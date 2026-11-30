@@ -35,6 +35,10 @@ func firecrawlKeyWrite(manager *auth.Manager, db *sql.DB, codec *legacycrypto.Co
 		d.DisallowUnknownFields()
 		err := d.Decode(&input)
 		key := strings.TrimSpace(input.Key)
+		if err == nil && strings.HasPrefix(strings.TrimPrefix(key, "\ufeff"), "apify_api_") {
+			jsonReply(w, http.StatusBadRequest, map[string]string{"error": "Это токен Apify. Сохраните его в разделе «Подключения и тариф Apify», выбрав Free или Starter."})
+			return
+		}
 		if err != nil || d.Decode(new(any)) != io.EOF || !firecrawlKeyPattern.MatchString(key) ||
 			input.Revision == nil || *input.Revision < 0 || *input.Revision >= 9007199254740991 ||
 			(input.Mode != "free" && input.Mode != "hobby") {

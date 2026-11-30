@@ -142,6 +142,10 @@ func TestApifySettingsHTTPAccessAndValidation(t *testing.T) {
 			t.Fatal("account usage missing from successful check")
 		}
 	}
+	wrongForm := call("PUT", "/api/firecrawl/key", "eugene", "", `{"mode":"free","apiKey":"`+key+`","revision":0}`)
+	if wrongForm.Code != 400 || !strings.Contains(wrongForm.Body.String(), "Подключения и тариф Apify") || strings.Contains(wrongForm.Body.String(), key) {
+		t.Fatal("Firecrawl must direct an Apify token to its own settings without echoing the token")
+	}
 	if p.writes != 4 || !p.generation {
 		t.Fatalf("unexpected writes=%d generation=%v", p.writes, p.generation)
 	}

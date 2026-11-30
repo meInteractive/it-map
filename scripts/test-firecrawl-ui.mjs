@@ -12,6 +12,13 @@ globalThis.fetch=async(url,options={})=>{
 const submit=node=>node.props.onSubmit({preventDefault(){}}),text=()=>JSON.stringify(root.toJSON());const button=name=>root.root.findAllByType('button').find(b=>b.children.join('')===name);const formFor=name=>button(name).findAllByType?button(name).parent:undefined;
 try{
  await act(async()=>{root=create(h('div',null,h(ui.FirecrawlSettings),h(ui.FirecrawlSourcePanel)));});assert.match(text(),/Подключение Firecrawl/);assert.doesNotMatch(text(),/Только избранные компании/,'scope has one editor outside provider forms');assert.equal(root.root.findAllByType('input').filter(i=>i.props.type==='password').length,2);assert.ok(root.root.findAllByType('select').every(s=>s.props.className==='settings-select'));
+ const firecrawlKeyForm=root.root.findAllByType('form').find(f=>f.findAllByType('button').some(b=>b.children.join('')==='Сохранить ключ Firecrawl Free'));
+ assert.ok(firecrawlKeyForm);
+ const beforeKey=calls.length;
+ await act(async()=>firecrawlKeyForm.findByType('input').props.onChange({target:{value:'apify_api_SYNTHETIC_TOKEN_1234'}}));
+ await act(async()=>submit(firecrawlKeyForm));
+ assert.equal(calls.length,beforeKey,'Apify token must not be sent to Firecrawl');
+ assert.match(text(),/Подключения и тариф Apify/);
  const forms=root.root.findAllByType('form'),testForm=forms.find(f=>f.findAllByType('button').some(b=>b.children.join('')==='Проверить парсинг'));
  hold=true;await act(async()=>{void submit(testForm);void submit(testForm);});assert.equal(calls.filter(c=>c.url==='/api/firecrawl/test').length,1);assert.equal(testForm.findByType('fieldset').props.disabled,true);
  await act(async()=>{release();});hold=false;assert.match(text(),/Архитектор платформы/);assert.match(text(),/точный расход неизвестен/);assert.match(text(),/Новая/);assert.equal(calls.filter(c=>c.url.endsWith('/save')).length,0,'preview does not save');
