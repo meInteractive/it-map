@@ -6,10 +6,11 @@ export type QuickApplyIntent = {
   companyName: string;
   key: string;
   context?: string;
+  resumeId?: number;
 };
 
-export function createQuickApplyIntent(vacancy: Vacancy): QuickApplyIntent {
-  return { id: vacancy.id, companyName: vacancy.companyName, key: crypto.randomUUID() };
+export function createQuickApplyIntent(vacancy: Vacancy, resumeId?: number): QuickApplyIntent {
+  return { id: vacancy.id, companyName: vacancy.companyName, key: crypto.randomUUID(), resumeId };
 }
 
 export async function quickApply(intent: QuickApplyIntent, isActive: () => boolean) {
@@ -27,6 +28,7 @@ export async function quickApply(intent: QuickApplyIntent, isActive: () => boole
     companyName: intent.companyName,
     idempotencyKey: intent.key,
     creationContext: intent.context,
+    resumeId: intent.resumeId,
   });
   return true;
 }

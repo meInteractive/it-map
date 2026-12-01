@@ -93,7 +93,10 @@ export default function CoverLetter({
     setApplyError(undefined);
     try {
       if (
-        await quickApply((applyIntent.current ??= createQuickApplyIntent(v)), () => active.current)
+        await quickApply(
+          (applyIntent.current ??= createQuickApplyIntent(v, resume.id)),
+          () => active.current,
+        )
       ) {
         setApplied(true);
       }

@@ -61,6 +61,7 @@ func openReceiptFixture(t *testing.T) *receiptFixture {
 		}{
 			{"DELETE FROM application_creation_receipts WHERE user_name=? AND idempotency_key LIKE ?", []any{receiptUser, "00000000-0000-4000-9000-%"}},
 			{"DELETE h FROM company_application_status_history h JOIN company_applications a ON a.id=h.application_id WHERE a.user_name=? AND a.company_name=?", []any{receiptUser, receiptCompany}},
+			{"DELETE p FROM user_profiles p JOIN company_applications a ON p.user_name=CONCAT('application-resume:',a.id,':',a.user_name) WHERE a.user_name=? AND a.company_name=?", []any{receiptUser, receiptCompany}},
 			{"DELETE FROM company_applications WHERE user_name=? AND company_name=?", []any{receiptUser, receiptCompany}},
 		} {
 			if _, err := db.ExecContext(cleanup, q.query, q.args...); err != nil {
