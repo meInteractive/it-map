@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"itmap/internal/apifysettings"
+	"itmap/internal/crm"
 	"itmap/internal/parser"
 )
 
@@ -64,7 +65,35 @@ func TestMariaDBSchedulerSourcesDisposable(t *testing.T) {
 						t.Error("favorite CRM fixture cleanup", err)
 					}
 				})
-				s.exec("INSERT INTO company_user_state(user_name,company_name,favorite) VALUES('CI_OWNER','CI Apify Runtime',1)")
+				flags := crm.Repository{DB: s.db}
+				report := func() parser.HHScanScheduleReport {
+					t.Helper()
+					data, err := (parser.HHScanScheduleRepository{DB: s.db}).ReadHHScanSchedule(s.ctx)
+					var got parser.HHScanScheduleReport
+					if err != nil || json.Unmarshal(data, &got) != nil {
+						t.Fatalf("не удалось прочитать диагностику HH: %v", err)
+					}
+					return got
+				}
+				setFavorite := func(owner string, enabled bool) {
+					t.Helper()
+					if _, err := flags.SetCompanyFlag(s.ctx, owner, "CI Apify Runtime", "favorite", enabled); err != nil {
+						t.Fatal(err)
+					}
+				}
+				setFavorite("CI_OTHER", true)
+				if got := report(); got.Summary.PotentiallyDue != 0 || got.FavoriteCoverage == nil || got.FavoriteCoverage.Total != 0 {
+					t.Fatalf("чужое избранное попало в диагностику владельца: %+v", got)
+				}
+				setFavorite("CI_OWNER", true)
+				setFavorite("CI_OWNER", false)
+				if got := report(); got.Summary.PotentiallyDue != 0 {
+					t.Fatalf("удалённое избранное осталось в расписании: %+v", got)
+				}
+				setFavorite("CI_OWNER", true)
+				if got := report(); got.Summary.PotentiallyDue != 1 || got.FavoriteCoverage == nil || got.FavoriteCoverage.SavedEnabled != 1 {
+					t.Fatalf("новое избранное не появилось в расписании HH: %+v", got)
+				}
 			}
 
 			first, err := w.Cycle(s.ctx, parser.WorkerOptions{Run: parser.RunOptions{RequestID: "CI_SOURCE_TICK_1"}, MaxJobs: 20})
@@ -87,6 +116,9 @@ func TestMariaDBSchedulerSourcesDisposable(t *testing.T) {
 				}
 			}
 			second, err := w.Cycle(s.ctx, parser.WorkerOptions{Run: parser.RunOptions{RequestID: "CI_SOURCE_TICK_2"}, MaxJobs: 20})
+			if tc.addFavorite && s.count("SELECT COUNT(*) FROM scheduler_jobs WHERE company_id=991302 AND type='scan_source' AND source_id='hh' AND status='completed'") != 1 {
+				t.Fatal("для нового избранного не создано ровно одно задание HH")
+			}
 			if err != nil || second.Processed != 0 || provider.starts != tc.want {
 				t.Fatal("source duplicate", second, provider.starts, err)
 			}
