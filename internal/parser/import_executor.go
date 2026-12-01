@@ -168,7 +168,7 @@ func validImportURL(raw, source, sourceID string) bool {
 		(target.Scheme == "https" || target.Scheme == "http") && target.Hostname() != "" &&
 		strings.EqualFold(target.Hostname(), listing.Hostname()) &&
 		strings.TrimRight(target.Path, "/") != strings.TrimRight(listing.Path, "/") &&
-		firecrawlVacancyPath(sourceID, target.Path)
+		firecrawlVacancyPath(sourceID, target.Hostname(), target.Path)
 }
 
 func acquireImportGlobal(ctx context.Context, tx *sql.Tx, job Job) (string, error) {

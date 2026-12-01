@@ -65,7 +65,7 @@ func (e firecrawlFullTextExecutor) read(ctx context.Context, tx *sql.Tx, job Job
 	listing, lErr := url.Parse(plan.Listing)
 	detail, dErr := url.Parse(plan.URL)
 	if lErr != nil || dErr != nil || listing.Hostname() == "" || !strings.EqualFold(listing.Hostname(), detail.Hostname()) ||
-		sameFirecrawlPage(plan.Listing, plan.URL) || !firecrawlVacancyPath(*job.SourceID, detail.Path) {
+		sameFirecrawlPage(plan.Listing, plan.URL) || !firecrawlVacancyPath(*job.SourceID, detail.Hostname(), detail.Path) {
 		return plan, ErrCandidateChanged
 	}
 	plan.Host = listing.Hostname()

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -33,7 +34,7 @@ var ErrPreflightConnection = fmt.Errorf("could not establish source connection: 
 var globalIPv6 = netip.MustParsePrefix("2000::/3")
 
 // Preflight resolves and checks each redirect before a scrape is reserved.
-// It makes only unauthenticated HEAD requests to the approved source hosts.
+// Проверка отправляет HEAD без авторизации. Для Сбера при HTTP 500 используется GET.
 func Preflight(ctx context.Context, target string, allowedHosts []string) (string, error) {
 	dialer := &net.Dialer{}
 	return preflight(ctx, target, allowedHosts, net.DefaultResolver.LookupNetIP, dialer.DialContext)
@@ -111,6 +112,21 @@ func probeTarget(ctx context.Context, target *url.URL, lookup lookupIP, dial dia
 			return "", ErrPreflightConnection
 		}
 		return "", ErrNetwork
+	}
+	// Карьерный сайт Сбера отвечает 500 на HEAD даже при доступной странице.
+	if reply.StatusCode == http.StatusInternalServerError && strings.EqualFold(target.Hostname(), "rabota.sber.ru") {
+		reply.Body.Close()
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+		if err != nil {
+			return "", ErrInput
+		}
+		reply, err = client.Do(req)
+		if err != nil {
+			if errors.Is(err, ErrPreflightConnection) {
+				return "", ErrPreflightConnection
+			}
+			return "", ErrNetwork
+		}
 	}
 	defer reply.Body.Close()
 	status := reply.StatusCode

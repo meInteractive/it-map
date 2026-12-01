@@ -113,3 +113,38 @@ func TestPreflightDistinguishesDNSAndConnectionFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestPreflightSberRetriesHEAD500WithGET(t *testing.T) {
+	lookup := func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}
+	connections := 0
+	dial := func(_ context.Context, _, address string) (net.Conn, error) {
+		if address != "8.8.8.8:80" {
+			t.Fatalf("unexpected address: %s", address)
+		}
+		connections++
+		method, status := http.MethodHead, "500 Internal Server Error"
+		if connections == 2 {
+			method, status = http.MethodGet, "200 OK"
+		}
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			req, err := http.ReadRequest(bufio.NewReader(server))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if req.Method != method || req.Host != "rabota.sber.ru" {
+				t.Errorf("unexpected probe: %s %s", req.Method, req.Host)
+			}
+			_, _ = io.WriteString(server, "HTTP/1.1 "+status+"\r\nContent-Length: 0\r\n\r\n")
+		}()
+		return client, nil
+	}
+	got, err := preflight(context.Background(), "http://rabota.sber.ru/", []string{"rabota.sber.ru"}, lookup, dial)
+	if err != nil || got != "http://rabota.sber.ru/" || connections != 2 {
+		t.Fatalf("got %q, %v after %d connections", got, err, connections)
+	}
+}
