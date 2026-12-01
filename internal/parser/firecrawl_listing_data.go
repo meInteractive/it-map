@@ -26,12 +26,22 @@ func firecrawlVacancyPath(source, host, path string) bool {
 	if source == "getmatch" {
 		return getmatchVacancyPath.MatchString(path)
 	}
-	if source == "companySite" && strings.EqualFold(host, "job.megafon.ru") && megafonVacancyPath.MatchString(path) {
-		return true
+	if source == "companySite" {
+		switch strings.ToLower(host) {
+		case "job.megafon.ru":
+			if megafonVacancyPath.MatchString(path) {
+				return true
+			}
+		case "career.avito.com":
+			if avitoVacancyPath.MatchString(path) {
+				return true
+			}
+		}
 	}
 	return companyVacancyPath.MatchString(path)
 }
 
+var avitoVacancyPath = regexp.MustCompile(`(?i)^/publications/[a-z0-9][a-z0-9_-]*/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/?$`)
 var megafonVacancyPath = regexp.MustCompile(`^/vacancy/[^/]+/[^/]+/[^/]+-[0-9]+/?$`)
 var companyVacancyPath = regexp.MustCompile(`(?i)/(vacancy|vacancies|jobs?|positions?|openings?)/[^/]+/?$`)
 var companyListingNavigation = regexp.MustCompile(`(?i)^(главная|вакансии|все вакансии|подробнее|откликнуться|home|careers|jobs|apply|learn more)$`)
