@@ -22,13 +22,17 @@ var getmatchUnavailableLine = regexp.MustCompile(`(?mi)^[ 	#*_>-]*не смог�
 var companyListingLink = regexp.MustCompile(`!?\[([^\]\r\n]+)\]\(<?([^\s<>)]+)>?(?:[ \t]+"[^"\r\n]*")?\)`)
 var getmatchVacancyPath = regexp.MustCompile(`^/vacancies/[A-Za-z0-9_-]+/?$`)
 
-func firecrawlVacancyPath(source, path string) bool {
+func firecrawlVacancyPath(source, host, path string) bool {
 	if source == "getmatch" {
 		return getmatchVacancyPath.MatchString(path)
+	}
+	if source == "companySite" && strings.EqualFold(host, "job.megafon.ru") && megafonVacancyPath.MatchString(path) {
+		return true
 	}
 	return companyVacancyPath.MatchString(path)
 }
 
+var megafonVacancyPath = regexp.MustCompile(`^/vacancy/[^/]+/[^/]+/[^/]+-[0-9]+/?$`)
 var companyVacancyPath = regexp.MustCompile(`(?i)/(vacancy|vacancies|jobs?|positions?|openings?)/[^/]+/?$`)
 var companyListingNavigation = regexp.MustCompile(`(?i)^(главная|вакансии|все вакансии|подробнее|откликнуться|home|careers|jobs|apply|learn more)$`)
 
@@ -64,7 +68,7 @@ func firecrawlListingCards(source, markdown, page string) ([]companyListingCard,
 		}
 		u, err := base.Parse(html.UnescapeString(pair[2]))
 		if err != nil || u.User != nil || u.Port() != "" || !strings.EqualFold(u.Hostname(), base.Hostname()) ||
-			(u.Scheme != "https" && u.Scheme != "http") || !firecrawlVacancyPath(source, u.Path) {
+			(u.Scheme != "https" && u.Scheme != "http") || !firecrawlVacancyPath(source, u.Hostname(), u.Path) {
 			continue
 		}
 		_, slug := path.Split(strings.TrimRight(u.Path, "/"))

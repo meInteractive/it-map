@@ -89,3 +89,19 @@ func TestGetmatchExplicitEmptyAndUnavailable(t *testing.T) {
 		}
 	}
 }
+
+func TestMegafonVacancyLinkSupportsListingAndImport(t *testing.T) {
+	const listing = "https://job.megafon.ru/vacancy/all/any"
+	const detail = "https://job.megafon.ru/vacancy/moskva/it-reshenia/razrabotchik-dwh-4854"
+	const markdown = "[Разработчик DWH](/vacancy/moskva/it-reshenia/razrabotchik-dwh-4854)\n[Категория](/vacancy/all/it-reshenia)"
+	cards, err := firecrawlListingCards("companySite", markdown, listing)
+	if err != nil || len(cards) != 1 || cards[0].URL != detail {
+		t.Fatalf("unexpected listing: %+v, %v", cards, err)
+	}
+	if !validImportURL(detail, listing, "companySite") {
+		t.Fatal("import rejected the vacancy")
+	}
+	if _, err := firecrawlListingCards("companySite", markdown, "https://jobs.other.test/vacancy/all/any"); err == nil {
+		t.Fatal("accepted the Megafon path on an unrelated host")
+	}
+}
