@@ -84,18 +84,37 @@ func TestMariaDBCatalogScheduleSourcesDisposable(t *testing.T) {
 		t.Fatal("замена ссылки не обновила ревизию и расписание")
 	}
 	exec(`INSERT INTO firecrawl_settings(id,enabled,key_encrypted,favorites_only,scheduler_json) VALUES
-		(1,1,'CI_SYNTHETIC',0,'{"enabled":true,"ownerName":"CI","sourceIds":["getmatch"],"intervalDays":1}')`)
+		(1,1,'CI_SYNTHETIC',1,'{"enabled":true,"ownerName":"CI","sourceIds":["getmatch"],"intervalDays":1}')`)
 	r := RunRepository{DB: db, Generation: expected}
 	run, err := r.Begin(ctx, RunOptions{RequestID: "CI_CATALOG_SOURCES"})
 	if err != nil || !run.Acquired {
 		t.Fatalf("не получена аренда планировщика: %v", err)
 	}
-	if err := r.ScheduleCompanySites(ctx, run.Run.ID, "CI"); err != nil {
-		t.Fatal(err)
+	schedule := func() {
+		t.Helper()
+		if err := r.ScheduleCompanySites(ctx, run.Run.ID, "CI"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='scan_source' AND source_id='getmatch'") != 2 ||
-		count("SELECT COUNT(*) FROM scheduler_jobs") != 2 {
-		t.Fatal("общий переключатель Getmatch не определил состав очереди")
+	schedule()
+	if count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='scan_source' AND source_id='getmatch' AND company_id=1") != 1 ||
+		count("SELECT COUNT(*) FROM scheduler_jobs") != 1 {
+		t.Fatal("режим избранного поставил задания вне избранного")
 	}
 
+	exec(`UPDATE firecrawl_settings SET favorites_only=0, scheduler_json=JSON_SET(scheduler_json,'$.sourceIds',JSON_ARRAY('companySite')) WHERE id=1`)
+	schedule()
+	if count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='scan_source' AND source_id='getmatch'") != 1 ||
+		count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='scan_source' AND source_id='companySite'") != 1 {
+		t.Fatal("при выключении Getmatch создалось новое задание или остановился включённый источник")
+	}
+
+	exec(`UPDATE firecrawl_settings SET scheduler_json=JSON_SET(scheduler_json,'$.sourceIds',JSON_ARRAY('companySite','getmatch')) WHERE id=1`)
+	schedule()
+	schedule()
+	if count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='scan_source' AND source_id='getmatch'") != 2 ||
+		count("SELECT COUNT(DISTINCT company_id) FROM scheduler_jobs WHERE type='scan_source' AND source_id='getmatch'") != 2 ||
+		count("SELECT COUNT(*) FROM scheduler_jobs") != 3 {
+		t.Fatal("режим всего каталога не добавил второй источник или создал дубликат")
+	}
 }
