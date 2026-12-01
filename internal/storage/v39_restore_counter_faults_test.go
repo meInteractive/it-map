@@ -129,13 +129,22 @@ func testRestoreLostLockResponse(t *testing.T) {
 }
 
 func testRestoreContaminatedSession(t *testing.T) {
+	const (
+		sessionState = "SELECT CONNECTION_ID(),@@autocommit,@@in_transaction,IS_USED_LOCK(CONCAT('itmap.restore.v39:',LEFT(SHA2(DATABASE(),256),32)))"
+		idleRequired = "restore preflight requires an idle autocommit connection"
+		lockOwned    = "restore connection already owns lock"
+	)
 	cases := []struct {
-		name   string
-		poison string
+		name          string
+		poison        string
+		autocommit    int
+		inTransaction int
+		holdsLock     bool
+		wantError     string
 	}{
-		{"autocommit_off", "SET SESSION autocommit=0"},
-		{"transaction_open", "START TRANSACTION"},
-		{"advisory_lock_held", "DO GET_LOCK(CONCAT('itmap.restore.v39:',LEFT(SHA2(DATABASE(),256),32)),0)"},
+		{"autocommit_off", "SET SESSION autocommit=0", 0, 0, false, idleRequired},
+		{"transaction_open", "START TRANSACTION", 1, 1, false, idleRequired},
+		{"advisory_lock_held", "DO GET_LOCK(CONCAT('itmap.restore.v39:',LEFT(SHA2(DATABASE(),256),32)),0)", 1, 0, true, lockOwned},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -148,30 +157,36 @@ func testRestoreContaminatedSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var old int64
-			if err = conn.QueryRowContext(f.ctx, "SELECT CONNECTION_ID()").Scan(&old); err != nil {
-				t.Fatal(err)
-			}
+			defer conn.Close()
 			if _, err = conn.ExecContext(f.ctx, tc.poison); err != nil {
-				t.Fatalf("%s: cannot poison disposable session: %v", tc.name, err)
+				t.Fatalf("cannot poison disposable session: %v", err)
+			}
+			var old int64
+			var autocommit, inTransaction int
+			var owner sql.NullInt64
+			if err = conn.QueryRowContext(f.ctx, sessionState).Scan(&old, &autocommit, &inTransaction, &owner); err != nil {
+				t.Fatalf("cannot inspect contaminated session: %v", err)
+			}
+			if autocommit != tc.autocommit || inTransaction != tc.inTransaction || owner.Valid != tc.holdsLock || (owner.Valid && owner.Int64 != old) {
+				t.Fatalf("unexpected contaminated session: conn=%d autocommit=%d inTransaction=%d lockOwner=%v",
+					old, autocommit, inTransaction, owner)
 			}
 			if err = conn.Close(); err != nil {
 				t.Fatal(err)
 			}
 			if session, err := (backup.Repository{DB: pool}).OpenV39RestoreSession(f.ctx, body); err == nil {
 				_ = session.Close()
-				t.Fatalf("%s: contaminated restore session accepted", tc.name)
+				t.Fatal("contaminated restore session accepted")
+			} else if err.Error() != tc.wantError {
+				t.Fatalf("unexpected restore rejection: conn=%d got=%q want=%q", old, err, tc.wantError)
 			}
 			var next int64
-			var autocommit int
-			var owner sql.NullInt64
-			err = pool.QueryRowContext(f.ctx, "SELECT CONNECTION_ID(),@@autocommit,IS_USED_LOCK(CONCAT('itmap.restore.v39:',LEFT(SHA2(DATABASE(),256),32)))").Scan(&next, &autocommit, &owner)
-			if err != nil {
-				t.Fatalf("%s: cannot inspect post-restore session: %v", tc.name, err)
+			if err = pool.QueryRowContext(f.ctx, sessionState).Scan(&next, &autocommit, &inTransaction, &owner); err != nil {
+				t.Fatalf("cannot inspect post-restore session: %v", err)
 			}
-			if next == old || autocommit != 1 || owner.Valid {
-				t.Fatalf("%s: contaminated session was not discarded: previousConn=%d nextConn=%d autocommit=%d lockOwnerValid=%t lockOwnerConn=%d",
-					tc.name, old, next, autocommit, owner.Valid, owner.Int64)
+			if next == old || autocommit != 1 || inTransaction != 0 || owner.Valid {
+				t.Fatalf("expected a new idle session: previousConn=%d nextConn=%d autocommit=%d inTransaction=%d lockOwner=%v",
+					old, next, autocommit, inTransaction, owner)
 			}
 			session, err := (backup.Repository{DB: pool}).OpenV39RestoreSession(f.ctx, body)
 			if err != nil {
