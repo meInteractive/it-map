@@ -52,7 +52,16 @@ func (e FirecrawlScrapeExecutor) Execute(ctx context.Context, lease *JobLease, s
 	target, err := firecrawl.Preflight(ctx, step.URL, step.AllowedHosts)
 	if err != nil {
 		code := "firecrawl_preflight"
+		var httpError *firecrawl.PreflightHTTPError
 		switch {
+		case errors.As(err, &httpError):
+			code = "firecrawl_preflight_http"
+		case errors.Is(err, firecrawl.ErrPreflightTLS):
+			code = "firecrawl_preflight_tls"
+		case errors.Is(err, firecrawl.ErrPreflightTimeout):
+			code = "firecrawl_preflight_timeout"
+		case errors.Is(err, firecrawl.ErrPreflightRedirect):
+			code = "firecrawl_preflight_redirect"
 		case errors.Is(err, firecrawl.ErrPreflightDNS):
 			code = "firecrawl_preflight_dns"
 		case errors.Is(err, firecrawl.ErrPreflightConnection):

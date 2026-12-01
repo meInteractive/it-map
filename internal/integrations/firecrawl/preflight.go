@@ -2,6 +2,8 @@ package firecrawl
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -31,6 +33,17 @@ var excludedNetworks = [...]netip.Prefix{
 var ErrPreflightDNS = fmt.Errorf("source DNS lookup failed: %w", ErrNetwork)
 var ErrPreflightConnection = fmt.Errorf("could not establish source connection: %w", ErrNetwork)
 
+var ErrPreflightTLS = fmt.Errorf("source TLS verification failed: %w", ErrNetwork)
+var ErrPreflightTimeout = fmt.Errorf("source check timed out: %w", ErrNetwork)
+var ErrPreflightRedirect = errors.New("source redirect rejected")
+
+type PreflightHTTPError struct {
+	Status int
+}
+
+func (e *PreflightHTTPError) Error() string { return fmt.Sprintf("source HTTP status %d", e.Status) }
+func (e *PreflightHTTPError) Unwrap() error { return ErrTarget }
+
 var globalIPv6 = netip.MustParsePrefix("2000::/3")
 
 // Preflight resolves and checks each redirect before a scrape is reserved.
@@ -46,6 +59,9 @@ type dialIP func(context.Context, string, string) (net.Conn, error)
 func preflight(ctx context.Context, target string, allowedHosts []string, lookup lookupIP, dial dialIP) (string, error) {
 	for hop := 0; hop < 4; hop++ {
 		if !allowedURL(target, allowedHosts) {
+			if hop > 0 {
+				return "", errors.Join(ErrPreflightRedirect, ErrInput)
+			}
 			return "", ErrInput
 		}
 		current, _ := url.Parse(target)
@@ -59,11 +75,11 @@ func preflight(ctx context.Context, target string, allowedHosts []string, lookup
 		}
 		next, err := current.Parse(result)
 		if err != nil {
-			return "", ErrTarget
+			return "", errors.Join(ErrPreflightRedirect, ErrTarget)
 		}
 		target = next.String()
 	}
-	return "", ErrTarget
+	return "", errors.Join(ErrPreflightRedirect, ErrTarget)
 }
 
 func probeTarget(ctx context.Context, target *url.URL, lookup lookupIP, dial dialIP) (string, error) {
@@ -88,13 +104,17 @@ func probeTarget(ctx context.Context, target *url.URL, lookup lookupIP, dial dia
 			if err != nil {
 				return nil, err
 			}
+			failure := ErrPreflightConnection
 			for _, ip := range addresses {
 				conn, err := dial(ctx, network, net.JoinHostPort(ip.String(), port))
 				if err == nil {
 					return conn, nil
 				}
+				if preflightTimedOut(err) {
+					failure = errors.Join(ErrPreflightTimeout, ErrPreflightConnection)
+				}
 			}
-			return nil, ErrPreflightConnection
+			return nil, failure
 		},
 	}
 	defer transport.CloseIdleConnections()
@@ -102,30 +122,27 @@ func probeTarget(ctx context.Context, target *url.URL, lookup lookupIP, dial dia
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, target.String(), nil)
-	if err != nil {
-		return "", ErrInput
-	}
-	reply, err := client.Do(req)
-	if err != nil {
-		if errors.Is(err, ErrPreflightConnection) {
-			return "", ErrPreflightConnection
+	request := func(method string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
+		if err != nil {
+			return nil, ErrInput
 		}
-		return "", ErrNetwork
+		reply, err := client.Do(req)
+		if err != nil {
+			return nil, preflightRequestError(err)
+		}
+		return reply, nil
+	}
+	reply, err := request(http.MethodHead)
+	if err != nil {
+		return "", err
 	}
 	// Карьерный сайт Сбера отвечает 500 на HEAD даже при доступной странице.
 	if reply.StatusCode == http.StatusInternalServerError && strings.EqualFold(target.Hostname(), "rabota.sber.ru") {
 		reply.Body.Close()
-		req, err = http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+		reply, err = request(http.MethodGet)
 		if err != nil {
-			return "", ErrInput
-		}
-		reply, err = client.Do(req)
-		if err != nil {
-			if errors.Is(err, ErrPreflightConnection) {
-				return "", ErrPreflightConnection
-			}
-			return "", ErrNetwork
+			return "", err
 		}
 	}
 	defer reply.Body.Close()
@@ -134,12 +151,35 @@ func probeTarget(ctx context.Context, target *url.URL, lookup lookupIP, dial dia
 		if location := reply.Header.Get("Location"); location != "" {
 			return location, nil
 		}
-		return "", ErrTarget
+		return "", errors.Join(ErrPreflightRedirect, ErrTarget)
 	}
 	if status == http.StatusMethodNotAllowed || (status >= 200 && status < 300) {
 		return "", nil
 	}
-	return "", ErrTarget
+	return "", &PreflightHTTPError{Status: status}
+}
+
+func preflightTimedOut(err error) bool {
+	var networkError net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkError) && networkError.Timeout())
+}
+
+func preflightRequestError(err error) error {
+	var verification *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	var unknownAuthority x509.UnknownAuthorityError
+	switch {
+	case errors.Is(err, ErrPreflightTimeout):
+		return errors.Join(ErrPreflightTimeout, ErrPreflightConnection)
+	case preflightTimedOut(err):
+		return ErrPreflightTimeout
+	case errors.Is(err, ErrPreflightConnection):
+		return ErrPreflightConnection
+	case errors.As(err, &verification), errors.As(err, &record), errors.As(err, &unknownAuthority):
+		return ErrPreflightTLS
+	default:
+		return ErrNetwork
+	}
 }
 
 func publicAddress(address netip.Addr) bool {

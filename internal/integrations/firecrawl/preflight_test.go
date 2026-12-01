@@ -3,6 +3,8 @@ package firecrawl
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -88,7 +90,7 @@ func TestPreflightRejectsForeignRedirectBeforeLookup(t *testing.T) {
 		return client, nil
 	}
 	_, err := preflight(context.Background(), "http://jobs.company.com/", []string{"jobs.company.com"}, lookup, dial)
-	if !errors.Is(err, ErrInput) {
+	if !errors.Is(err, ErrInput) || !errors.Is(err, ErrPreflightRedirect) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -146,5 +148,40 @@ func TestPreflightSberRetriesHEAD500WithGET(t *testing.T) {
 	got, err := preflight(context.Background(), "http://rabota.sber.ru/", []string{"rabota.sber.ru"}, lookup, dial)
 	if err != nil || got != "http://rabota.sber.ru/" || connections != 2 {
 		t.Fatalf("got %q, %v after %d connections", got, err, connections)
+	}
+}
+
+func TestPreflightReportsHTTPStatus(t *testing.T) {
+	lookup := func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			if _, err := http.ReadRequest(bufio.NewReader(server)); err == nil {
+				_, _ = io.WriteString(server, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+			}
+		}()
+		return client, nil
+	}
+	_, err := preflight(context.Background(), "http://jobs.company.com/", []string{"jobs.company.com"}, lookup, dial)
+	var status *PreflightHTTPError
+	if !errors.As(err, &status) || status.Status != 403 || !errors.Is(err, ErrTarget) {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestPreflightRequestErrorRedactsTransportDetails(t *testing.T) {
+	for _, test := range []struct {
+		got, want error
+	}{
+		{&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}, ErrPreflightTLS},
+		{context.DeadlineExceeded, ErrPreflightTimeout},
+	} {
+		got := preflightRequestError(test.got)
+		if got != test.want || !errors.Is(got, ErrNetwork) {
+			t.Errorf("got %v, want %v", got, test.want)
+		}
 	}
 }
