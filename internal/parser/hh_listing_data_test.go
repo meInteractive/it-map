@@ -3,6 +3,7 @@ package parser
 import (
 	"bytes"
 	"encoding/json"
+	"itmap/internal/apifyruns"
 	"os/exec"
 	"testing"
 )
@@ -71,5 +72,12 @@ func TestHHListingDataMatchesUnchangedSource(t *testing.T) {
 		if (query == nil) != (want.Query == nil) || query != nil && *query != *want.Query {
 			t.Fatalf("HH filter source case %d changed", i)
 		}
+	}
+}
+
+func TestHHListingPhaseErrorKeepsReadRetryClassification(t *testing.T) {
+	err := &hhListingPhaseError{message: hhDatasetReadMessage, cause: apifyruns.ErrReadTemporary}
+	if err.Error() != hhDatasetReadMessage || !onlyAdmissionCause(err, apifyruns.ErrReadTemporary) {
+		t.Fatal("обёртка изменила классификацию повтора чтения Dataset")
 	}
 }

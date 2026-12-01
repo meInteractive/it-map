@@ -21,6 +21,19 @@ type HHListingRuntime interface {
 type hhCheckedRuntime interface {
 	WithCheck(func(context.Context) error) apifyruns.Service
 }
+type hhListingPhaseError struct {
+	message string
+	cause   error
+}
+
+func (e *hhListingPhaseError) Error() string { return e.message }
+func (e *hhListingPhaseError) Unwrap() error { return e.cause }
+
+const (
+	hhDatasetReadMessage = "Не удалось прочитать сохранённый Dataset Apify."
+	hhDatasetSaveMessage = "Не удалось сохранить порцию вакансий из Dataset Apify."
+)
+
 type HHListingProgress struct {
 	Page, Offset, Candidates, Created, Quarantined, OutsideMoscow, OutsideDateWindow int64
 	ExpiredPublications                                                              int64
@@ -132,7 +145,7 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		}
 		slice, err = reader.ReadPreviousDataset(workCtx, *cur.PreviousOperation, cur.Operation, key, cur.options(), cur.Offset, cur.RunID, cur.DatasetID)
 		if err != nil {
-			return hhListingProgress(cur), err
+			return hhListingProgress(cur), &hhListingPhaseError{message: hhDatasetReadMessage, cause: err}
 		}
 		record = slice.Record
 	} else {
@@ -174,11 +187,11 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 	if cur.PreviousOperation == nil {
 		slice, err = runtime.ReadDataset(workCtx, cur.Operation, key, cur.options(), cur.Offset)
 		if err != nil {
-			return hhListingProgress(cur), err
+			return hhListingProgress(cur), &hhListingPhaseError{message: hhDatasetReadMessage, cause: err}
 		}
 	}
 	if slice.Record.RunID != record.RunID || slice.Record.DatasetID != record.DatasetID {
-		return hhListingProgress(cur), apifyruns.ErrDatasetChanged
+		return hhListingProgress(cur), &hhListingPhaseError{message: hhDatasetReadMessage, cause: apifyruns.ErrDatasetChanged}
 	}
 	var next hhListingCursor
 	err = lease.WithinOwned(ctx, func(tx *sql.Tx) error {
@@ -311,7 +324,7 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		}
 	}
 	if err != nil {
-		return hhListingProgress(cur), err
+		return hhListingProgress(cur), &hhListingPhaseError{message: hhDatasetSaveMessage, cause: err}
 	}
 	return hhListingProgress(next), nil
 }
