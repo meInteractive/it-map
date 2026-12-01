@@ -570,10 +570,18 @@ jobs:
           python3 - "$result_file" <<'PYCODE'
           import json,sys
           events=[json.loads(line) for line in open(sys.argv[1],encoding='utf8')]
-          for target in ['TestMariaDBV39RestoreCountersDisposable/lost_advisory_lock_response_discards_connection','TestMariaDBV39RestoreCountersDisposable/contaminated_session_is_discarded']:
-              assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), 'required restore ownership scenario did not pass/run: '+target
-          target='TestMariaDBV39RestoreCountersDisposable'
-          assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), 'required counter preflight target did not pass/run'
+          root='TestMariaDBV39RestoreCountersDisposable'
+          contaminated=f'{root}/contaminated_session_is_discarded'
+          required=[
+              root,
+              f'{root}/lost_advisory_lock_response_discards_connection',
+              contaminated,
+              f'{contaminated}/autocommit_off',
+              f'{contaminated}/transaction_open',
+              f'{contaminated}/advisory_lock_held',
+          ]
+          for target in required:
+              assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), 'required restore scenario did not pass/run: '+target
           assert not any(e.get('Action')=='skip' for e in events), 'required counter preflight test skipped'
           print('PASS: restore counter preflight ran in separate disposable CI with zero skips')
           PYCODE
