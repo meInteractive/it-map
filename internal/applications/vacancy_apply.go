@@ -11,11 +11,12 @@ import (
 
 // VacancyApplyInput is the fixed v316 shortcut payload. The route supplies the
 // authoritative vacancy ID; the client only supplies its original company,
-// durable UUID and signed generation-bound context.
+// durable UUID, signed generation-bound context and optional resume selection.
 type VacancyApplyInput struct {
 	CompanyName     string `json:"companyName"`
 	IdempotencyKey  string `json:"idempotencyKey"`
 	CreationContext string `json:"creationContext"`
+	ResumeID        *int   `json:"resumeId,omitempty"`
 }
 
 type VacancyApplyResult struct {
@@ -35,7 +36,7 @@ func (r Repository) ApplyToVacancy(ctx context.Context, user string, vacancyID i
 	input := CreateInput{
 		CompanyName: raw.CompanyName, VacancyID: &vacancyID,
 		Status: "Откликнулся", ApplicationSources: []string{"hh"},
-		IdempotencyKey: raw.IdempotencyKey, CreationContext: raw.CreationContext,
+		IdempotencyKey: raw.IdempotencyKey, CreationContext: raw.CreationContext, ResumeID: raw.ResumeID,
 	}
 	result, err := r.createWithReceipt(ctx, user, input, true)
 	if err != nil {

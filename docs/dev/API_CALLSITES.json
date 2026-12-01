@@ -2669,7 +2669,7 @@
     {
       "id": "276ae5f1194e11e7",
       "file": "frontend/features/vacancies/quick-apply.ts",
-      "line": 17,
+      "line": 18,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -2685,7 +2685,7 @@
     {
       "id": "1e0343acd55ca116",
       "file": "frontend/features/vacancies/quick-apply.ts",
-      "line": 26,
+      "line": 27,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",

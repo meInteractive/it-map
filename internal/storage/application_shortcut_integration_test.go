@@ -11,11 +11,29 @@ import (
 	"testing"
 
 	"itmap/internal/applications"
+	"itmap/internal/profiles"
 )
 
 func TestMariaDBApplicationShortcutDisposable(t *testing.T) {
 	t.Run("HTTP aliases fixed fields and sticky receipts", func(t *testing.T) {
 		f := openReceiptFixture(t)
+		resumes := profiles.Repository{DB: f.db}
+		list, err := resumes.ReadResumes(f.ctx, receiptUser)
+		if err != nil || len(list.Items) != 1 || list.Revision != 0 {
+			t.Fatal("expected an empty synthetic resume collection", err)
+		}
+		t.Cleanup(func() {
+			if _, err := f.db.ExecContext(context.Background(), "DELETE FROM user_profiles WHERE user_name IN (?,?,?)",
+				receiptUser, profiles.ResumesMetadataPrefix+receiptUser, profiles.Resume2Prefix+receiptUser); err != nil {
+				t.Error("cannot clean synthetic resumes", err)
+			}
+		})
+		list.Items = append(list.Items, profiles.NamedResume{ID: 2, Name: "CI Product Owner", Markdown: "# CI Product Owner"})
+		list.Primary = 2
+		saved, err := resumes.SaveResumes(f.ctx, receiptUser, list)
+		if err != nil {
+			t.Fatal("cannot set synthetic primary resume", err)
+		}
 		h := openReceiptHTTP(f, f.repo)
 		input := applications.VacancyApplyInput{CompanyName: receiptCompany, IdempotencyKey: receiptKey(1), CreationContext: h.creationContext(h.demo)}
 		path := "/api/vacancies/1/apply"
@@ -47,6 +65,17 @@ func TestMariaDBApplicationShortcutDisposable(t *testing.T) {
 			row.RecruiterName != "" || row.RecruiterPhone != "" || row.RecruiterEmail != "" || row.RecruiterContactType != "" ||
 			!reflect.DeepEqual(row.ApplicationSources, []string{"hh"}) || len(row.History) != 1 {
 			t.Fatal("shortcut accepted client-supplied fields or lost initial history")
+		}
+		if row.Resume == nil || row.Resume.ID != 2 || row.Resume.Name != "CI Product Owner" {
+			t.Fatal("shortcut did not save the selected primary resume")
+		}
+		saved.Primary = 1
+		if _, err := resumes.SaveResumes(f.ctx, receiptUser, saved); err != nil {
+			t.Fatal("cannot change synthetic primary resume", err)
+		}
+		exported, err := f.repo.Export(f.ctx, receiptUser)
+		if err != nil || len(exported.Applications) != 1 || exported.Applications[0].Resume != *row.Resume {
+			t.Fatal("export must retain the resume used at creation", err)
 		}
 		replay := receiptHTTPJSON[applications.VacancyApplyResult](t, h.call(h.demo, "POST", alias, input, 200))
 		if !replay.Replayed || replay.CreatedApplicationID != row.ID {

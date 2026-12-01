@@ -521,11 +521,14 @@ test('S11-B05-19/20: два личных флага перечитываются
   expect(v.revision).toBe('ci-revision');
 });
 
-test('быстрый отклик из письма повторяет запрос списка и обновляет обе кнопки', async ({ page }) => {
+test('быстрый отклик из письма запоминает выбранное резюме и обновляет обе кнопки', async ({ page }) => {
   const vacancy = record(851, 'CI быстрый отклик');
   const creationContext = 'ac1.' + 'A'.repeat(43);
   const requests: unknown[] = [];
   await fixture(page, { records: [vacancy] });
+  await page.route('**/api/profile/resumes?view=options', (route) =>
+    json(route, { primary: 1, items: [{ id: 1, name: 'CI Resume' }, { id: 2, name: 'CI Product Owner' }] }),
+  );
   await page.route('**/api/applications/create-context', (route) =>
     json(route, { creationContext }),
   );
@@ -542,8 +545,10 @@ test('быстрый отклик из письма повторяет запр�
   await dialog.getByRole('tab', { name: 'Письмо' }).click();
   const apply = dialog.getByRole('button', { name: 'Откликнуться' });
   await expect(dialog.getByRole('link', { name: 'Открыть источник' })).toBeVisible();
+  await dialog.getByLabel('Резюме').selectOption('2');
   await apply.click();
   await expect(dialog.getByText('CI повторите отклик')).toBeVisible();
+  await dialog.getByLabel('Резюме').selectOption('1');
   await apply.click();
   await expect(dialog.getByRole('button', { name: 'Отклик создан' })).toBeDisabled();
   await expect(page.locator('.vacancy-apply').getByText('Отклик создан')).toBeAttached();
@@ -551,6 +556,7 @@ test('быстрый отклик из письма повторяет запр�
   expect(requests[0]).toEqual({
     companyName: vacancy.companyName,
     creationContext,
+    resumeId: 2,
     idempotencyKey: expect.stringMatching(/^[a-f0-9-]{36}$/),
   });
   expect(requests[1]).toEqual(requests[0]);

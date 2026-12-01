@@ -354,8 +354,12 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 	if err != nil || id < 1 {
 		return CreationResult{}, ErrIncompleteReceipt
 	}
-	if in.ResumeID != nil {
-		resume, err := profiles.ResolveResume(ctx, tx, user, *in.ResumeID)
+	if shortcut || in.ResumeID != nil {
+		resumeID := 0
+		if in.ResumeID != nil {
+			resumeID = *in.ResumeID
+		}
+		resume, err := profiles.ResolveResume(ctx, tx, user, resumeID)
 		if errors.Is(err, profiles.ErrResumeSelection) {
 			return CreationResult{}, ErrInvalidInput
 		}
