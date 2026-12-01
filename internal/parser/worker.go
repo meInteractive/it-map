@@ -508,6 +508,10 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 	finish := FinishOptions{Status: "completed", Code: out.code}
 	if executeErr != nil {
 		finish = FinishOptions{Status: "failed", Code: "stage_failed", Message: "Не удалось выполнить этап обработки."}
+		var listingPhase *hhListingPhaseError
+		if errors.As(executeErr, &listingPhase) {
+			finish.Message = listingPhase.Error()
+		}
 		if code, message := firecrawlFailureDetails(executeErr); code != "" {
 			finish.Code, finish.Message = code, message
 		}
