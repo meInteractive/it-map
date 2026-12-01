@@ -1,6 +1,10 @@
 package parser
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"itmap/internal/integrations/firecrawl"
+)
 
 type firecrawlStageError struct {
 	code string
@@ -27,6 +31,18 @@ func firecrawlFailureDetails(err error) (code, message string) {
 		return stage.code, "Проверьте активный профиль и ключ Firecrawl."
 	case "firecrawl_preflight":
 		return stage.code, "Предварительная проверка адреса источника не прошла."
+	case "firecrawl_preflight_http":
+		var response *firecrawl.PreflightHTTPError
+		if errors.As(stage.err, &response) {
+			return stage.code, fmt.Sprintf("Сайт источника вернул HTTP %d при предварительной проверке.", response.Status)
+		}
+		return stage.code, "Сайт источника вернул ошибку HTTP при предварительной проверке."
+	case "firecrawl_preflight_tls":
+		return stage.code, "Не удалось проверить TLS-соединение с сайтом источника."
+	case "firecrawl_preflight_timeout":
+		return stage.code, "Истекло время предварительной проверки сайта источника."
+	case "firecrawl_preflight_redirect":
+		return stage.code, "Предварительная проверка отклонила перенаправление сайта источника."
 	case "firecrawl_preflight_dns":
 		return stage.code, "DNS не вернул адрес сайта источника."
 	case "firecrawl_preflight_connection":
