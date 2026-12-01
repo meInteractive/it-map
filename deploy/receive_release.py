@@ -155,6 +155,8 @@ class WorkerDrain:
             else:
                 conn.request('POST', path, json.dumps(request), {'Content-Type': 'application/json'})
             with conn.getresponse() as response:
+                if response.status == 409 and path == '/ledger':
+                    raise Rejected('worker_release_ledger_unavailable')
                 if response.status != 200:
                     raise Rejected('worker_control_rejected')
                 data = response.read(4097)

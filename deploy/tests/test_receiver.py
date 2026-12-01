@@ -85,6 +85,17 @@ class WorkerDrainTests(unittest.TestCase):
         self.instance = {'instance': 'a' * 32, 'pid': 42, 'paused': True}
         self.baseline = {'count': 2, 'digest': 'a' * 64}
 
+    def test_ledger_conflict_has_distinct_deferral_reason(self):
+        with patch.object(r, 'UnixWorkerConnection') as connection:
+            response = connection.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 409
+            with self.assertRaisesRegex(r.Rejected, '^worker_release_ledger_unavailable$'):
+                self.worker.ledger()
+            with self.assertRaisesRegex(r.Rejected, '^worker_control_rejected$'):
+                self.worker.message('/pause', {})
+            response.read.assert_not_called()
+        self.assertFalse(self.worker.hold.exists())
+
     def test_hold_is_idempotent_but_different_release_cannot_replace_it(self):
         self.worker.create_hold('release-1')
         self.worker.create_hold('release-1')
