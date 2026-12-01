@@ -105,3 +105,23 @@ func TestMegafonVacancyLinkSupportsListingAndImport(t *testing.T) {
 		t.Fatal("accepted the Megafon path on an unrelated host")
 	}
 }
+
+func TestAvitoMoscowVacancyLinks(t *testing.T) {
+	const listing = "https://career.avito.com/publications/?q=&action=filter&location%5B%5D=moskva"
+	const path = "/publications/razrabotka/a0aced00-1234-abcd-1234-aabbccddeeff/"
+	const detail = "https://career.avito.com" + path
+	markdown := "[Инженер платформы](" + path + "?utm_source=fixture)\n" +
+		"[Направление](/publications/razrabotka/)\n" +
+		"[Новость](/publications/razrabotka/news/)\n" +
+		"[Чужой источник](https://other.example" + path + ")"
+	cards, err := firecrawlListingCards("companySite", markdown, listing)
+	if err != nil || len(cards) != 1 || cards[0].URL != detail {
+		t.Fatalf("unexpected Avito listing: %+v, %v", cards, err)
+	}
+	if !validImportURL(detail, listing, "companySite") {
+		t.Fatal("import rejected the Avito vacancy")
+	}
+	if validImportURL("https://other.example"+path, "https://other.example/publications/", "companySite") {
+		t.Fatal("accepted the Avito link format on another host")
+	}
+}
