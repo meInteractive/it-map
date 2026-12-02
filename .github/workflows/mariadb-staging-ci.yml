@@ -2,7 +2,7 @@ name: MariaDB isolated staging gate
 on:
   workflow_call:
   pull_request:
-    branches: [main, 'codex/**']
+    branches: [main, 'sprint-02', 'codex/**']
   workflow_dispatch:
 permissions:
   contents: read
