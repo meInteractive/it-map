@@ -83,6 +83,9 @@ func (s Service) VerifyPreviousDatasetTx(ctx context.Context, tx *sql.Tx, previo
 	}
 	current.KeyHash = storedHash
 	token, err := s.Repository.Settings.ResolveOperationTx(ctx, tx, current)
+	if errors.Is(err, apifysettings.ErrRunKeyChanged) {
+		return ErrDatasetChanged
+	}
 	if err != nil {
 		return err
 	}

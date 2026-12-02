@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,6 +18,8 @@ import (
 )
 
 const MaxKeys = 5
+
+var ErrRunKeyChanged = fmt.Errorf("ключ сохранённого запуска изменился: %w", ErrChanged)
 
 var ErrKeyInUse = errors.New("ключ привязан к сохранённым запускам Apify")
 
@@ -332,7 +335,7 @@ func (r Repository) resolveKey(ctx context.Context, q sqlReader, s StoredSetting
 		return "", ErrMissing
 	}
 	if profile != "free" {
-		return "", ErrChanged
+		return "", ErrRunKeyChanged
 	}
 	if hash == "" {
 		err = q.QueryRowContext(ctx, "SELECT encrypted,key_hash FROM apify_rotation_keys ORDER BY slot LIMIT 1").Scan(&encrypted, &hash)
@@ -342,7 +345,7 @@ func (r Repository) resolveKey(ctx context.Context, q sqlReader, s StoredSetting
 	} else {
 		err = q.QueryRowContext(ctx, "SELECT encrypted FROM apify_rotation_keys WHERE key_hash=?", hash).Scan(&encrypted)
 		if tableMissing(err) || errors.Is(err, sql.ErrNoRows) {
-			return "", ErrChanged
+			return "", ErrRunKeyChanged
 		}
 	}
 	if err != nil {
