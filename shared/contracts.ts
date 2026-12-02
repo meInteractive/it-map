@@ -3,6 +3,7 @@ export interface Session {
   name: string;
   role: 'admin' | 'user';
   isAdmin: boolean;
+  canManageUsers?: boolean;
 }
 export interface Office {
   address: string;

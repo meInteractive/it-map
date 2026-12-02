@@ -41,7 +41,7 @@ func telegramLoginHandler(manager *auth.Manager, service telegramLoginService) h
 		user, signedIn := sessionFromRequest(manager, r)
 		login := strings.ToLower(user.Name)
 		if r.Method == http.MethodGet {
-			var phone string
+			var phone, pending string
 			if service != nil && signedIn {
 				var err error
 				phone, err = service.Mask(ctx, login)
@@ -50,7 +50,17 @@ func telegramLoginHandler(manager *auth.Manager, service telegramLoginService) h
 					return
 				}
 			}
-			jsonReply(w, http.StatusOK, map[string]any{"enabled": service != nil, "phone": phone})
+			if reader, ok := service.(interface {
+				PendingMask(context.Context, string) (string, error)
+			}); ok && signedIn {
+				var err error
+				pending, err = reader.PendingMask(ctx, login)
+				if err != nil {
+					telegramLoginError(w, http.StatusServiceUnavailable, "Вход через Telegram временно недоступен.")
+					return
+				}
+			}
+			jsonReply(w, http.StatusOK, map[string]any{"enabled": service != nil, "phone": phone, "pendingPhone": pending})
 			return
 		}
 		if r.Method != http.MethodPost {
@@ -80,7 +90,7 @@ func telegramLoginHandler(manager *auth.Manager, service telegramLoginService) h
 			return
 		}
 		if input.Action == "bind" || input.Action == "unlink" {
-			if _, ok := manager.Authenticate(login, input.Password); !ok {
+			if _, ok := manager.AuthenticateContext(ctx, login, input.Password); !ok {
 				telegramLoginError(w, http.StatusForbidden, "Пароль не подошёл.")
 				return
 			}
@@ -115,6 +125,10 @@ func telegramLoginHandler(manager *auth.Manager, service telegramLoginService) h
 			}
 			peer, _, _ := net.SplitHostPort(r.RemoteAddr)
 			attempt, err := service.Begin(ctx, login, phone, browser, peer, bind)
+			if bind && errors.Is(err, telegramlogin.ErrCode) {
+				telegramLoginError(w, http.StatusBadRequest, "Введите номер, назначенный администратором, или обратитесь к нему.")
+				return
+			}
 			if err != nil && !errors.Is(err, telegramlogin.ErrPhone) && bind {
 				telegramLoginError(w, http.StatusServiceUnavailable, "Не удалось начать привязку. Попробуйте позже.")
 				return

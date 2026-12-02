@@ -18,6 +18,10 @@
         {
           "file": "internal/httpapi/telegram_login_routes_test.go",
           "symbol": "TestTelegramLoginHTTP"
+        },
+        {
+          "file": "internal/httpapi/user_directory_routes_test.go",
+          "symbol": "TestUserDirectoryRoutesRequireAdmin"
         }
       ]
     },
@@ -897,7 +901,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "3f57e7ec4d983f319fad9a9a41b58a735d4cc817de73b678ab05cc67e6fd93a7",
+    "internal/httpapi/handler.go": "179caed045116e9de960f029a933fe3788a3772a5c69bf2f45b86d73d969535e",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

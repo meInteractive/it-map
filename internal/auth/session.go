@@ -1,5 +1,4 @@
-// Package auth keeps the legacy three-account login and its v2 HMAC-SHA256
-// cookie format compatible with GPT Sites. Credentials are never persisted.
+// Package auth handles password login and the legacy-compatible signed session.
 package auth
 
 import (
@@ -17,15 +16,17 @@ const CookieName = "it_map_session"
 const SessionTTL = 30 * 24 * time.Hour
 
 type User struct {
-	Name    string `json:"name"`
-	Role    string `json:"role"`
-	IsAdmin bool   `json:"isAdmin"`
+	Name           string `json:"name"`
+	Role           string `json:"role"`
+	IsAdmin        bool   `json:"isAdmin"`
+	CanManageUsers bool   `json:"canManageUsers,omitempty"`
 }
 
 type Manager struct {
 	secret    []byte
 	passwords map[string]string
 	telegram  TelegramSessions
+	directory *Directory
 }
 
 type TelegramSessions interface {
@@ -38,15 +39,30 @@ func (m *Manager) SetTelegramSessions(store TelegramSessions) {
 }
 
 func (m *Manager) VerifyContext(ctx context.Context, token string, now time.Time) (User, bool) {
-	if m != nil && m.telegram != nil && strings.HasPrefix(token, "tg.") && len(token) == 46 {
+	if m == nil {
+		return User{}, false
+	}
+	if m.telegram != nil && strings.HasPrefix(token, "tg.") && len(token) == 46 {
 		login, ok := m.telegram.Session(ctx, token, now)
 		if !ok {
 			return User{}, false
 		}
+		if m.directory != nil {
+			return m.directory.lookup(ctx, login)
+		}
 		user, ok := legacyUsers[login]
 		return user, ok && m.passwords[login] != ""
 	}
-	return m.Verify(token, now)
+	name, ok := m.verifiedName(token, now)
+	if !ok {
+		return User{}, false
+	}
+	if m.directory != nil {
+		user, allowed := m.directory.lookup(ctx, normalizeLogin(name))
+		return user, allowed && user.Name == name
+	}
+	user, ok := legacyUsers[normalizeLogin(name)]
+	return user, ok && user.Name == name
 }
 
 func (m *Manager) RevokeTelegram(ctx context.Context, token string) error {
@@ -88,10 +104,17 @@ func (m *Manager) sign(s string) []byte {
 }
 
 func (m *Manager) Authenticate(login, password string) (User, bool) {
+	return m.AuthenticateContext(context.Background(), login, password)
+}
+
+func (m *Manager) AuthenticateContext(ctx context.Context, login, password string) (User, bool) {
 	if m == nil || password == "" {
 		return User{}, false
 	}
-	normalized := strings.ToLower(strings.TrimSpace(login))
+	normalized := normalizeLogin(login)
+	if m.directory != nil {
+		return m.directory.authenticate(ctx, normalized, password)
+	}
 	user, ok := legacyUsers[normalized]
 	expected := m.passwords[normalized]
 	if !ok || expected == "" {
@@ -108,7 +131,8 @@ func (m *Manager) Issue(u User, now time.Time) (string, error) {
 		return "", errors.New("auth not configured")
 	}
 	canonical, ok := legacyUsers[strings.ToLower(u.Name)]
-	if !ok || canonical.Name != u.Name {
+	if (m.directory == nil && (!ok || canonical.Name != u.Name)) ||
+		(m.directory != nil && !loginPattern.MatchString(normalizeLogin(u.Name))) {
 		return "", errors.New("unknown account")
 	}
 	expiry := now.Add(SessionTTL).UnixMilli()
@@ -118,30 +142,29 @@ func (m *Manager) Issue(u User, now time.Time) (string, error) {
 }
 
 func (m *Manager) Verify(token string, now time.Time) (User, bool) {
+	return m.VerifyContext(context.Background(), token, now)
+}
+
+func (m *Manager) verifiedName(token string, now time.Time) (string, bool) {
 	if m == nil || len(token) > 4096 || token == "" {
-		return User{}, false
+		return "", false
 	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 4 || parts[0] != "v2" {
-		return User{}, false
+		return "", false
 	}
 	expiry, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || expiry <= now.UnixMilli() {
-		return User{}, false
+		return "", false
 	}
 	payload := strings.Join(parts[:3], ".")
 	signature, err := base64.RawURLEncoding.DecodeString(parts[3])
 	if err != nil || !hmac.Equal(signature, m.sign(payload)) {
-		return User{}, false
+		return "", false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return User{}, false
+		return "", false
 	}
-	name := string(raw)
-	user, ok := legacyUsers[strings.ToLower(name)]
-	if !ok || user.Name != name {
-		return User{}, false
-	}
-	return user, true
+	return string(raw), true
 }
