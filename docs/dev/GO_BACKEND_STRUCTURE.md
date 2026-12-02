@@ -64,7 +64,7 @@ docs/, tasks/                   документация, утверждённы
 - Go использует `net/http`, `database/sql` и build tag `mariadb`; минимальный модульный Go — `go 1.23.0` по [go.mod](../../go.mod).
 - [`publish.yml`](../../.github/workflows/publish.yml) собирает `./cmd/itmap` и Vite `dist/web` для разрешённого `main`; **не** собирает и не обновляет отдельно установленный Worker в release archive.
 - [`worker-artifact.yml`](../../.github/workflows/worker-artifact.yml) собирает `./cmd/itmap-worker` и `./cmd/itmap-recovery` для Linux amd64/arm64, с `vcs.revision` и checksum; не включает автоустановку на сервер.
-- [GO-447](../../tasks/GO-447-WORKER-DEPLOY-RESTART.md) — ещё открытая задача безопасной совместной доставки, grace/drain, restart и rollback. [`deploy/WORKER-PRODUCTION.md`](../../deploy/WORKER-PRODUCTION.md) содержит текущую процедуру и ограничения.
+- [GO-447](../../tasks/sprint-02/GO-447-WORKER-DEPLOY-RESTART.md) — ещё открытая задача безопасной совместной доставки, grace/drain, restart и rollback. [`deploy/WORKER-PRODUCTION.md`](../../deploy/WORKER-PRODUCTION.md) содержит текущую процедуру и ограничения.
 - Worker запускается с отдельными разрешающими флагами и проверкой схемы. Включение флага способно инициировать платный запрос, поэтому не является диагностикой. В API `APP_ENV=production` пока запрещён кодом конфигурации, а `/health/ready` намеренно сообщает 503.
 - Команды проекта и тестирования: [локальная инструкция](../user/deployment/LOCAL.md). Для React нужны `npm run typecheck:web`, `npm run format:check`, `npm run build:web`; для Go — `go test -race ./...`, `go vet ./...` и disposable MariaDB gate при затронутой SQL-логике.
 

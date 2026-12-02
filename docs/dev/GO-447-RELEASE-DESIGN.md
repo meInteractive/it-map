@@ -1,6 +1,6 @@
 # GO-447 — согласованный релиз API и Worker
 
-[Задача GO-447](../../tasks/GO-447-WORKER-DEPLOY-RESTART.md) · [Issue #472](https://github.com/meInteractive/it-map/issues/472)
+[Задача GO-447](../../tasks/sprint-02/GO-447-WORKER-DEPLOY-RESTART.md) · [Issue #472](https://github.com/meInteractive/it-map/issues/472)
 
 ## Что позволяет действующий протокол
 

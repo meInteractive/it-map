@@ -331,4 +331,4 @@
 
 **Отладка CI 19.11:** S11-B03-09/10 первоначально падал в mobile, так как при смене synthetic пользователя карточка не открывалась (`dialogCount=0`) после лишнего нажатия на уже активную кнопку «Список». Исправлена навигация теста, полный Playwright в `MariaDB isolated staging gate` прошёл на финальных SHA. **Разница workflow:** зелёный специализированный company-flags Go workflow сам по себе не подтверждал полный Playwright.
 
-**Незавершённая приёмка:** GO-010/390/119/015, GO-032 transactional CRUD, реальный Google OAuth, deployed Worker SHA/GO-447, durable AI identity #489, исторические HH/GO-436 когорты, GO-433/434 неизвестные расходы. Индивидуальные ID и точные границы в [BATCH-03](sprint-01-subtasks/BATCH-03.md). Следующая передача [20 ноября](../docs/dev/handoff/HANDOFF-2026-11-20.md).
+**Незавершённая приёмка:** GO-010/390/119/015, GO-032 transactional CRUD, реальный Google OAuth, deployed Worker SHA/GO-447, durable AI identity #489, исторические HH/GO-436 когорты, GO-433/434 неизвестные расходы. Индивидуальные ID и точные границы в [BATCH-03](sprint-02/BATCH-03.md). Следующая передача [20 ноября](../docs/dev/handoff/HANDOFF-2026-11-20.md).
