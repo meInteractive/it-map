@@ -2,9 +2,7 @@ package apifyruns
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 
@@ -71,10 +69,6 @@ func (s Service) VerifyPreviousDatasetTx(ctx context.Context, tx *sql.Tx, previo
 	if err != nil {
 		return err
 	}
-	token, err := s.Repository.Settings.ResolveOperationTx(ctx, tx, current)
-	if err != nil {
-		return err
-	}
 	var state, storedRun, storedDataset, storedHash, profile string
 	var charge sql.NullFloat64
 	err = tx.QueryRowContext(ctx, "SELECT state,run_id,dataset_id,key_hash,profile,charged_usd FROM apify_runs WHERE generation=? AND operation_key=? FOR UPDATE", current.Generation, scoped).Scan(&state, &storedRun, &storedDataset, &storedHash, &profile, &charge)
@@ -84,8 +78,15 @@ func (s Service) VerifyPreviousDatasetTx(ctx context.Context, tx *sql.Tx, previo
 	if err != nil {
 		return ErrStorage
 	}
-	hash := sha256.Sum256([]byte(token))
-	if state != "succeeded" || !charge.Valid || storedRun != runID || storedDataset != datasetID || profile != current.Profile || storedHash != hex.EncodeToString(hash[:]) {
+	if state != "succeeded" || !charge.Valid || storedRun != runID || storedDataset != datasetID || profile != current.Profile {
+		return ErrDatasetChanged
+	}
+	current.KeyHash = storedHash
+	token, err := s.Repository.Settings.ResolveOperationTx(ctx, tx, current)
+	if err != nil {
+		return err
+	}
+	if apifysettings.KeyHash(token) != storedHash {
 		return ErrDatasetChanged
 	}
 	return nil
@@ -113,6 +114,7 @@ func (s Service) readDataset(ctx context.Context, v apifysettings.OperationVersi
 	if expectedRun != "" && (row.State != "succeeded" || row.ChargedUSD == nil || row.RunID != expectedRun || row.DatasetID != expectedDataset) {
 		return DatasetSlice{}, ErrDatasetChanged
 	}
+	v.KeyHash = row.keyHash
 	token, e := s.Repository.Settings.ResolveOperation(ctx, v)
 	if e != nil {
 		return DatasetSlice{}, e

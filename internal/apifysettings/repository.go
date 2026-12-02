@@ -54,7 +54,13 @@ func (r Repository) Read(ctx context.Context) (PublicView, error) {
 	if err != nil {
 		return PublicView{}, err
 	}
-	return PublicSettings(s), nil
+	keys, _, err := rotationKeys(ctx, r.DB)
+	if err != nil {
+		return PublicView{}, err
+	}
+	view := PublicSettings(s)
+	view.FreeRotationConfigured = len(keys) > 0
+	return view, nil
 }
 
 func (r Repository) Generation(ctx context.Context) (string, error) {
@@ -117,6 +123,18 @@ func (r Repository) SaveKey(ctx context.Context, generation string, in KeyInput)
 	if s.Revision != in.Revision {
 		return PublicView{}, ErrChanged
 	}
+	keys, _, err := rotationKeys(ctx, tx)
+	if err != nil {
+		return PublicView{}, err
+	}
+	if (in.Profile == "free" && s.FreeEncrypted == "" || in.Profile == "starter" && s.StarterEncrypted == "") && len(keys)+legacyKeyCount(s) >= MaxKeys {
+		return PublicView{}, ErrInput
+	}
+	for _, key := range keys {
+		if key.hash == KeyHash(in.APIKey) {
+			return PublicView{}, ErrInput
+		}
+	}
 	query := "UPDATE apify_settings SET free_key_encrypted=?,free_key_suffix=?,free_account_json='',free_error='',paid_allowed=0,revision=revision+1 WHERE id=1 AND revision=?"
 	if in.Profile == "starter" {
 		query = "UPDATE apify_settings SET starter_key_encrypted=?,starter_key_suffix=?,starter_account_json='',starter_error='',paid_allowed=0,revision=revision+1 WHERE id=1 AND revision=?"
@@ -147,7 +165,11 @@ func (r Repository) SaveSettings(ctx context.Context, generation string, in Sett
 	if s.Revision != in.Revision {
 		return PublicView{}, ErrChanged
 	}
-	if err = ValidateTransition(in, s.FreeEncrypted != "", s.StarterEncrypted != "", s.PaidAllowed); err != nil {
+	keys, _, err := rotationKeys(ctx, tx)
+	if err != nil {
+		return PublicView{}, err
+	}
+	if err = ValidateTransition(in, s.FreeEncrypted != "" || len(keys) > 0, s.StarterEncrypted != "", s.PaidAllowed); err != nil {
 		return PublicView{}, err
 	}
 	result, err := tx.ExecContext(ctx, "UPDATE apify_settings SET enabled=?,paid_allowed=?,revision=revision+1 WHERE id=1 AND revision=?", in.Enabled, in.PaidAllowed, in.Revision)

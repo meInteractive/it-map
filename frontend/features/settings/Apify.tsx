@@ -1,4 +1,5 @@
 import TargetHH from './TargetHH';
+import ApifyRotation from './ApifyRotation';
 import CopyDebugJSON from './CopyDebugJSON';
 import { apifyUsageSnapshot } from '../../../shared/provider-debug.mjs';
 import { useContext, useState } from 'react';
@@ -181,8 +182,9 @@ function Permissions({ state }: { state: ApifyState }) {
               Разрешить платный тариф Apify Starter
             </label>
             <p>
-              Сначала используется Free: $5 на расчётный месяц. Когда бесплатный бюджет исчерпан,
-              Starter доступен только при включённом разрешении.
+              Сначала проверяются ключи Free. Если доступного остатка не хватает для резерва
+              следующего запуска, проверяется следующий ключ. Starter доступен только при включённом
+              разрешении.
             </p>
             <p>
               Starter: $19/месяц, включено $19 на использование. Приложение ограничивает расход
@@ -446,6 +448,7 @@ export default function ApifySettings() {
                 <Permissions key={q.data.revision} state={q.data} />
                 <Connection state={q.data} profile="free" />
                 <Connection state={q.data} profile="starter" />
+                <ApifyRotation />
               </div>
             </details>
           </>

@@ -6,12 +6,12 @@ import (
 	"errors"
 	"itmap/internal/integrations/apify"
 	"unicode/utf8"
-
-	"itmap/internal/legacycrypto"
 )
 
 // Версии берутся из серверного задания, а не из входящего HTTP-запроса.
 type OperationVersion struct {
+	RotationEnabled  bool   `json:"-"`
+	KeyHash          string `json:"-"`
 	Generation       string
 	SettingsRevision int64
 	CompanyID        int64
@@ -112,20 +112,5 @@ func (r Repository) resolveOperationTx(ctx context.Context, tx *sql.Tx, v Operat
 			return "", ErrChanged
 		}
 	}
-	encrypted := s.FreeEncrypted
-	if v.Profile == "starter" {
-		encrypted = s.StarterEncrypted
-	}
-	if encrypted == "" {
-		return "", ErrMissing
-	}
-	codec, err := legacycrypto.New(r.secret, legacycrypto.Apify)
-	if err != nil {
-		return "", ErrDecrypt
-	}
-	token, err := codec.Decrypt(encrypted)
-	if err != nil || !keyPattern.MatchString(token) {
-		return "", ErrDecrypt
-	}
-	return token, nil
+	return r.resolveKey(ctx, tx, s, v.Profile, v.KeyHash)
 }

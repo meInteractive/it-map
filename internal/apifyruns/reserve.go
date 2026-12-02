@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"regexp"
 	"time"
@@ -44,6 +45,9 @@ func retryAfterCooldown(last, now int64) time.Duration {
 }
 
 var ErrBudget = errors.New("недостаточно подтверждённого бюджета Apify")
+
+// Отказ до резерва при недостаточном остатке после учёта журнала.
+var errRotateBudget = fmt.Errorf("остаток ниже суммы резерва: %w", ErrBudget)
 
 // ErrHistoricalUnresolved запрещает новый POST, пока старое поколение содержит
 // неопределённый платный исход; это не означает отсутствия других расходов.
@@ -144,7 +148,7 @@ func (r Repository) Reserve(ctx context.Context, v apifysettings.OperationVersio
 	var previousHash, profile string
 	e = tx.QueryRowContext(ctx, "SELECT id,state,run_id,dataset_id,key_hash,profile FROM apify_runs WHERE generation=? AND operation_key=?", generation, operationKey).Scan(&out.ID, &out.State, &out.RunID, &out.DatasetID, &previousHash, &profile)
 	if e == nil {
-		if hash != previousHash || profile != v.Profile {
+		if (hash != previousHash && !v.RotationEnabled) || profile != v.Profile {
 			return Reservation{}, apifysettings.ErrChanged
 		}
 		out.Existing = true
@@ -201,12 +205,9 @@ func (r Repository) Reserve(ctx context.Context, v apifysettings.OperationVersio
 			}
 		}
 	}
-	column := "free_account_json"
-	if v.Profile == "starter" {
-		column = "starter_account_json"
-	}
 	var raw []byte
-	if tx.QueryRowContext(ctx, "SELECT "+column+" FROM apify_settings WHERE id=1").Scan(&raw) != nil {
+	query, args := accountSnapshot(v)
+	if tx.QueryRowContext(ctx, query, args...).Scan(&raw) != nil {
 		return Reservation{}, ErrStorage
 	}
 	a, e := parseAccount(raw, v.Profile, now)
@@ -227,6 +228,9 @@ func (r Repository) Reserve(ctx context.Context, v apifysettings.OperationVersio
 		return Reservation{}, e
 	}
 	if budget.RemainingUSD+1e-9 < budget.MinimumReserveUSD {
+		if v.RotationEnabled {
+			return Reservation{}, errRotateBudget
+		}
 		if !r.TrustFreeProviderLimit {
 			return Reservation{}, ErrBudget
 		}
