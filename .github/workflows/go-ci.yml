@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, 'codex/**']
+    branches: [main, 'sprint-02', 'codex/**']
 permissions:
   contents: read
 jobs:
