@@ -18,7 +18,7 @@ func sessionFromRequest(m *auth.Manager, r *http.Request) (auth.User, bool) {
 	if err != nil {
 		return auth.User{}, false
 	}
-	return m.Verify(cookie.Value, time.Now())
+	return m.VerifyContext(r.Context(), cookie.Value, time.Now())
 }
 
 // RequireSession returns 401 for unauthenticated API calls, matching the
@@ -94,7 +94,17 @@ func loginHandler(m *auth.Manager, webDir string) http.HandlerFunc {
 }
 
 func LogoutHandler() http.HandlerFunc {
+	return logoutHandler(nil)
+}
+
+func logoutHandler(m *auth.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if cookie, err := r.Cookie(auth.CookieName); err == nil {
+			if err = m.RevokeTelegram(r.Context(), cookie.Value); err != nil {
+				jsonReply(w, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось завершить сеанс. Повторите попытку."})
+				return
+			}
+		}
 		http.SetCookie(w, &http.Cookie{Name: auth.CookieName, Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 		w.Header().Set("Cache-Control", "private, no-store")
 		http.Redirect(w, r, "/", http.StatusSeeOther)

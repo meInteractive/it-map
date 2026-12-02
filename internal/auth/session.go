@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -24,6 +25,35 @@ type User struct {
 type Manager struct {
 	secret    []byte
 	passwords map[string]string
+	telegram  TelegramSessions
+}
+
+type TelegramSessions interface {
+	Session(context.Context, string, time.Time) (string, bool)
+	Revoke(context.Context, string) error
+}
+
+func (m *Manager) SetTelegramSessions(store TelegramSessions) {
+	m.telegram = store
+}
+
+func (m *Manager) VerifyContext(ctx context.Context, token string, now time.Time) (User, bool) {
+	if m != nil && m.telegram != nil && strings.HasPrefix(token, "tg.") && len(token) == 46 {
+		login, ok := m.telegram.Session(ctx, token, now)
+		if !ok {
+			return User{}, false
+		}
+		user, ok := legacyUsers[login]
+		return user, ok && m.passwords[login] != ""
+	}
+	return m.Verify(token, now)
+}
+
+func (m *Manager) RevokeTelegram(ctx context.Context, token string) error {
+	if m != nil && m.telegram != nil && strings.HasPrefix(token, "tg.") && len(token) == 46 {
+		return m.telegram.Revoke(ctx, token)
+	}
+	return nil
 }
 
 var legacyUsers = map[string]User{

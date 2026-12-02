@@ -36,6 +36,7 @@ func NewHandlerWithWeb(logger *slog.Logger, webDir string, database ...DBChecker
 
 // Options wires auth and DB functionality independently during migration.
 type Options struct {
+	TelegramLogin telegramLoginService
 	WebDir               string
 	DB                   DBChecker
 	Auth                 *auth.Manager
@@ -144,7 +145,8 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 	protected := unmigrated
 	if opts.Auth != nil {
 		mux.HandleFunc("POST /auth", loginHandler(opts.Auth, opts.WebDir))
-		mux.HandleFunc("GET /logout", LogoutHandler())
+		mux.HandleFunc("GET /logout", logoutHandler(opts.Auth))
+		mux.HandleFunc("/api/session/telegram", telegramLoginHandler(opts.Auth, opts.TelegramLogin))
 		mux.HandleFunc("GET /api/session", SessionHandler(opts.Auth))
 		mux.HandleFunc("/api/classification/settings", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "settings"))
 		mux.HandleFunc("/api/classification/test", manualTitleTestHandler(opts.Auth, opts.ManualTitleTest))
