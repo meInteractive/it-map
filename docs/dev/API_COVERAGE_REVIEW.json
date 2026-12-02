@@ -14,6 +14,10 @@
         {
           "file": "internal/httpapi/handler_test.go",
           "symbol": "TestNoImplicitSuccessForUnknownRoutes"
+        },
+        {
+          "file": "internal/httpapi/telegram_login_routes_test.go",
+          "symbol": "TestTelegramLoginHTTP"
         }
       ]
     },
@@ -825,7 +829,10 @@
       "level": "Go POST: пересчёт рейтинга компаний и агентств",
       "gap": "Нужна приёмка на синтетической MariaDB и в рабочем интерфейсе.",
       "evidence": [
-        {"file": "internal/httpapi/catalog_rating_test.go", "symbol": "TestCatalogRatingRoute"},
+        {
+          "file": "internal/httpapi/catalog_rating_test.go",
+          "symbol": "TestCatalogRatingRoute"
+        },
         {
           "file": "internal/httpapi/handler.go"
         },
@@ -890,7 +897,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "23940ffeab4c9cddbd1d566e09909866062f86d74f2536ce4a9bbbc05cdd4d9b",
+    "internal/httpapi/handler.go": "3f57e7ec4d983f319fad9a9a41b58a735d4cc817de73b678ab05cc67e6fd93a7",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
