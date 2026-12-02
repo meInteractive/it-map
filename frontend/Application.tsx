@@ -232,14 +232,8 @@ function Workspace({ user }: { user: Session }) {
     [],
   );
   useEffect(() => {
-    const mode = window.matchMedia('(display-mode: standalone)');
-    const update = () =>
-      setStandalone(mode.matches || ('standalone' in navigator && !!navigator.standalone));
-    update();
-    mode.addEventListener('change', update);
     if ('serviceWorker' in navigator)
       void navigator.serviceWorker.register('/service-worker.js').catch(() => {});
-    return () => mode.removeEventListener('change', update);
   }, []);
   function change(next: string, type: EntityType = 'company') {
     const changed =
@@ -331,7 +325,7 @@ function Workspace({ user }: { user: Session }) {
     (section === 'vacancies' && vacanciesType !== 'channel');
   return (
     <div
-      className={'app' + (company ? ' panel-open' : '') + (standalone ? ' pwa-standalone' : '')}
+      className={'app' + (company ? ' panel-open' : '')}
       data-section={section}
       data-admin={user.isAdmin}
       data-session-user={user.name}
