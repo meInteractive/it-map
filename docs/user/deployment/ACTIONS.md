@@ -1,18 +1,25 @@
-# Автоматическая доставка только main: этап A
+# Автоматическая доставка main и dev
 
-[ADR-028](../../dev/DECISIONS.md): сейчас один временный сервер, только main,
-APP_ENV=staging. Workflow `.github/workflows/publish.yml` принимает push main
-и ручной dispatch **из main**. Feature/tag/delete не выбирают dev и не получают
-серверных секретов. Независимые PR/branch Go и MariaDB workflows продолжают
-работать. Старый двухконтурный автоматический routing отменён.
+Workflow `.github/workflows/publish.yml` направляет `main` в `itmap-main`
+(`https://m.startmobile.us`), а `sprint-02` в `itmap-dev`
+(`https://m-dev.startmobile.us`). Обе ветки проходят Go и MariaDB CI перед
+доставкой. Dev-пакет содержит Go API и фронтенд. Остальные ветки и теги
+не получают доступ к окружениям выкладки.
 
-## Подготовка
+Для dev создать GitHub Environment `itmap-dev` с политикой только для
+ветки `sprint-02`, отдельным SSH-ключом для `itmap-deploy-dev` и проверенным
+`DEPLOY_KNOWN_HOSTS`. После проверки SSH-приёмника установить переменную
+репозитория `ITMAP_DEV_DEPLOY_ENABLED=true`. Для первого прогона выбрать
+`sprint-02` в ручном запуске workflow. Проверить SHA приёмника и ответ
+`/health/live` на dev-домене.
+
+## Подготовка main
 
 1. Вручную принять проверенный PR main-only controller. Не включать старую
    версию publish, доставляющую любую non-main ветку. Automatic merge запрещён.
 2. Выполнить [SERVER.md](SERVER.md), установить [main receiver](RECEIVER.md).
    Только itmap@main, отдельный runtime, локальные DB/HTTP, env0600 и HTTPS.
-3. Создать **только** GitHub Environment `itmap-main`, deployment branch policy
+3. Создать GitHub Environment `itmap-main`, deployment branch policy
    только main. Required reviewer — по политике владельца; он может остановить
    автоматическую доставку до ручного утверждения.
 4. В Environment установить DEPLOY_HOST, DEPLOY_USER=itmap-deploy-main,
