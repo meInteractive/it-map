@@ -491,6 +491,12 @@ jobs:
           git diff --exit-code -- go.mod go.sum
           test -s go.sum
 
+      - name: Verify Telegram login with a fake Gateway and disposable MariaDB
+        env:
+          ITMAP_TELEGRAM_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
+        run: go test -race -count=1 -run '^TestTelegramLoginDisposable$' ./internal/telegramlogin
+
+
   restore-counters:
     runs-on: ubuntu-latest
     # This container database is disposable and has ZERO production credentials.

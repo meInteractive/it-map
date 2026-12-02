@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -19,26 +20,30 @@ import (
 	"itmap/internal/auth"
 	"itmap/internal/backup"
 	"itmap/internal/catalog"
-	"itmap/internal/classification"
 	"itmap/internal/channels"
+	"itmap/internal/classification"
 	"itmap/internal/config"
 	"itmap/internal/contacts"
 	"itmap/internal/coverletters"
 	"itmap/internal/crm"
 	"itmap/internal/httpapi"
-	"itmap/internal/integrations/hhpublic"
 	"itmap/internal/integrations/googlecalendar"
-	"itmap/internal/parser"
+	"itmap/internal/integrations/hhpublic"
 	"itmap/internal/legacycrypto"
+	"itmap/internal/parser"
 	"itmap/internal/profiles"
 	"itmap/internal/roles"
 	"itmap/internal/storage"
 	"itmap/internal/tasks"
+	"itmap/internal/telegramlogin"
 	"itmap/internal/vacancies"
 )
 
-func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Handler {
+func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, telegram *telegramlogin.Service) http.Handler {
 	opts := httpapi.Options{Auth: manager, WebDir: os.Getenv("WEB_DIST_DIR"), HHProfessionalRoles: hhpublic.New()}
+	if telegram != nil {
+		opts.TelegramLogin = telegram
+	}
 	if db != nil {
 		opts.DB = db
 		opts.FirecrawlSettingsDB = db
@@ -103,13 +108,13 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.ChannelVacancies = vacancies.Repository{DB: db}
 		opts.VacancyFlags = vacancies.Repository{DB: db}
 		opts.Calendar = &googlecalendar.Service{
-			DB: db,
+			DB:     db,
 			Secret: os.Getenv("SESSION_SECRET"),
 			OAuth: googlecalendar.Config{
-				ClientID: os.Getenv("GOOGLE_CALENDAR_CLIENT_ID"),
+				ClientID:     os.Getenv("GOOGLE_CALENDAR_CLIENT_ID"),
 				ClientSecret: os.Getenv("GOOGLE_CALENDAR_CLIENT_SECRET"),
-				RedirectURI: os.Getenv("GOOGLE_CALENDAR_REDIRECT_URI"),
-				StateSecret: os.Getenv("SESSION_SECRET"),
+				RedirectURI:  os.Getenv("GOOGLE_CALENDAR_REDIRECT_URI"),
+				StateSecret:  os.Getenv("SESSION_SECRET"),
 			},
 		}
 		opts.Tasks = tasks.Repository{DB: db}
@@ -182,9 +187,23 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	var telegram *telegramlogin.Service
+	if token := os.Getenv("ITMAP_TELEGRAM_GATEWAY_TOKEN"); token != "" {
+		budget, budgetErr := strconv.Atoi(os.Getenv("ITMAP_TELEGRAM_DAILY_SEND_LIMIT"))
+		if manager == nil || budgetErr != nil {
+			logger.Error("invalid Telegram login configuration")
+			os.Exit(1)
+		}
+		telegram, err = telegramlogin.New(database, telegramlogin.Client{Token: token}, os.Getenv("ITMAP_TELEGRAM_LOGIN_KEY"), budget)
+		if err != nil {
+			logger.Error("invalid Telegram login configuration")
+			os.Exit(1)
+		}
+		manager.SetTelegramSessions(telegram)
+	}
 	addr := cfg.HTTPAddr
 	server := &http.Server{
-		Addr: addr, Handler: httpHandler(logger, database, manager),
+		Addr: addr, Handler: httpHandler(logger, database, manager, telegram),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second,
 	}

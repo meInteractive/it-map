@@ -1,13 +1,13 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 78,
+  "files": 79,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
       "id": "be54e9adfe9f6137",
       "file": "frontend/Application.tsx",
-      "line": 85,
+      "line": 86,
       "call": "form",
       "method": "POST",
       "methodExpression": "POST",
@@ -23,13 +23,61 @@
     {
       "id": "073edb066dcc58ad",
       "file": "frontend/Application.tsx",
-      "line": 601,
+      "line": 603,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
       "urlExpression": "'/api/session'",
       "literalFragments": [
         "/api/session"
+      ],
+      "families": [
+        "session"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "66405b6fa433b710",
+      "file": "frontend/components/TelegramLogin.tsx",
+      "line": 16,
+      "call": "request",
+      "method": "POST",
+      "methodExpression": "'POST'",
+      "urlExpression": "'/api/session/telegram'",
+      "literalFragments": [
+        "/api/session/telegram"
+      ],
+      "families": [
+        "session"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "514c6349d752b738",
+      "file": "frontend/components/TelegramLogin.tsx",
+      "line": 20,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/session/telegram'",
+      "literalFragments": [
+        "/api/session/telegram"
+      ],
+      "families": [
+        "session"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "514c6349d752b738-2",
+      "file": "frontend/components/TelegramLogin.tsx",
+      "line": 116,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/session/telegram'",
+      "literalFragments": [
+        "/api/session/telegram"
       ],
       "families": [
         "session"
@@ -2035,7 +2083,7 @@
     {
       "id": "f2ce749fe65c339f",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 75,
+      "line": 76,
       "call": "link",
       "method": "GET",
       "methodExpression": "GET",
@@ -2051,7 +2099,7 @@
     {
       "id": "cc1cf04449384779",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 123,
+      "line": 125,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2767,7 +2815,7 @@
     {
       "id": "5df99a8a8f2e6814",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 97,
+      "line": 99,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -2783,7 +2831,7 @@
     {
       "id": "7a5502c965f45d43",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 103,
+      "line": 105,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -2799,7 +2847,7 @@
     {
       "id": "82c60d409664d71c",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 109,
+      "line": 111,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -2815,7 +2863,7 @@
     {
       "id": "b696f4feba993e8b",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 139,
+      "line": 141,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -2831,7 +2879,7 @@
     {
       "id": "6df3f4ee1d88fa58",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 149,
+      "line": 151,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
