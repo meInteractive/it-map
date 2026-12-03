@@ -49,7 +49,7 @@ func (s Service) ResolveProfile(ctx context.Context, v apifysettings.OperationVe
 		return "", ErrStorage
 	}
 	profile = "free"
-	if !cfg.Profiles[profile].Configured {
+	if !cfg.Profiles[profile].Configured && !cfg.FreeRotationConfigured {
 		profile = "starter"
 		if !cfg.PaidAllowed || !cfg.Profiles[profile].Configured {
 			return "", apifysettings.ErrMissing

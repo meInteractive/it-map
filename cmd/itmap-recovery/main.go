@@ -20,6 +20,7 @@ const maxOperations = 10
 var errUnavailable = errors.New("recovery unavailable")
 
 type candidate struct {
+	keyHash     string
 	id, profile string
 	charged     sql.NullFloat64
 	record      apifyruns.Record
@@ -126,7 +127,7 @@ func (b *sqlBackend) List(ctx context.Context) ([]candidate, error) {
 	if !b.current(ctx) {
 		return nil, errUnavailable
 	}
-	rows, err := b.db.QueryContext(ctx, `SELECT id,profile,state,run_id,dataset_id,account_id,charged_usd FROM apify_runs WHERE generation=? AND (charged_usd IS NULL OR state IN ('starting','running','uncertain') OR BINARY run_id NOT REGEXP BINARY '^[A-Za-z0-9]+$' OR BINARY dataset_id NOT REGEXP BINARY '^[A-Za-z0-9]+$' OR BINARY account_id NOT REGEXP BINARY '^[A-Za-z0-9]+$' OR id='') ORDER BY id LIMIT 11`, b.generation)
+	rows, err := b.db.QueryContext(ctx, `SELECT id,profile,state,run_id,dataset_id,account_id,charged_usd,key_hash FROM apify_runs WHERE generation=? AND (charged_usd IS NULL OR state IN ('starting','running','uncertain') OR BINARY run_id NOT REGEXP BINARY '^[A-Za-z0-9]+$' OR BINARY dataset_id NOT REGEXP BINARY '^[A-Za-z0-9]+$' OR BINARY account_id NOT REGEXP BINARY '^[A-Za-z0-9]+$' OR id='') ORDER BY id LIMIT 11`, b.generation)
 	if err != nil {
 		return nil, errUnavailable
 	}
@@ -134,7 +135,7 @@ func (b *sqlBackend) List(ctx context.Context) ([]candidate, error) {
 	result := []candidate{}
 	for rows.Next() {
 		var c candidate
-		if rows.Scan(&c.id, &c.profile, &c.record.State, &c.record.RunID, &c.record.DatasetID, &c.record.AccountID, &c.charged) != nil {
+		if rows.Scan(&c.id, &c.profile, &c.record.State, &c.record.RunID, &c.record.DatasetID, &c.record.AccountID, &c.charged, &c.keyHash) != nil {
 			return nil, errUnavailable
 		}
 		c.record.ID = c.id
@@ -152,7 +153,9 @@ func (b *sqlBackend) Inspect(ctx context.Context, c candidate) error {
 	if c.charged.Valid || !b.current(ctx) {
 		return errUnavailable
 	}
-	resolve := b.settings.Resolve
+	resolve := func(ctx context.Context, profile string) (string, error) {
+		return b.settings.ResolveRunKey(ctx, profile, c.keyHash)
+	}
 	if b.externalToken != "" {
 		resolve = func(context.Context, string) (string, error) { return b.externalToken, nil }
 	}

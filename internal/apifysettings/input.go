@@ -127,10 +127,11 @@ type PublicProfile struct {
 	Limits     Limits `json:"limits"`
 }
 type PublicView struct {
-	Enabled     bool                     `json:"enabled"`
-	PaidAllowed bool                     `json:"paidAllowed"`
-	Revision    int64                    `json:"revision"`
-	Profiles    map[string]PublicProfile `json:"profiles"`
+	FreeRotationConfigured bool                     `json:"freeRotationConfigured,omitempty"`
+	Enabled                bool                     `json:"enabled"`
+	PaidAllowed            bool                     `json:"paidAllowed"`
+	Revision               int64                    `json:"revision"`
+	Profiles               map[string]PublicProfile `json:"profiles"`
 }
 
 func PublicSettings(s StoredSettings) PublicView {
