@@ -102,7 +102,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, telegra
 		opts.CompanySourceExports = catalog.Repository{DB: db}
 		opts.CompanyImports = catalog.Repository{DB: db}
 		opts.CatalogRatings = catalog.Repository{DB: db}
-		opts.VacancyRelevance = parser.ManualRelevanceService{DB: db, Generator: aiproviders.NewGenerator(openAI, router)}
+		opts.VacancyRelevance = parser.ManualRelevanceService{DB: db, Generator: aiproviders.NewGenerator(openAI, router), Factors: router}
 		opts.VacancyCoverLetters = coverletters.Service{Repository: coverletters.Repository{DB: db}, Generator: aiproviders.NewGenerator(openAI, router)}
 		opts.VacancyCreates = vacancies.Repository{DB: db}
 		opts.VacancyDeletes = vacancies.Repository{DB: db}

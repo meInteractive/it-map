@@ -216,3 +216,25 @@ export interface VacancyRelevanceResult {
   relevance: number;
   model: string;
 }
+
+export interface RelevanceRules {
+  resumeWeight: number;
+  softPenalty: number;
+  skillPenalty: number;
+  revision: number;
+}
+
+export interface VacancyRelevancePreview {
+  resumeWeight: number;
+  vacancyId: number;
+  model: string;
+  base: number;
+  preference: number;
+  appliedSimilarity: number;
+  hiddenSimilarity: number;
+  soft: number;
+  skillPenalty: number;
+  adjustment: number | null;
+  score: number | null;
+  excluded: boolean;
+}

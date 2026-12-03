@@ -11,7 +11,7 @@ import (
 func TestJEVRelevanceFactors(t *testing.T) {
 	s, calls := jevStageService(json.RawMessage(`{"model":"typesafe/jev-1.13","answers":{
 		"resume_fit":{"type":"score","score":7.2},
-		"missing_required_skill":{"type":"choice","choice":"no"},
+		"confirmed_skill_gap":{"type":"choice","choice":"no"},
 		"preference_match":{"type":"score","score":2},
 		"soft_exclusion":{"type":"score","score":0},
 		"confirmed_exclusion":{"type":"choice","choice":"no"},
@@ -26,7 +26,7 @@ func TestJEVRelevanceFactors(t *testing.T) {
 	}
 	got, err := s.EvaluateRelevanceFactors(context.Background(), input, &billingProbe{}, nil)
 	if err != nil || len(*calls) != 1 || got.ResumeFit != 80 || got.PreferenceMatch != 1 ||
-		got.SoftExclusion != 0 || got.MissingRequiredSkill || got.ConfirmedExclusion ||
+		got.SoftExclusion != 0 || got.ConfirmedSkillGap || got.ConfirmedExclusion ||
 		got.AppliedSimilarity != 0.5 || got.HiddenSimilarity != 0 {
 		t.Fatalf("раздельные факторы: %+v, ошибка: %v", got, err)
 	}
@@ -52,11 +52,11 @@ func TestJEVRelevanceFactorsEmptyHistoryAndInvalidAnswers(t *testing.T) {
 		{"неизвестное решение", `{"type":"score","score":4}`, `{"type":"choice","choice":"maybe"}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			response := json.RawMessage(`{"model":"typesafe/jev-1.13","answers":{"resume_fit":` + tc.score + `,"missing_required_skill":` + tc.choice + `}}`)
+			response := json.RawMessage(`{"model":"typesafe/jev-1.13","answers":{"resume_fit":` + tc.score + `,"confirmed_skill_gap":` + tc.choice + `}}`)
 			s, calls := jevStageService(response, 262144)
 			result, err := s.EvaluateRelevanceFactors(context.Background(), input, &billingProbe{}, nil)
 			if tc.valid {
-				if err != nil || !result.MissingRequiredSkill || result.PreferenceMatch != 0 || result.SoftExclusion != 0 ||
+				if err != nil || !result.ConfirmedSkillGap || result.PreferenceMatch != 0 || result.SoftExclusion != 0 ||
 					result.AppliedSimilarity != 0 || result.HiddenSimilarity != 0 || result.ConfirmedExclusion {
 					t.Fatalf("пустые входы изменили результат: %+v, ошибка: %v", result, err)
 				}
