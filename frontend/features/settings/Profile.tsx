@@ -4,6 +4,7 @@ import { useApi, mutate } from '../../api/client';
 import { ActionForm, State, dateLabel } from '../../components/Common';
 import { MarkdownEditor } from '../../components/Markdown';
 import { PromptModel, type PromptModelSettings } from './PromptModel';
+import RelevanceRules from './RelevanceRules';
 import type { Resumes } from './ResumeSelect';
 import { useDirty } from '../../hooks/useDirty';
 interface RevisionText {
@@ -345,6 +346,7 @@ export function Prompts() {
                     <PromptModel initial={settings.data.models[kind]} />
                   )}
                 </State>
+                {kind === 'relevance' && <RelevanceRules />}
               </RevisionEditor>
             ))}
           </div>

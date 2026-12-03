@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 81,
+  "files": 82,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -1621,7 +1621,7 @@
     {
       "id": "75529e05bf679188",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 52,
+      "line": 53,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1635,7 +1635,7 @@
     {
       "id": "cbd09ec727fbf65a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 105,
+      "line": 106,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1651,7 +1651,7 @@
     {
       "id": "1f6e9f6e66c877bd",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 118,
+      "line": 119,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1667,7 +1667,7 @@
     {
       "id": "e54fe82cc350b50e",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 146,
+      "line": 147,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1683,7 +1683,7 @@
     {
       "id": "a326c622322121d8",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 208,
+      "line": 209,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1699,7 +1699,7 @@
     {
       "id": "bf4e046f44f9346a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 289,
+      "line": 290,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1715,7 +1715,7 @@
     {
       "id": "34ee6deb8ebf2d2a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 309,
+      "line": 310,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1731,7 +1731,7 @@
     {
       "id": "40a12987fdc5ee54",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 312,
+      "line": 313,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1791,6 +1791,54 @@
         "profile"
       ],
       "dynamicURL": true
+    },
+    {
+      "id": "0ac4b85114182529",
+      "file": "frontend/features/settings/RelevanceRules.tsx",
+      "line": 40,
+      "call": "request",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/profile/prompts/relevance-weights'",
+      "literalFragments": [
+        "/api/profile/prompts/relevance-weights"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "6df390204f37ccbb",
+      "file": "frontend/features/settings/RelevanceRules.tsx",
+      "line": 56,
+      "call": "mutate",
+      "method": "PUT",
+      "methodExpression": "'PUT'",
+      "urlExpression": "'/api/profile/prompts/relevance-weights'",
+      "literalFragments": [
+        "/api/profile/prompts/relevance-weights"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "22e7e14513268c79",
+      "file": "frontend/features/settings/RelevanceRules.tsx",
+      "line": 118,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/profile/prompts/relevance-weights'",
+      "literalFragments": [
+        "/api/profile/prompts/relevance-weights"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
     },
     {
       "id": "64da3ff16f53b71a",
@@ -2911,7 +2959,7 @@
     {
       "id": "565497983a4125cf",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 123,
+      "line": 124,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -2927,7 +2975,7 @@
     {
       "id": "59adcbdebd8a5015",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 294,
+      "line": 295,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -2943,7 +2991,7 @@
     {
       "id": "f3d91c7483ddece9",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 328,
+      "line": 329,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",

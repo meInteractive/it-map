@@ -22,7 +22,7 @@ func main() {
 	fmt.Println("| Вакансия | Резюме (до 80) | Пожелания (до +20) | Мягкое исключение | Штраф за навык | Итог |")
 	fmt.Println("|---|---:|---:|---:|---:|---:|")
 	for _, example := range examples {
-		out := relevance.Evaluate(example.Signals)
+		out := relevance.Evaluate(example.Signals, relevance.DefaultRules())
 		if out.Excluded {
 			fmt.Printf("| %s | %.0f | — | — | — | Исключена |\n", example.name, out.Base)
 			continue

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"itmap/internal/aiproviders"
+	"itmap/internal/profiles"
 	"itmap/internal/relevance"
 )
 
@@ -14,8 +15,9 @@ type RelevanceFactorEvaluator interface {
 }
 
 type ManualRelevancePreview struct {
-	VacancyID int64  `json:"vacancyId"`
-	Model     string `json:"model"`
+	VacancyID    int64  `json:"vacancyId"`
+	Model        string `json:"model"`
+	ResumeWeight int    `json:"resumeWeight"`
 	relevance.Preview
 }
 
@@ -33,7 +35,21 @@ func (s ManualRelevanceService) Preview(ctx context.Context, user string, id int
 		return out, ErrJobInput
 	}
 	const task = "manual_relevance_preview"
-	check := input.check(user, id)
+	rules, err := profiles.ReadRelevanceRules(ctx, s.DB)
+	if err != nil {
+		return out, err
+	}
+	checkInput := input.check(user, id)
+	check := func(ctx context.Context, q relevanceQuery) error {
+		if err := checkInput(ctx, q); err != nil {
+			return err
+		}
+		current, err := profiles.ReadRelevanceRules(ctx, q)
+		if err != nil || current != rules {
+			return ErrRelevanceChanged
+		}
+		return nil
+	}
 	fingerprint, err := input.fingerprint(user, id)
 	if err != nil {
 		return out, err
@@ -68,11 +84,11 @@ func (s ManualRelevanceService) Preview(ctx context.Context, user string, id int
 	if err = tx.Commit(); err != nil {
 		return out, err
 	}
-	out.VacancyID, out.Model = id, factors.Model
+	out.VacancyID, out.Model, out.ResumeWeight = id, factors.Model, rules.ResumeWeight
 	out.Preview = relevance.Evaluate(relevance.Signals{
 		Base: factors.ResumeFit, Preference: factors.PreferenceMatch, Applied: factors.AppliedSimilarity,
 		Hidden: factors.HiddenSimilarity, Soft: factors.SoftExclusion,
 		ConfirmedExclusion: factors.ConfirmedExclusion, ConfirmedSkillGap: factors.ConfirmedSkillGap,
-	})
+	}, rules.Rules)
 	return out, nil
 }

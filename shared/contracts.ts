@@ -217,7 +217,15 @@ export interface VacancyRelevanceResult {
   model: string;
 }
 
+export interface RelevanceRules {
+  resumeWeight: number;
+  softPenalty: number;
+  skillPenalty: number;
+  revision: number;
+}
+
 export interface VacancyRelevancePreview {
+  resumeWeight: number;
   vacancyId: number;
   model: string;
   base: number;

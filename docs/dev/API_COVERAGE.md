@@ -4,8 +4,8 @@ GO-314 — воспроизводимый аудит вызовов, не при
 
 | Инвентарь | Количество |
 |---|---|
-| TS/TSX файлов | 81 |
-| Прямых transport/form/link callsites | 182 |
+| TS/TSX файлов | 82 |
+| Прямых transport/form/link callsites | 185 |
 | JSX url bindings | 8 |
 | Download forwarding sites | 1 |
 | Callsites с динамическим URL | 84 |

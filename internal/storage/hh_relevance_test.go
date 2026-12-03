@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,6 +137,7 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 			s.exec("DELETE FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=?", vacancy)
 			s.exec("DELETE FROM user_profiles WHERE user_name IN ('Eugene','vacancy-preferences:Eugene')")
 			s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance_preview'")
+			s.exec("DELETE FROM user_profiles WHERE user_name='config:vacancy-relevance'")
 		})
 		calls := 0
 		factors := relevanceFactorRunner{checkInput: func(input aiproviders.RelevanceFactorInput) {
@@ -148,8 +150,8 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		handler := httpapi.NewHandlerWithOptions(nil, httpapi.Options{Auth: manager, VacancyRelevance: parser.ManualRelevanceService{DB: s.db, Factors: factors}})
-		call := func(login, password string) *httptest.ResponseRecorder {
+		handler := httpapi.NewHandlerWithOptions(nil, httpapi.Options{Auth: manager, ProfileSettings: profiles.Repository{DB: s.db}, VacancyRelevance: parser.ManualRelevanceService{DB: s.db, Factors: factors}})
+		call := func(login, password, method, path, body string) *httptest.ResponseRecorder {
 			t.Helper()
 			user, ok := manager.Authenticate(login, password)
 			if !ok {
@@ -159,19 +161,43 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/vacancies/%d/relevance?mode=preview", vacancy), nil)
+			req := httptest.NewRequest(method, path, strings.NewReader(body))
 			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 			res := httptest.NewRecorder()
 			handler.ServeHTTP(res, req)
 			return res
 		}
-		if res := call("demo", "CI_demo_password"); res.Code != http.StatusForbidden || calls != 0 {
+		previewPath := fmt.Sprintf("/api/vacancies/%d/relevance?mode=preview", vacancy)
+		const rulesPath = "/api/profile/prompts/relevance-weights"
+		if res := call("demo", "CI_demo_password", http.MethodGet, rulesPath, ""); res.Code != http.StatusForbidden {
+			t.Fatalf("настройки доступны без прав: %d", res.Code)
+		}
+		if res := call("demo", "CI_demo_password", http.MethodPost, previewPath, ""); res.Code != http.StatusForbidden || calls != 0 {
 			t.Fatalf("пробный расчёт доступен без прав администратора: %d", res.Code)
 		}
-		res := call("eugene", "CI_admin_password")
+		admin := func(method, path, body string) *httptest.ResponseRecorder {
+			return call("eugene", "CI_admin_password", method, path, body)
+		}
+		var rules profiles.RelevanceRules
+		initial := admin(http.MethodGet, rulesPath, "")
+		if initial.Code != http.StatusOK || json.Unmarshal(initial.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 80 || rules.SoftPenalty != 15 || rules.SkillPenalty != 20 || rules.Revision != 0 {
+			t.Fatalf("некорректные настройки по умолчанию: %d %s", initial.Code, initial.Body.String())
+		}
+		if invalid := admin(http.MethodPut, rulesPath, `{"resumeWeight":70,"softPenalty":21,"skillPenalty":8,"revision":0}`); invalid.Code != http.StatusBadRequest {
+			t.Fatalf("принят штраф вне диапазона: %d", invalid.Code)
+		}
+		const settings = `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"revision":0}`
+		saved := admin(http.MethodPut, rulesPath, settings)
+		if saved.Code != http.StatusOK || json.Unmarshal(saved.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 70 || rules.SoftPenalty != 5 || rules.SkillPenalty != 8 || rules.Revision != 1 {
+			t.Fatalf("настройки не сохранены: %d %s", saved.Code, saved.Body.String())
+		}
+		if stale := admin(http.MethodPut, rulesPath, settings); stale.Code != http.StatusConflict {
+			t.Fatalf("перезапись устаревшей версии: %d", stale.Code)
+		}
+		res := admin(http.MethodPost, previewPath, "")
 		var body parser.ManualRelevancePreview
 		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &body) != nil ||
-			body.VacancyID != vacancy || body.Score == nil || *body.Score != 84 || body.Base != 64 || body.Preference != 20 || calls != 1 {
+			body.VacancyID != vacancy || body.Score == nil || *body.Score != 86 || body.Base != 56 || body.Preference != 30 || calls != 1 {
 			t.Fatalf("пробный расчёт не вернул вклад факторов: %d %s", res.Code, res.Body.String())
 		}
 		if s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=? AND relevance=42", vacancy) != 1 ||

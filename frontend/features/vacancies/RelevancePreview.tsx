@@ -32,7 +32,7 @@ export default function RelevancePreview({ id }: { id: number }) {
   return (
     <section className="vacancy-info-card vacancy-relevance-preview">
       <h3>Пробная оценка релевантности</h3>
-      <p>До 80 баллов за резюме и до 20 за пожелания. Один вызов JEV без сохранения балла.</p>
+      <p>Один вызов JEV по текущим настройкам формулы. Сохранённый балл не изменится.</p>
       <button
         type="button"
         className="vacancy-source-button"
@@ -51,11 +51,11 @@ export default function RelevancePreview({ id }: { id: number }) {
               : `Пробный балл — ${result.score} из 100`}
           </h4>
           <dl>
-            <dt>Соответствие резюме (до 80)</dt>
+            <dt>Соответствие резюме (до {result.resumeWeight})</dt>
             <dd>{numberFormat.format(result.base)}</dd>
             {(
               [
-                ['Пожелания (до +20)', result.preference],
+                [`Пожелания (до +${100 - result.resumeWeight})`, result.preference],
                 ['Мягкие исключения', result.soft],
                 ['Подтверждённый пробел в навыке', result.skillPenalty],
               ] as const

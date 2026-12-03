@@ -18,11 +18,18 @@ func TestPreviewAdjustment(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Evaluate(tc.signals)
+			got := Evaluate(tc.signals, DefaultRules())
 			if got.Score == nil || *got.Score != tc.score || got.Adjustment == nil || *got.Adjustment != tc.adjustment || got.SkillPenalty != tc.skillPenalty ||
 				got.AppliedSimilarity != tc.signals.Applied || got.HiddenSimilarity != tc.signals.Hidden {
 				t.Fatalf("пробный результат: %+v", got)
 			}
 		})
+	}
+}
+
+func TestCustomRules(t *testing.T) {
+	got := Evaluate(Signals{Base: 100, Preference: 1, Soft: 1, ConfirmedSkillGap: true}, Rules{ResumeWeight: 70, SoftPenalty: 3, SkillPenalty: 4})
+	if got.Base != 70 || got.Preference != 30 || got.Soft != -3 || got.SkillPenalty != -4 || got.Score == nil || *got.Score != 93 {
+		t.Fatalf("настройки не применены: %+v", got)
 	}
 }
