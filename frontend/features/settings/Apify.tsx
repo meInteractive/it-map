@@ -1,5 +1,5 @@
 import TargetHH from './TargetHH';
-import ApifyRotation from './ApifyRotation';
+import ApifyRotation, { ApifyConnectionRotation } from './ApifyRotation';
 import CopyDebugJSON from './CopyDebugJSON';
 import { apifyUsageSnapshot } from '../../../shared/provider-debug.mjs';
 import { useContext, useState } from 'react';
@@ -89,6 +89,7 @@ function Connection({ state, profile }: { state: ApifyState; profile: 'free' | '
           </>
         )}
       </ActionForm>
+      {p.configured && <ApifyConnectionRotation profile={profile} />}
       <ActionForm
         lockWhileBusy
         onSubmit={async () => {
