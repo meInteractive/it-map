@@ -9,6 +9,7 @@ interface RotationKey {
   rotationDay: number;
   keyMask: string;
   blockedUntil: number;
+  usageStatus?: 'active' | 'uncertain' | 'last';
 }
 
 interface RotationView {
@@ -18,6 +19,12 @@ interface RotationView {
   keys: RotationKey[];
   legacy: RotationKey[];
 }
+
+const usageLabels = {
+  active: 'Сейчас используется',
+  uncertain: 'Статус запуска уточняется',
+  last: 'Последний использованный ключ',
+};
 
 function RotationForm({
   entry,
@@ -51,13 +58,18 @@ function RotationForm({
     >
       {(busy) => (
         <>
-          <h4>{entry ? entry.name : 'Добавить ключ Free'}</h4>
-          {entry && (
+          <h4>{metadataOnly ? 'Настройки ротации' : (entry?.name ?? 'Добавить ключ Free')}</h4>
+          {entry && (!metadataOnly || entry.blockedUntil > Date.now()) && (
             <p>
               {entry.keyMask}
               {entry.blockedUntil > Date.now() &&
                 ' · следующая проверка после ' +
                   dateLabel(new Date(entry.blockedUntil).toISOString())}
+            </p>
+          )}
+          {entry?.usageStatus && (
+            <p role="status">
+              <strong>{usageLabels[entry.usageStatus]}</strong>
             </p>
           )}
           <Field label="Название">
@@ -102,8 +114,26 @@ function RotationForm({
   );
 }
 
-export default function ApifyRotation() {
+export function ApifyConnectionRotation({ profile }: { profile: 'free' | 'starter' }) {
   const { data, error } = useApi<RotationView>('/api/apify/rotation');
+  if (error) return <ErrorText error={error} />;
+  if (!data?.available) return null;
+  const slot = profile === 'free' ? 0 : 6;
+  const entry = data.legacy.find((key) => key.slot === slot);
+  if (!entry) return null;
+  return (
+    <RotationForm
+      key={entry.slot + ':' + data.revision}
+      entry={entry}
+      slot={slot}
+      revision={data.revision}
+      metadataOnly
+    />
+  );
+}
+
+export default function ApifyRotation() {
+  const { data, error } = useApi<RotationView>('/api/apify/rotation', { refreshIntervalMs: 10000 });
   if (error) return <ErrorText error={error} />;
   if (!data?.available) return null;
   const emptySlot = [1, 2, 3, 4, 5].find((slot) => !data.keys.some((key) => key.slot === slot));
@@ -112,15 +142,6 @@ export default function ApifyRotation() {
     <article className="settings-card">
       <h3>Ротация ключей Apify Free</h3>
       <p>Настроено ключей Apify {data.used} из 5. В лимит входят Free и Starter выше.</p>
-      {data.legacy.map((entry) => (
-        <RotationForm
-          key={entry.slot + ':' + data.revision}
-          entry={entry}
-          slot={entry.slot}
-          revision={data.revision}
-          metadataOnly
-        />
-      ))}
       {data.keys.map((entry) => (
         <RotationForm
           key={entry.slot + ':' + data.revision}

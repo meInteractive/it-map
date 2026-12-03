@@ -29,6 +29,7 @@ type RotationKey struct {
 	RotationDay  int    `json:"rotationDay"`
 	KeyMask      string `json:"keyMask"`
 	BlockedUntil int64  `json:"blockedUntil"`
+	UsageStatus  string `json:"usageStatus,omitempty"`
 	hash         string
 }
 
@@ -143,7 +144,15 @@ func (r Repository) Rotation(ctx context.Context) (RotationView, error) {
 		return RotationView{}, err
 	}
 	view, err := rotationView(ctx, tx, s, keys, ok)
-	if err != nil || tx.Commit() != nil {
+	if err != nil {
+		return RotationView{}, ErrStorage
+	}
+	if view.Available {
+		if err := r.populateRotationUsage(ctx, tx, s, &view); err != nil {
+			return RotationView{}, ErrStorage
+		}
+	}
+	if tx.Commit() != nil {
 		return RotationView{}, ErrStorage
 	}
 	return view, nil
