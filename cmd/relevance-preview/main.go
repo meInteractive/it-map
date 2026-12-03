@@ -24,7 +24,7 @@ func main() {
 	for _, example := range examples {
 		out := relevance.Evaluate(example.Signals, relevance.DefaultRules())
 		if out.Excluded {
-			fmt.Printf("| %s | %.0f | — | — | — | — | — | Исключена |\n", example.name, out.Base)
+			fmt.Printf("| %s | %.0f | — | — | — | — | — | %d (жёсткое исключение) |\n", example.name, out.Base, *out.Score)
 			continue
 		}
 		fmt.Printf("| %s | %.0f | %.1f | %+d | %+d | %.1f | %.1f | %d |\n",

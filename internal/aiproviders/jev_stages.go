@@ -223,7 +223,9 @@ func (s *RouterService) runJEV(ctx context.Context, r GenerationRequest, b Billi
 		return AIResult{}, e
 	}
 	var result AIResult
-	if r.Task == "relevance" {
+	if r.Task == "relevance" && r.RelevanceFormula != nil {
+		result, e = s.jevRelevanceFormula(ctx, r, b)
+	} else if r.Task == "relevance" {
 		result, e = s.jevRelevance(ctx, r, b)
 	} else {
 		result, e = s.jevLeafRoles(ctx, r, b)

@@ -27,6 +27,7 @@ type relevanceSnapshot struct {
 	Key, InputHash, BaseKey, BaseHash, RolesHash   string
 	Eligible                                       bool
 	Signals                                        *profiles.RelevanceSignals
+	Rules                                          *profiles.RelevanceRules
 }
 
 type relevanceRole struct {
@@ -184,6 +185,13 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 		}
 		x.Signals = &signals
 		snapshot = append(snapshot, x.Signals)
+		if relevanceFormula(x.Config, x.Signals) {
+			rules, readErr := profiles.ReadRelevanceRules(ctx, tx)
+			if readErr != nil {
+				return x, ErrSettingsStorage
+			}
+			x.Rules = &rules
+		}
 	}
 	x.InputHash, err = canonicalHash(append(snapshot, sqlNullableInt(x.Score)))
 	if err != nil {

@@ -6,6 +6,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"itmap/internal/profiles"
+	"itmap/internal/relevance"
 )
 
 func TestJEVRelevanceFactors(t *testing.T) {
@@ -69,6 +72,35 @@ func TestJEVRelevanceFactorsEmptyHistoryAndInvalidAnswers(t *testing.T) {
 			if len(*calls) != 1 || strings.Contains(string((*calls)[0]), `"hidden_similarity"`) ||
 				strings.Contains(string((*calls)[0]), `"preference_match"`) {
 				t.Fatal("пустые сигналы попали в вопросы")
+			}
+		})
+	}
+}
+
+func TestJEVRelevanceFormula(t *testing.T) {
+	for _, tc := range []struct {
+		name, exclusion, result string
+	}{
+		{"вклад истории", "no", `{"relevance":77}`},
+		{"жёсткое исключение", "yes", `{"relevance":44}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, calls := jevStageService(json.RawMessage(`{"model":"typesafe/jev-1.13","answers":{
+				"resume_fit":{"type":"score","score":7.2},
+				"confirmed_skill_gap":{"type":"choice","choice":"no"},
+				"preference_match":{"type":"score","score":1},
+				"soft_exclusion":{"type":"score","score":0},
+				"confirmed_exclusion":{"type":"choice","choice":"`+tc.exclusion+`"},
+				"applied_similarity":{"type":"score","score":1.8},
+				"hidden_similarity":{"type":"score","score":1.14}
+			},"usage":{"cost":0.001}}`), 262144)
+			req := GenerationRequest{Task: "relevance", RelevanceFormula: &RelevanceFormulaRequest{
+				Input: RelevanceFactorInput{Resume: "Резюме", VacancyTitle: "Роль", Vacancy: "Описание", Preferences: "Пожелания", RecentApplied: []string{"A"}, RecentHidden: []string{"B"}},
+				Rules: relevance.DefaultRules(),
+			}}
+			out, err := NewGenerator(nil, s).Automatic(context.Background(), req, profiles.ModelInput{Provider: "openrouter", OpenRouterModel: "jev"}, &billingProbe{})
+			if err != nil || out.Message.Content != tc.result || string(out.Usage) != `{"cost":0.001}` || len(*calls) != 1 {
+				t.Fatalf("получено %+v, ошибка %v", out, err)
 			}
 		})
 	}

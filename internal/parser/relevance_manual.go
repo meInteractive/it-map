@@ -31,6 +31,7 @@ type manualRelevanceInput struct {
 	from, to                                          sql.NullInt64
 	config                                            profiles.ModelInput
 	signals                                           *profiles.RelevanceSignals
+	rules                                             *profiles.RelevanceRules
 }
 
 type relevanceQuery interface {
@@ -67,6 +68,13 @@ func readManualRelevance(ctx context.Context, q relevanceQuery, user string, id 
 			return v, readErr
 		}
 		v.signals = &signals
+		if relevanceFormula(v.config, v.signals) {
+			rules, readErr := profiles.ReadRelevanceRules(ctx, q)
+			if readErr != nil {
+				return v, readErr
+			}
+			v.rules = &rules
+		}
 	}
 	return v, err
 }
@@ -85,6 +93,12 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	}
 	if profiles.ValidateModel("relevance", input.config) != nil {
 		return ManualRelevanceResult{}, ErrJobInput
+	}
+	if input.rules != nil {
+		req.RelevanceFormula = &aiproviders.RelevanceFormulaRequest{
+			Input: relevanceFactorsInput(input.resume, input.title, input.body, input.signals, nullableInt(input.from), nullableInt(input.to)),
+			Rules: input.rules.Rules,
+		}
 	}
 	data, err := json.Marshal(req.State)
 	if err != nil {
