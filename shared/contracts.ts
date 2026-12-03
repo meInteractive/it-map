@@ -221,6 +221,7 @@ export interface RelevanceRules {
   resumeWeight: number;
   softPenalty: number;
   skillPenalty: number;
+  hardPenalty: number;
   revision: number;
 }
 
@@ -236,6 +237,7 @@ export interface VacancyRelevancePreview {
   hiddenPoints: number;
   soft: number;
   skillPenalty: number;
+  hardPenalty: number;
   adjustment: number | null;
   score: number | null;
   excluded: boolean;

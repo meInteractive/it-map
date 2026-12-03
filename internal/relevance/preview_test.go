@@ -55,3 +55,31 @@ func TestHistoryPoints(t *testing.T) {
 		})
 	}
 }
+
+func TestHardExclusionSubtractsAtMostTwenty(t *testing.T) {
+	for _, tc := range []struct {
+		base float64
+		want int
+	}{{75, 40}, {20, 0}} {
+		got := Evaluate(Signals{Base: tc.base, Preference: 1, Applied: 1, ConfirmedExclusion: true}, DefaultRules())
+		if !got.Excluded || got.Score == nil || *got.Score != tc.want ||
+			got.Adjustment == nil || *got.Adjustment != tc.want-int(got.Base) {
+			t.Fatalf("пробный результат при явном запрете: %+v", got)
+		}
+	}
+}
+
+func TestConfigurableHardPenalty(t *testing.T) {
+	rules := DefaultRules()
+	rules.HardPenalty = 7
+	signal := Signals{Base: 75, Preference: 1, ConfirmedExclusion: true}
+	got := Evaluate(signal, rules)
+	if got.Score == nil || *got.Score != 53 || got.HardPenalty != -7 {
+		t.Fatalf("штраф: %+v", got)
+	}
+	rules.HardPenalty = 0
+	got = Evaluate(signal, rules)
+	if got.Score == nil || *got.Score != 80 || got.HardPenalty != 0 || !got.Excluded {
+		t.Fatalf("нулевой штраф: %+v", got)
+	}
+}

@@ -82,7 +82,7 @@ func TestJEVRelevanceFormula(t *testing.T) {
 		name, exclusion, result string
 	}{
 		{"вклад истории", "no", `{"relevance":77}`},
-		{"жёсткое исключение", "yes", `{"relevance":0}`},
+		{"жёсткое исключение", "yes", `{"relevance":44}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, calls := jevStageService(json.RawMessage(`{"model":"typesafe/jev-1.13","answers":{

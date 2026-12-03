@@ -211,19 +211,23 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 		}
 		var rules profiles.RelevanceRules
 		initial := admin(http.MethodGet, rulesPath, "")
-		if initial.Code != http.StatusOK || json.Unmarshal(initial.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 80 || rules.SoftPenalty != 15 || rules.SkillPenalty != 20 || rules.Revision != 0 {
+		if initial.Code != http.StatusOK || json.Unmarshal(initial.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 80 || rules.SoftPenalty != 15 || rules.SkillPenalty != 20 || rules.HardPenalty != 20 || rules.Revision != 0 {
 			t.Fatalf("некорректные настройки по умолчанию: %d %s", initial.Code, initial.Body.String())
 		}
 		if invalid := admin(http.MethodPut, rulesPath, `{"resumeWeight":70,"softPenalty":21,"skillPenalty":8,"revision":0}`); invalid.Code != http.StatusBadRequest {
 			t.Fatalf("принят штраф вне диапазона: %d", invalid.Code)
 		}
-		const settings = `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"revision":0}`
+		const settings = `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"hardPenalty":7,"revision":0}`
 		saved := admin(http.MethodPut, rulesPath, settings)
-		if saved.Code != http.StatusOK || json.Unmarshal(saved.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 70 || rules.SoftPenalty != 5 || rules.SkillPenalty != 8 || rules.Revision != 1 {
+		if saved.Code != http.StatusOK || json.Unmarshal(saved.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 70 || rules.SoftPenalty != 5 || rules.SkillPenalty != 8 || rules.HardPenalty != 7 || rules.Revision != 1 {
 			t.Fatalf("настройки не сохранены: %d %s", saved.Code, saved.Body.String())
 		}
 		if stale := admin(http.MethodPut, rulesPath, settings); stale.Code != http.StatusConflict {
 			t.Fatalf("перезапись устаревшей версии: %d", stale.Code)
+		}
+		oldClient := admin(http.MethodPut, rulesPath, `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"revision":1}`)
+		if oldClient.Code != http.StatusOK || json.Unmarshal(oldClient.Body.Bytes(), &rules) != nil || rules.HardPenalty != 7 || rules.Revision != 2 {
+			t.Fatalf("старый клиент изменил отдельный штраф: %d %s", oldClient.Code, oldClient.Body.String())
 		}
 		res := admin(http.MethodPost, previewPath, "")
 		var body parser.ManualRelevancePreview

@@ -45,13 +45,14 @@ export default function RelevancePreview({ id }: { id: number }) {
       {error && <p role="alert">{error}</p>}
       {result && (
         <div role="status">
-          <h4>
-            {result.excluded
-              ? 'Модель отметила жёсткое исключение'
-              : `Пробный балл — ${result.score} из 100`}
-          </h4>
+          <h4>Пробный балл — {result.score} из 100</h4>
           {result.excluded && (
-            <p>По оценке JEV, вакансия прямо противоречит одному из явных запретов в пожеланиях.</p>
+            <p>
+              Модель отметила конфликт с явным запретом в пожеланиях.{' '}
+              {result.hardPenalty < 0
+                ? `Применён штраф ${contributionFormat.format(result.hardPenalty)} баллов от оценки резюме.`
+                : 'Штраф за явный запрет отключён.'}
+            </p>
           )}
           <dl>
             <dt>Соответствие резюме (до {result.resumeWeight})</dt>
