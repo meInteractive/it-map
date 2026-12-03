@@ -1,20 +1,26 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Icon, safeUrl } from './Common';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { safeUrl } from './Common';
+
 function inline(value: string): ReactNode[] {
   return value
-    .split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]]+\]\([^\s)]+\))/g)
-    .map((p, i) => {
-      if (p.startsWith('`')) return <code key={i}>{p.slice(1, -1)}</code>;
-      if (p.startsWith('**')) return <strong key={i}>{p.slice(2, -2)}</strong>;
-      if (p.startsWith('*')) return <em key={i}>{p.slice(1, -1)}</em>;
-      const m = p.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (m && (safeUrl(m[2]) || /^[A-Z_]+\.md(?:#[\w-]+)?$/.test(m[2])))
+    .split(
+      /(`[^`\n]+`|<u>[^\n]*?<\/u>|==[^=\n]+==|~~[^~\n]+~~|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]]+\]\([^\s)]+\))/g,
+    )
+    .map((part, i) => {
+      if (/^`[^`]+`$/.test(part)) return <code key={i}>{part.slice(1, -1)}</code>;
+      if (/^<u>.*<\/u>$/.test(part)) return <u key={i}>{inline(part.slice(3, -4))}</u>;
+      if (/^==[^=]+==$/.test(part)) return <mark key={i}>{inline(part.slice(2, -2))}</mark>;
+      if (/^~~[^~]+~~$/.test(part)) return <del key={i}>{inline(part.slice(2, -2))}</del>;
+      if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i}>{part.slice(2, -2)}</strong>;
+      if (/^\*[^*]+\*$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
+      const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      if (link && (safeUrl(link[2]) || /^[A-Z_]+\.md(?:#[\w-]+)?$/.test(link[2])))
         return (
-          <a key={i} href={safeUrl(m[2]) || m[2]} target="_blank" rel="noopener noreferrer">
-            {m[1]}
+          <a key={i} href={safeUrl(link[2]) || link[2]} target="_blank" rel="noopener noreferrer">
+            {link[1]}
           </a>
         );
-      return p;
+      return part;
     });
 }
 export function Markdown({
@@ -79,9 +85,13 @@ export function Markdown({
       );
       continue;
     }
-    const h = line.match(/^(#{1,4})\s+(.+)/);
+    if (/^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line)) {
+      nodes.push(<hr key={i} />);
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.+)/);
     if (h) {
-      const Tag = ('h' + h[1].length) as 'h1' | 'h2' | 'h3' | 'h4';
+      const Tag = ('h' + h[1].length) as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
       nodes.push(<Tag key={i}>{inline(h[2])}</Tag>);
       continue;
     }
@@ -95,7 +105,16 @@ export function Markdown({
       nodes.push(
         <Tag key={i}>
           {items.map((v, j) => (
-            <li key={j}>{inline(v)}</li>
+            <li key={j}>
+              {/^\[([ xX])\]\s+/.test(v) ? (
+                <>
+                  <input type="checkbox" checked={v[1].toLowerCase() === 'x'} readOnly disabled />{' '}
+                  {inline(v.replace(/^\[([ xX])\]\s+/, ''))}
+                </>
+              ) : (
+                inline(v)
+              )}
+            </li>
           ))}
         </Tag>,
       );
@@ -111,110 +130,22 @@ export function Markdown({
     </div>
   );
 }
-export function MarkdownEditor({
-  value,
-  onChange,
-  limit = 1000,
-  label = 'Комментарий',
-  className = '',
-  footer,
-  placeholder,
-}: {
+const VisualMarkdownEditor = lazy(() => import('./VisualMarkdownEditor'));
+
+export interface MarkdownEditorProps {
   value: string;
-  onChange: (v: string) => void;
+  onChange: (value: string) => void;
   limit?: number;
   label?: string;
   className?: string;
   footer?: ReactNode;
   placeholder?: string;
-}) {
-  const [preview, setPreview] = useState(false);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const isResume = className.includes('resume');
-  const count = Array.from(value).length;
-  const tools = [
-    { name: 'bold', label: 'Жирный', before: '**', after: '**' },
-    { name: 'italic', label: 'Курсив', before: '*', after: '*' },
-    { name: 'heading', label: 'Заголовок', before: '## ', after: '' },
-    { name: 'list', label: 'Список', before: '- ', after: '' },
-    { name: 'link', label: 'Ссылка', before: '[', after: '](https://)' },
-  ] as const;
-  const orderedTools = isResume ? [tools[2], tools[0], tools[1], ...tools.slice(3)] : tools;
-  function insert(before: string, after = '') {
-    const el = ref.current;
-    if (!el) return;
-    const a = el.selectionStart,
-      b = el.selectionEnd;
-    onChange(value.slice(0, a) + before + value.slice(a, b) + after + value.slice(b));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(a + before.length, b + before.length);
-    });
-  }
+}
+
+export function MarkdownEditor(props: MarkdownEditorProps) {
   return (
-    <div className={'markdown-editor' + (isResume ? '' : ' crm-editor')}>
-      <div
-        className={isResume ? 'resume-toolbar' : 'md-toolbar'}
-        aria-label={'Форматирование: ' + label}
-      >
-        {orderedTools.map((tool) => (
-          <button
-            className={isResume ? undefined : 'md-tool'}
-            type="button"
-            key={tool.name}
-            title={tool.label}
-            aria-label={tool.label}
-            disabled={preview}
-            onClick={() => insert(tool.before, tool.after)}
-          >
-            {isResume ? (
-              tool.name === 'bold' ? (
-                <b>{tool.label}</b>
-              ) : tool.name === 'italic' ? (
-                <i>{tool.label}</i>
-              ) : (
-                tool.label
-              )
-            ) : (
-              <Icon name={tool.name} />
-            )}
-          </button>
-        ))}
-        <button
-          className={isResume ? undefined : 'md-tool preview-tool'}
-          type="button"
-          aria-pressed={preview}
-          onClick={() => setPreview(!preview)}
-        >
-          {preview ? 'Редактировать' : 'Предпросмотр'}
-        </button>
-      </div>
-      {preview ? (
-        <div
-          className={isResume ? 'resume-preview' : 'crm-preview show'}
-          aria-label={'Предпросмотр: ' + label}
-        >
-          <Markdown className="markdown-content" value={value} />
-        </div>
-      ) : (
-        <textarea
-          className={className || 'crm-comment'}
-          ref={ref}
-          aria-label={label}
-          placeholder={placeholder}
-          aria-invalid={count > limit}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
-      <div className={isResume ? 'resume-footer' : 'crm-editor-foot'}>
-        {!isResume && <span>Markdown</span>}
-        <span className={'count' + (count > limit ? ' error' : '')}>
-          {count.toLocaleString('ru-RU')} / {limit.toLocaleString('ru-RU')}
-          {isResume && ' символов'}
-        </span>
-        {footer}
-      </div>
-    </div>
+    <Suspense fallback={<p role="status">Загрузка редактора…</p>}>
+      <VisualMarkdownEditor {...props} />
+    </Suspense>
   );
 }
