@@ -52,7 +52,7 @@ export function YandexProfile() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() =>
     new URLSearchParams(location.search).get('yandex') === 'failed'
-      ? 'Не удалось привязать Яндекс ID. Проверьте, что этот аккаунт Яндекса ещё не привязан.'
+      ? 'Не удалось привязать Яндекс ID. Начните привязку заново из настроек аккаунта.'
       : '',
   );
   if (!data?.enabled && !loadError) return null;

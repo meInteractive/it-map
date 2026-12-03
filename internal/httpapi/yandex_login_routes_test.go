@@ -24,7 +24,8 @@ func TestYandexCallbackRequiresBrowserState(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: yandexCookie, Value: state})
 	res = httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `method="post"`) ||
+	if res.Code != http.StatusOK || res.Header().Get("Referrer-Policy") != "strict-origin" ||
+		!strings.Contains(res.Body.String(), `method="post"`) ||
 		!strings.Contains(res.Body.String(), `value="test-code"`) ||
 		!strings.Contains(res.Header().Get("Content-Security-Policy"), "form-action 'self'") {
 		t.Fatal("expected same-origin continuation document")
