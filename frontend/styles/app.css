@@ -383,3 +383,37 @@ h1{font-size:24px;margin:11px 0 6px;line-height:1.15}.sector{font-size:13px;colo
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+.mdx-markdown-editor {
+  min-width: 0;
+}
+.mdx-markdown-editor:not(.crm-editor) .mdxeditor {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.mdx-markdown-editor .mdxeditor-toolbar {
+  position: static;
+  flex-wrap: wrap;
+  border-radius: 9px 9px 0 0;
+}
+.mdx-markdown-editor .mdxeditor-root-contenteditable,
+.mdx-markdown-editor .mdxeditor-source-editor {
+  min-height: 120px;
+  overflow-x: auto;
+}
+.mdx-markdown-editor .mdxeditor-contenteditable-wrapper [contenteditable='true'] {
+  min-height: 120px;
+  padding: 12px;
+}
+.mdx-markdown-editor .mdxeditor-contenteditable-wrapper .resume-editor {
+  min-height: 220px;
+  border: 0;
+  border-radius: 0;
+}
+.mdx-markdown-editor .mdxeditor-source-editor .cm-content {
+  min-height: 120px;
+}
+
+.mdxeditor-popup-container.app-mdx-editor {
+  z-index: 120;
+}

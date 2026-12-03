@@ -168,7 +168,7 @@ test('S11-B03-11/14/15/16: comment/status roundtrip через Go контрак
   await expect(dialog.getByRole('combobox', { name: 'Статус компании' })).toHaveValue(
     'Откликнулся',
   );
-  await expect(dialog.getByRole('textbox', { name: 'Комментарий' })).toHaveValue(
+  await expect(dialog.getByRole('textbox', { name: 'Комментарий' })).toHaveText(
     'Синтетический комментарий',
   );
   await expect(dialog.getByRole('list', { name: 'История статусов компании' }).locator('li')).toHaveCount(1);
@@ -186,9 +186,9 @@ test('S11-B03-12/13/20: отказ сохраняет draft, повтор пос
   await status.selectOption('Скрининг');
   await comment.fill('Черновик после потерянного ответа');
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  await expect(comment).toHaveValue('Черновик после потерянного ответа');
+  await expect(comment).toHaveText('Черновик после потерянного ответа');
   // Playwright click завершается до асинхронного GET→PUT. Дожидаемся
-  // фактического исхода синтетического HTTP, а не состояния textarea.
+  // фактического исхода синтетического HTTP, а не состояния редактора.
   await expect.poll(() => data.writes.length).toBe(1);
   await expect.poll(() => data.users.Alpha.comment).toBe('Черновик после потерянного ответа');
   expect(data.writes).toHaveLength(1);
@@ -198,11 +198,16 @@ test('S11-B03-12/13/20: отказ сохраняет draft, повтор пос
   expect(data.writes).toHaveLength(1);
   expect(data.users.Alpha.history).toHaveLength(1);
   // Пустой комментарий считается сохранённым только после подтверждённого PUT.
-  await comment.fill('');
+  const save = dialog.getByRole('button', { name: 'Сохранить', exact: true });
+  await expect(save).toBeEnabled();
+  await comment.press('Control+a');
+  await comment.press('Backspace');
+  await expect(comment).toHaveText('');
+  await expect(dialog.getByText('Сохранено', { exact: true })).toHaveCount(0);
   expect(data.users.Alpha.comment).not.toBe('');
-  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await save.click();
+  await expect.poll(() => data.users.Alpha.comment).toBe('');
   await expect(dialog.getByText('Сохранено', { exact: true })).toBeVisible();
-  expect(data.users.Alpha.comment).toBe('');
   expect(data.users.Alpha.status).toBe('Скрининг');
   expect(data.users.Alpha.history).toHaveLength(1);
 });
@@ -216,7 +221,7 @@ test('S11-B03-13/18/19: отклонённая запись не теряет т
   const comment = dialog.getByRole('textbox', { name: 'Комментарий' });
   await comment.fill('Несохранённая заметка');
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  await expect(comment).toHaveValue('Несохранённая заметка');
+  await expect(comment).toHaveText('Несохранённая заметка');
   expect(data.users.Alpha.comment).toBe('');
   page.once('dialog', async (confirmation) => confirmation.dismiss());
   await dialog.getByRole('tab', { name: 'Работодатель' }).click();
@@ -239,8 +244,102 @@ test('S11-B03-17: два синтетических пользователя и�
   await page.goto('/__ci_company_crm_fixture');
   dialog = await open(page);
   await expect(dialog.getByRole('combobox', { name: 'Статус компании' })).toHaveValue('');
-  await expect(dialog.getByRole('textbox', { name: 'Комментарий' })).toHaveValue('');
+  await expect(dialog.getByRole('textbox', { name: 'Комментарий' })).toHaveText('');
   await expect(dialog.getByRole('list', { name: 'История статусов компании' })).toHaveCount(0);
   expect(data.users.Alpha.history).toHaveLength(1);
   expect(data.users.Beta.history).toHaveLength(0);
+});
+
+test('GO-480: панель MDXEditor и сохранение при переключении режима', async ({ page }) => {
+  const data = model();
+  data.users.Alpha.comment = 'Черновик с <u>подчёркиванием</u> и ==выделением==.\n\n- [x] Готово';
+  let dialog = await fixture(page, data);
+  await page.addStyleTag({ path: 'node_modules/@mdxeditor/editor/dist/style.css' });
+  await page.addStyleTag({ path: 'frontend/styles/app.css' });
+  const editor = dialog.getByRole('group', { name: 'Редактор: Комментарий' });
+  const toolbar = editor.getByRole('toolbar');
+  const buttons = [
+    'Отменить',
+    'Повторить',
+    'Полужирный',
+    'Курсив',
+    'Подчёркивание',
+    'Встроенный код',
+    'Выделить маркером',
+    'Зачёркивание',
+    'Маркированный список',
+    'Нумерованный список',
+    'Список задач',
+    'Тип блока',
+    'Вставить ссылку',
+    'Вставить таблицу',
+    'Горизонтальная линия',
+    'Визуальный редактор',
+    'Исходный Markdown',
+  ];
+  const control = (name: string) =>
+    toolbar.locator(`[aria-label=${JSON.stringify(name)}], [title=${JSON.stringify(name)}]`);
+  for (const name of buttons) await expect(control(name)).toBeVisible();
+  await expect(toolbar.locator('button')).toHaveCount(buttons.length);
+  const clipped = await toolbar.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return Array.from(element.querySelectorAll('button')).some((button) => {
+      const box = button.getBoundingClientRect();
+      return box.left < bounds.left - 1 || box.right > bounds.right + 1;
+    });
+  });
+  expect(clipped).toBe(false);
+  const visual = editor.getByRole('textbox', { name: 'Комментарий' });
+  await expect(visual).toContainText('подчёркиванием');
+  await control('Исходный Markdown').click();
+  const raw = editor.locator('.mdxeditor-source-editor .cm-content');
+  await expect(raw).toContainText('<u>подчёркиванием</u>');
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(dialog.getByText('Сохранено', { exact: true })).toBeVisible();
+  expect(data.writes).toHaveLength(0);
+  await raw.press('Control+a');
+  await page.keyboard.insertText('Обновлено: **полужирный** и ==маркер==.');
+  await control('Визуальный редактор').click();
+  await expect(visual).toContainText('Обновлено: полужирный и маркер.');
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect.poll(() => data.users.Alpha.comment.trimEnd()).toBe('Обновлено: **полужирный** и ==маркер==.');
+
+  await page.goto('/__ci_company_crm_fixture');
+  dialog = await open(page);
+  await expect(dialog.getByRole('textbox', { name: 'Комментарий' })).toContainText('маркер');
+});
+
+test('GO-480: неподдерживаемый HTML сохраняется в исходнике без исполнения', async ({ page }) => {
+  const data = model();
+  data.users.Alpha.comment = 'Тест\n\n<iframe src="https://example.test/unsafe-markdown"></iframe>';
+  const requests: string[] = [];
+  await page.route('https://example.test/**', async (route) => {
+    requests.push(route.request().url());
+    await route.abort();
+  });
+  const dialog = await fixture(page, data);
+  const editor = dialog.getByRole('group', { name: 'Редактор: Комментарий' });
+  await editor.getByLabel('Исходный Markdown', { exact: true }).click();
+  await expect(editor.locator('.mdxeditor-source-editor .cm-content')).toContainText(
+    '<iframe src="https://example.test/unsafe-markdown"></iframe>',
+  );
+  expect(requests).toEqual([]);
+  await expect(editor.locator('iframe')).toHaveCount(0);
+});
+
+test('GO-480: форматирование с клавиатуры и кнопкой остаётся в Markdown', async ({ page }) => {
+  const data = model();
+  const dialog = await fixture(page, data);
+  const editor = dialog.getByRole('group', { name: 'Редактор: Комментарий' });
+  const visual = editor.getByRole('textbox', { name: 'Комментарий' });
+  await visual.fill('Тест формата');
+  await visual.press('Control+a');
+  await visual.press('Control+b');
+  await expect(visual.locator('strong')).toHaveText('Тест формата');
+  await editor.getByLabel('Подчёркивание', { exact: true }).click();
+  await editor.getByLabel('Исходный Markdown', { exact: true }).click();
+  const raw = editor.locator('.mdxeditor-source-editor .cm-content');
+  await expect(raw).toContainText('<u>');
+  await expect(raw).toContainText('**');
+  await expect(raw).toContainText('Тест формата');
 });
