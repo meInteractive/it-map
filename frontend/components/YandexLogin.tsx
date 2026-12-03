@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { request, useApi } from '../api/client';
 
-const endpoint = '/api/session/yandex';
 type Status = { enabled: boolean; linked: boolean };
 type Action = 'login' | 'bind' | 'unlink';
 
 function submit(action: Action, password = '') {
-  return request<{ url?: string }>(endpoint, {
+  return request<{ url?: string }>('/api/session/yandex', {
     method: 'POST',
     body: new URLSearchParams({ action, password }),
   });
@@ -17,7 +16,7 @@ function errorMessage(error: unknown) {
 }
 
 export function YandexLogin() {
-  const { data } = useApi<Status>(endpoint);
+  const { data } = useApi<Status>('/api/session/yandex');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() =>
     new URLSearchParams(location.search).get('yandex') === 'failed'
@@ -49,7 +48,7 @@ export function YandexLogin() {
 }
 
 export function YandexProfile() {
-  const { data, error: loadError } = useApi<Status>(endpoint);
+  const { data, error: loadError } = useApi<Status>('/api/session/yandex');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() =>
     new URLSearchParams(location.search).get('yandex') === 'failed'

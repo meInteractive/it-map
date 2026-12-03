@@ -17,7 +17,7 @@ function attrs(node){return new Map(node.attributes.properties.filter(ts.isJsxAt
 function value(node,source){if(!node)return '';if(ts.isJsxExpression(node))return node.expression?.getText(source)??'';return node.getText(source);}
 function literals(node){const out=[];function visit(n){if(ts.isStringLiteral(n)||ts.isNoSubstitutionTemplateLiteral(n)||n.kind===ts.SyntaxKind.TemplateHead||n.kind===ts.SyntaxKind.TemplateMiddle||n.kind===ts.SyntaxKind.TemplateTail)out.push(n.text);ts.forEachChild(n,visit);}visit(node);return out;}
 function family(url,hints){const ids=new Set();for(const p of hints){let id;
- if(p==='/auth'||p==='/logout'||p==='/api/session'||p==='/api/session/telegram'||p==='/api/session/users')id='session';
+ if(p==='/auth'||p==='/logout'||p==='/api/session'||p==='/api/session/yandex'||p==='/api/session/users')id='session';
  else if(p.startsWith('/api/crm/applications')||p.startsWith('/api/applications'))id='applications';
  else if(p.startsWith('/api/crm'))id='crm';
  else if(p.startsWith('/api/companies/recalculate'))id='catalog-operations';
