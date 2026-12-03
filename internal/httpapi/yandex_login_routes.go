@@ -145,6 +145,9 @@ func yandexCallbackHandler(manager *auth.Manager, service *yandexlogin.Service) 
 		if r.Method == http.MethodGet {
 			nonce := yandexlogin.Token()
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			// A same-origin form POST needs an Origin header. Keep the query,
+			// which contains the OAuth code, out of the referrer.
+			w.Header().Set("Referrer-Policy", "strict-origin")
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 			_ = yandexContinue.Execute(w, struct{ State, Code, Nonce string }{state, code, nonce})
 			return
