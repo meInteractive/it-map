@@ -109,10 +109,73 @@ export function Resume() {
         {q.data && <ResumeCollection initial={q.data} />}
       </State>
       {q.error && <button onClick={q.reload}>Повторить загрузку резюме</button>}
+      <VacancyPreferences />
       <Portfolio />
     </>
   );
 }
+function VacancyPreferences() {
+  const q = useApi<RevisionText>('/api/profile/vacancy-preferences');
+  const [showHistory, setShowHistory] = useState(false);
+  return (
+    <State loading={!q.data && q.loading} error={q.error}>
+      {q.data && (
+        <RevisionEditor
+          initial={q.data}
+          url="/api/profile/vacancy-preferences"
+          field="markdown"
+          limit={10000}
+          title="Пожелания к вакансии"
+          description="Опишите, какие роли интересуют, что нежелательно и что вы точно исключаете."
+        >
+          <button
+            type="button"
+            className="settings-button secondary"
+            onClick={() => setShowHistory(!showHistory)}
+          >
+            {showHistory ? 'Скрыть примеры из истории' : 'Показать примеры из истории'}
+          </button>
+          {showHistory && <VacancyHistory />}
+        </RevisionEditor>
+      )}
+    </State>
+  );
+}
+
+function VacancyHistory() {
+  const q = useApi<{ applications: string[]; hidden: string[] }>(
+    '/api/profile/vacancy-preferences/history',
+  );
+  return (
+    <State loading={!q.data && q.loading} error={q.error}>
+      {q.data && (
+        <div>
+          <h3>Недавние отклики</h3>
+          {q.data.applications.length ? (
+            <ul>
+              {q.data.applications.map((title) => (
+                <li key={title}>{title}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>Пока нет примеров.</p>
+          )}
+          <h3>Скрытые вакансии</h3>
+          {q.data.hidden.length ? (
+            <ul>
+              {q.data.hidden.map((title) => (
+                <li key={title}>{title}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>Пока нет примеров.</p>
+          )}
+        </div>
+      )}
+    </State>
+  );
+}
+
 function ResumeCollection({ initial }: { initial: Resumes }) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
