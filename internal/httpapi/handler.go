@@ -226,6 +226,9 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 			mux.HandleFunc(entry.path+"/", handler)
 		}
 		mux.HandleFunc("/api/profile/resume", ProfileResumeHandler(opts.Auth, opts.Resumes))
+		preferences, _ := opts.Resumes.(vacancyPreferenceStore)
+		mux.HandleFunc("/api/profile/vacancy-preferences", vacancyPreferencesHandler(opts.Auth, preferences, false))
+		mux.HandleFunc("/api/profile/vacancy-preferences/history", vacancyPreferencesHandler(opts.Auth, preferences, true))
 		namedResumes, _ := opts.Resumes.(namedResumeStore)
 		mux.HandleFunc("/api/profile/resumes", profileResumesHandler(opts.Auth, namedResumes))
 		portfolio, _ := opts.Resumes.(PortfolioStore)

@@ -501,6 +501,13 @@ jobs:
         run: go test -race -count=1 -run '^TestUserDirectoryDisposable$' ./internal/auth
 
 
+      - name: Verify personal vacancy preferences and recent examples in disposable MariaDB
+        env:
+          ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
+          ITMAP_TEST_MARIADB_WRITE_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci?parseTime=true&clientFoundRows=true&collation=utf8mb4_bin'
+        run: go test -race -count=1 -tags mariadb ./internal/storage -run '^TestVacancyPreferencesDisposable$'
+
+
   restore-counters:
     runs-on: ubuntu-latest
     # This container database is disposable and has ZERO production credentials.

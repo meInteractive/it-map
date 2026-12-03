@@ -1649,9 +1649,41 @@
       "dynamicURL": false
     },
     {
+      "id": "1f6e9f6e66c877bd",
+      "file": "frontend/features/settings/Profile.tsx",
+      "line": 118,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/profile/vacancy-preferences'",
+      "literalFragments": [
+        "/api/profile/vacancy-preferences"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "e54fe82cc350b50e",
+      "file": "frontend/features/settings/Profile.tsx",
+      "line": 146,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/profile/vacancy-preferences/history'",
+      "literalFragments": [
+        "/api/profile/vacancy-preferences/history"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
+    },
+    {
       "id": "a326c622322121d8",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 145,
+      "line": 208,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1667,7 +1699,7 @@
     {
       "id": "bf4e046f44f9346a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 226,
+      "line": 289,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1683,7 +1715,7 @@
     {
       "id": "34ee6deb8ebf2d2a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 246,
+      "line": 309,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1699,7 +1731,7 @@
     {
       "id": "40a12987fdc5ee54",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 249,
+      "line": 312,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2861,9 +2893,25 @@
   ],
   "bindings": [
     {
+      "id": "565497983a4125cf",
+      "file": "frontend/features/settings/Profile.tsx",
+      "line": 123,
+      "call": "prop:RevisionEditor",
+      "method": "BOUND",
+      "methodExpression": "component transport",
+      "urlExpression": "\"/api/profile/vacancy-preferences\"",
+      "literalFragments": [
+        "/api/profile/vacancy-preferences"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
+    },
+    {
       "id": "59adcbdebd8a5015",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 231,
+      "line": 294,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -2879,7 +2927,7 @@
     {
       "id": "f3d91c7483ddece9",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 265,
+      "line": 328,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
