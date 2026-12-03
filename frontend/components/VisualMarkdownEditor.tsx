@@ -105,16 +105,12 @@ const plugins = [
 export default function VisualMarkdownEditor({
   value,
   onChange,
-  limit = 1000,
   label = 'Комментарий',
   className = '',
-  footer,
   placeholder,
 }: MarkdownEditorProps) {
   const editor = useRef<MDXEditorMethods>(null);
   const externalValue = useRef(value);
-  const count = Array.from(value).length;
-  const isResume = className.includes('resume');
   const translation: Translation = (key, fallback, interpolations) =>
     Object.entries(interpolations ?? {}).reduce(
       (text, [name, replacement]) => text.replaceAll(`{{${name}}}`, String(replacement)),
@@ -129,35 +125,21 @@ export default function VisualMarkdownEditor({
   }, [value]);
 
   return (
-    <div
-      className={'markdown-editor mdx-markdown-editor' + (isResume ? '' : ' crm-editor')}
-      role="group"
-      aria-label={'Редактор: ' + label}
-      aria-invalid={count > limit}
-    >
-      <MDXEditor
-        ref={editor}
-        className="app-mdx-editor"
-        markdown={value}
-        contentEditableClassName={'markdown-content ' + className}
-        plugins={plugins}
-        suppressHtmlProcessing
-        trim={false}
-        placeholder={placeholder}
-        translation={translation}
-        onChange={(next, initial) => {
-          if (initial || next === externalValue.current) return;
-          externalValue.current = next;
-          onChange(next);
-        }}
-      />
-      <div className={isResume ? 'resume-footer' : 'crm-editor-foot'}>
-        <span className={'count' + (count > limit ? ' error' : '')}>
-          {count.toLocaleString('ru-RU')} / {limit.toLocaleString('ru-RU')}
-          {isResume && ' символов'}
-        </span>
-        {footer}
-      </div>
-    </div>
+    <MDXEditor
+      ref={editor}
+      className="app-mdx-editor"
+      markdown={value}
+      contentEditableClassName={'markdown-content ' + className}
+      plugins={plugins}
+      suppressHtmlProcessing
+      trim={false}
+      placeholder={placeholder}
+      translation={translation}
+      onChange={(next, initial) => {
+        if (initial || next === externalValue.current) return;
+        externalValue.current = next;
+        onChange(next);
+      }}
+    />
   );
 }

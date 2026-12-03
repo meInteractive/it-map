@@ -142,10 +142,40 @@ export interface MarkdownEditorProps {
   placeholder?: string;
 }
 
-export function MarkdownEditor(props: MarkdownEditorProps) {
+export function MarkdownEditor({
+  value,
+  onChange,
+  limit = 1000,
+  label = 'Комментарий',
+  className = '',
+  footer,
+  placeholder,
+}: MarkdownEditorProps) {
+  const count = Array.from(value).length;
+  const isResume = className.includes('resume');
   return (
-    <Suspense fallback={<p role="status">Загрузка редактора…</p>}>
-      <VisualMarkdownEditor {...props} />
-    </Suspense>
+    <div
+      className={'markdown-editor mdx-markdown-editor' + (isResume ? '' : ' crm-editor')}
+      role="group"
+      aria-label={'Редактор: ' + label}
+      aria-invalid={count > limit}
+    >
+      <Suspense fallback={<p role="status">Загрузка редактора…</p>}>
+        <VisualMarkdownEditor
+          value={value}
+          onChange={onChange}
+          label={label}
+          className={className}
+          placeholder={placeholder}
+        />
+      </Suspense>
+      <div className={isResume ? 'resume-footer' : 'crm-editor-foot'}>
+        <span className={'count' + (count > limit ? ' error' : '')}>
+          {count.toLocaleString('ru-RU')} / {limit.toLocaleString('ru-RU')}
+          {isResume && ' символов'}
+        </span>
+        {footer}
+      </div>
+    </div>
   );
 }
