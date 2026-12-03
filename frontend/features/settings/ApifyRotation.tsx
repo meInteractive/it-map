@@ -9,6 +9,7 @@ interface RotationKey {
   rotationDay: number;
   keyMask: string;
   blockedUntil: number;
+  usageStatus?: 'active' | 'uncertain' | 'last';
 }
 
 interface RotationView {
@@ -18,6 +19,12 @@ interface RotationView {
   keys: RotationKey[];
   legacy: RotationKey[];
 }
+
+const usageLabels = {
+  active: 'Сейчас используется',
+  uncertain: 'Статус запуска уточняется',
+  last: 'Последний использованный ключ',
+};
 
 function RotationForm({
   entry,
@@ -58,6 +65,11 @@ function RotationForm({
               {entry.blockedUntil > Date.now() &&
                 ' · следующая проверка после ' +
                   dateLabel(new Date(entry.blockedUntil).toISOString())}
+            </p>
+          )}
+          {entry?.usageStatus && (
+            <p role="status">
+              <strong>{usageLabels[entry.usageStatus]}</strong>
             </p>
           )}
           <Field label="Название">
@@ -121,7 +133,7 @@ export function ApifyConnectionRotation({ profile }: { profile: 'free' | 'starte
 }
 
 export default function ApifyRotation() {
-  const { data, error } = useApi<RotationView>('/api/apify/rotation');
+  const { data, error } = useApi<RotationView>('/api/apify/rotation', { refreshIntervalMs: 10000 });
   if (error) return <ErrorText error={error} />;
   if (!data?.available) return null;
   const emptySlot = [1, 2, 3, 4, 5].find((slot) => !data.keys.some((key) => key.slot === slot));

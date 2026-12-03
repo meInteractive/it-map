@@ -96,9 +96,16 @@ func TestMariaDBApifyRotationDisposable(t *testing.T) {
 	if err != nil || view.PrimaryBlockedUntil <= now.UnixMilli() || view.Keys[0].BlockedUntil <= now.UnixMilli() {
 		t.Fatal("depleted primary and alternate must wait before recheck", err)
 	}
+	if view.Keys[1].UsageStatus != "active" || view.Keys[0].UsageStatus != "" || view.Legacy[0].UsageStatus != "" {
+		t.Fatal("only the key bound to the active launch should be marked as in use")
+	}
 	settled, err := s.Reconcile(f.ctx, f.v, "CI rotation first", options)
 	if err != nil || settled.ChargedUSD == nil || providers[key("t")].runs.Load() != 1 || providers[key("r")].runs.Load() != 0 {
 		t.Fatal("reconciliation must use the exact credential stored in the ledger", err)
+	}
+	view, err = f.repo.Settings.Rotation(f.ctx)
+	if err != nil || view.Keys[1].UsageStatus != "last" {
+		t.Fatal("settled launch must mark the last used key", err)
 	}
 	if _, err := f.repo.Settings.SaveRotationKey(f.ctx, f.v.Generation, apifysettings.RotationInput{
 		Slot: 2, Name: "CI unsafe replacement", RotationDay: 31, APIKey: key("w"), Revision: f.v.SettingsRevision,
