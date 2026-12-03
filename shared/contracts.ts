@@ -216,3 +216,16 @@ export interface VacancyRelevanceResult {
   relevance: number;
   model: string;
 }
+
+export interface VacancyRelevancePreview {
+  vacancyId: number;
+  model: string;
+  base: number;
+  preference: number;
+  applied: number;
+  hidden: number;
+  soft: number;
+  skillCap: number;
+  score: number | null;
+  excluded: boolean;
+}

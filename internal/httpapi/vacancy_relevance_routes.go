@@ -17,6 +17,10 @@ type VacancyRelevanceCalculator interface {
 	Recalculate(context.Context, string, int64) (parser.ManualRelevanceResult, error)
 }
 
+type vacancyRelevancePreviewer interface {
+	Preview(context.Context, string, int64) (parser.ManualRelevancePreview, error)
+}
+
 func vacancyRelevanceHandler(manager *auth.Manager, service VacancyRelevanceCalculator) http.HandlerFunc {
 	return RequireSession(manager, func(w http.ResponseWriter, r *http.Request) {
 		user, ok := sessionFromRequest(manager, r)
@@ -46,7 +50,25 @@ func vacancyRelevanceHandler(manager *auth.Manager, service VacancyRelevanceCalc
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 55*time.Second)
 		defer cancel()
-		result, err := service.Recalculate(ctx, user.Name, id)
+		var result any
+		switch r.URL.Query().Get("mode") {
+		case "":
+			result, err = service.Recalculate(ctx, user.Name, id)
+		case "preview":
+			if !user.IsAdmin {
+				jsonReply(w, http.StatusForbidden, map[string]string{"error": "Пробная оценка доступна администратору."})
+				return
+			}
+			preview, ok := service.(vacancyRelevancePreviewer)
+			if !ok {
+				jsonReply(w, http.StatusServiceUnavailable, map[string]string{"error": "Пробная оценка недоступна."})
+				return
+			}
+			result, err = preview.Preview(ctx, user.Name, id)
+		default:
+			jsonReply(w, http.StatusBadRequest, map[string]string{"error": "Неизвестный режим расчёта."})
+			return
+		}
 		if err == nil {
 			jsonReply(w, http.StatusOK, result)
 			return

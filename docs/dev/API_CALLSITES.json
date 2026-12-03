@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 80,
+  "files": 81,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -2653,6 +2653,22 @@
       "dynamicURL": true
     },
     {
+      "id": "f36fcf1aee3b0449",
+      "file": "frontend/features/vacancies/RelevancePreview.tsx",
+      "line": 21,
+      "call": "request",
+      "method": "POST",
+      "methodExpression": "'POST'",
+      "urlExpression": "'/api/vacancies/' + id + '/relevance?mode=preview'",
+      "literalFragments": [
+        "/api/vacancies/"
+      ],
+      "families": [
+        "relevance"
+      ],
+      "dynamicURL": true
+    },
+    {
       "id": "1743cf9de612aaa5",
       "file": "frontend/features/vacancies/RoleTree.tsx",
       "line": 72,
@@ -2781,7 +2797,7 @@
     {
       "id": "9aeba4c3b3b1f639",
       "file": "frontend/features/vacancies/VacancyDrawer.tsx",
-      "line": 107,
+      "line": 108,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

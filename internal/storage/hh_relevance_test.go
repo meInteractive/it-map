@@ -111,7 +111,75 @@ func hhRelevanceFixture(t *testing.T, setup ...func(*schedulerFixture)) (*schedu
 	return s, lease, candidate, imported.VacancyID
 }
 
+type relevanceFactorRunner struct {
+	checkInput func(aiproviders.RelevanceFactorInput)
+}
+
+func (r relevanceFactorRunner) EvaluateRelevanceFactors(ctx context.Context, input aiproviders.RelevanceFactorInput, b aiproviders.Billing, check func(context.Context) error) (aiproviders.RelevanceFactors, error) {
+	r.checkInput(input)
+	if err := check(ctx); err != nil {
+		return aiproviders.RelevanceFactors{}, err
+	}
+	_, err := b.Run(ctx, json.RawMessage(`{"model":"typesafe/jev-1.13"}`), func(context.Context) (json.RawMessage, error) {
+		return json.RawMessage(`{}`), nil
+	})
+	return aiproviders.RelevanceFactors{ResumeFit: 80, PreferenceMatch: 1, Model: aiproviders.JEVModelID}, err
+}
+
 func TestMariaDBHHRelevanceDisposable(t *testing.T) {
+	t.Run("admin factor preview preserves saved relevance", func(t *testing.T) {
+		s, _, _, vacancy := hhRelevanceFixture(t)
+		s.exec("UPDATE system_prompts SET markdown='CI vacancyPreferencesMd prompt' WHERE kind='relevance'")
+		s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('Eugene','CI synthetic resume',1),('vacancy-preferences:Eugene','CI AI product goal',1)")
+		s.exec("INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance) VALUES('Eugene',?,42)", vacancy)
+		t.Cleanup(func() {
+			s.exec("DELETE FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=?", vacancy)
+			s.exec("DELETE FROM user_profiles WHERE user_name IN ('Eugene','vacancy-preferences:Eugene')")
+			s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance_preview'")
+		})
+		calls := 0
+		factors := relevanceFactorRunner{checkInput: func(input aiproviders.RelevanceFactorInput) {
+			calls++
+			if input.Resume != "CI synthetic resume" || input.Preferences != "CI AI product goal" {
+				t.Fatal("персональные данные для предпросмотра не совпадают")
+			}
+		}}
+		manager, err := auth.NewManager("CI_SYNTHETIC_RELEVANCE_PREVIEW_SECRET", map[string]string{"eugene": "CI_admin_password", "demo": "CI_demo_password"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler := httpapi.NewHandlerWithOptions(nil, httpapi.Options{Auth: manager, VacancyRelevance: parser.ManualRelevanceService{DB: s.db, Factors: factors}})
+		call := func(login, password string) *httptest.ResponseRecorder {
+			t.Helper()
+			user, ok := manager.Authenticate(login, password)
+			if !ok {
+				t.Fatal("не удалось войти в синтетическую учётную запись")
+			}
+			token, err := manager.Issue(user, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/vacancies/%d/relevance?mode=preview", vacancy), nil)
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			return res
+		}
+		if res := call("demo", "CI_demo_password"); res.Code != http.StatusForbidden || calls != 0 {
+			t.Fatalf("пробный расчёт доступен без прав администратора: %d", res.Code)
+		}
+		res := call("eugene", "CI_admin_password")
+		var body parser.ManualRelevancePreview
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &body) != nil ||
+			body.VacancyID != vacancy || body.Score == nil || *body.Score != 90 || body.Preference != 10 || calls != 1 {
+			t.Fatalf("пробный расчёт не вернул вклад факторов: %d %s", res.Code, res.Body.String())
+		}
+		if s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=? AND relevance=42", vacancy) != 1 ||
+			s.count("SELECT COUNT(*) FROM openrouter_ai_logs WHERE task='manual_relevance_preview' AND success=1") != 1 {
+			t.Fatal("нарушена сохранённая оценка или не записана квитанция")
+		}
+	})
+
 	for _, manual := range []bool{false, true} {
 		name := "automatic"
 		if manual {

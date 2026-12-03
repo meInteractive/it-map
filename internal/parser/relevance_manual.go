@@ -17,6 +17,7 @@ var ErrManualRelevanceBusy = errors.New("manual relevance request unresolved")
 type ManualRelevanceService struct {
 	DB        *sql.DB
 	Generator AIStageGenerator
+	Factors   RelevanceFactorEvaluator
 }
 
 type ManualRelevanceResult struct {
@@ -97,23 +98,13 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	if input.config.Provider == "openai" {
 		req.ResponseFormat = json.RawMessage(`{"type":"json_schema","json_schema":{"name":"vacancy_relevance","strict":true,"schema":{"type":"object","properties":{"relevance":{"type":"integer"}},"required":["relevance"],"additionalProperties":false}}}`)
 	}
-	check := func(ctx context.Context, q relevanceQuery) error {
-		current, err := readManualRelevance(ctx, q, user, id)
-		if err != nil || !reflect.DeepEqual(current, input) {
-			return ErrRelevanceChanged
-		}
-		return nil
-	}
+	check := input.check(user, id)
 	req.CheckActive = func(ctx context.Context) error { return check(ctx, s.DB) }
-	snapshot := []any{input.generation, user, id, input.snapshot}
-	if input.signals != nil {
-		snapshot = append(snapshot, input.signals)
-	}
-	fingerprint, err := canonicalHash(snapshot)
+	fingerprint, err := input.fingerprint(user, id)
 	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
-	billing := &manualAIBilling{db: s.DB, task: "manual_relevance", check: func(ctx context.Context, tx *sql.Tx) error { return check(ctx, tx) }, fingerprint: "inflight:" + fingerprint}
+	billing := &manualAIBilling{db: s.DB, task: "manual_relevance", check: func(ctx context.Context, tx *sql.Tx) error { return check(ctx, tx) }, fingerprint: fingerprint}
 	out, err := s.Generator.Automatic(ctx, req, input.config, billing)
 	if err != nil {
 		return ManualRelevanceResult{}, err
@@ -141,6 +132,25 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 		return ManualRelevanceResult{}, err
 	}
 	return ManualRelevanceResult{id, score, out.Model}, nil
+}
+
+func (input manualRelevanceInput) check(user string, id int64) func(context.Context, relevanceQuery) error {
+	return func(ctx context.Context, q relevanceQuery) error {
+		current, err := readManualRelevance(ctx, q, user, id)
+		if err != nil || !reflect.DeepEqual(current, input) {
+			return ErrRelevanceChanged
+		}
+		return nil
+	}
+}
+
+func (input manualRelevanceInput) fingerprint(user string, id int64) (string, error) {
+	snapshot := []any{input.generation, user, id, input.snapshot}
+	if input.signals != nil {
+		snapshot = append(snapshot, input.signals)
+	}
+	fingerprint, err := canonicalHash(snapshot)
+	return "inflight:" + fingerprint, err
 }
 
 func lockManualRelevance(ctx context.Context, tx *sql.Tx, check func(context.Context, relevanceQuery) error) error {

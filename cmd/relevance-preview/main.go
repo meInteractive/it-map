@@ -3,59 +3,27 @@ package main
 
 import (
 	"fmt"
-	"math"
+	"itmap/internal/relevance"
 )
-
-type rules struct {
-	preferenceBonus, applicationBonus, hiddenPenalty, softPenalty float64
-	missingSkillCap                                               float64
-}
-
-type signals struct {
-	base, preference, similarApplication, similarHidden, softExclusion float64
-	missingRequiredSkill, confirmedHardExclusion                       bool
-}
-
-type result struct {
-	base, preference, application, hidden, soft, skillCap, score float64
-	excluded                                                     bool
-}
-
-func evaluate(s signals, r rules) result {
-	out := result{base: s.base, excluded: s.confirmedHardExclusion}
-	if out.excluded {
-		return out
-	}
-	out.preference = r.preferenceBonus * s.preference
-	out.application = r.applicationBonus * s.similarApplication
-	out.hidden = -r.hiddenPenalty * s.similarHidden
-	out.soft = -r.softPenalty * s.softExclusion
-	adjusted := out.base + out.preference + out.application + out.hidden + out.soft
-	if s.missingRequiredSkill {
-		out.skillCap = math.Min(0, r.missingSkillCap-adjusted)
-	}
-	out.score = math.Round(max(0, min(100, adjusted+out.skillCap)))
-	return out
-}
 
 var profiles = []struct {
 	name string
-	rules
+	relevance.Rules
 }{
-	{"A", rules{preferenceBonus: 10, applicationBonus: 5, hiddenPenalty: 5, softPenalty: 15, missingSkillCap: 49}},
-	{"B", rules{preferenceBonus: 20, applicationBonus: 3, hiddenPenalty: 3, softPenalty: 15, missingSkillCap: 49}},
+	{"A", relevance.ProfileA()},
+	{"B", relevance.Rules{PreferenceBonus: 20, ApplicationBonus: 3, HiddenPenalty: 3, SoftPenalty: 15, MissingSkillCap: 49}},
 }
 
 var examples = []struct {
 	name string
-	signals
+	relevance.Signals
 }{
-	{"Переход в ИИ-продукты", signals{base: 64, preference: 1, similarApplication: 0.6}},
-	{"Переход без обязательного навыка", signals{base: 62, preference: 1, similarApplication: 0.6, missingRequiredSkill: true}},
-	{"Слабое сходство со скрытой hands-on ролью", signals{base: 72, similarHidden: 0.4}},
-	{"Подтверждённое жёсткое исключение", signals{base: 72, similarHidden: 0.4, confirmedHardExclusion: true}},
-	{"Мягкое исключение", signals{base: 76, softExclusion: 1}},
-	{"Управленческая роль с пустой историей", signals{base: 80}},
+	{"Переход в ИИ-продукты", relevance.Signals{Base: 64, Preference: 1, Applied: 0.6}},
+	{"Переход без обязательного навыка", relevance.Signals{Base: 62, Preference: 1, Applied: 0.6, MissingRequiredSkill: true}},
+	{"Слабое сходство со скрытой hands-on ролью", relevance.Signals{Base: 72, Hidden: 0.4}},
+	{"Подтверждённое жёсткое исключение", relevance.Signals{Base: 72, Hidden: 0.4, ConfirmedExclusion: true}},
+	{"Мягкое исключение", relevance.Signals{Base: 76, Soft: 1}},
+	{"Управленческая роль с пустой историей", relevance.Signals{Base: 80}},
 }
 
 func main() {
@@ -63,13 +31,13 @@ func main() {
 	fmt.Println("|---|---|---:|---:|---:|---:|---:|---:|---:|")
 	for _, example := range examples {
 		for _, profile := range profiles {
-			out := evaluate(example.signals, profile.rules)
-			if out.excluded {
-				fmt.Printf("| %s | %s | %.0f | — | — | — | — | — | Исключена |\n", example.name, profile.name, out.base)
+			out := relevance.Evaluate(example.Signals, profile.Rules)
+			if out.Excluded {
+				fmt.Printf("| %s | %s | %.0f | — | — | — | — | — | Исключена |\n", example.name, profile.name, out.Base)
 				continue
 			}
-			fmt.Printf("| %s | %s | %.0f | %.1f | %.1f | %.1f | %.1f | %.1f | %.0f |\n",
-				example.name, profile.name, out.base, out.preference, out.application, out.hidden, out.soft, out.skillCap, out.score)
+			fmt.Printf("| %s | %s | %.0f | %.1f | %.1f | %.1f | %.1f | %.1f | %d |\n",
+				example.name, profile.name, out.Base, out.Preference, out.Applied, out.Hidden, out.Soft, out.SkillCap, *out.Score)
 		}
 	}
 }

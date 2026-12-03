@@ -15,6 +15,7 @@ import Tasks from '../tasks/Tasks';
 import { VacancyActions } from './Vacancies';
 import { vacancyContext, vacancySalary, publicationLabel, vacancyDateLabel } from './model';
 import CoverLetter from './CoverLetter';
+import RelevancePreview from './RelevancePreview';
 import { vacancyRoleText } from './RoleTree';
 import { vacancySourceLinks } from './sources';
 export function VacancyInfo({
@@ -237,7 +238,10 @@ export default function VacancyDrawer({
               ) : tab === 'tasks' ? (
                 <Tasks companyName={v.companyName} vacancyId={v.id} nav={nav} />
               ) : (
-                <VacancyInfo v={v} entities={q.data?.entities || []} view={view} nav={nav} />
+                <>
+                  <VacancyInfo v={v} entities={q.data?.entities || []} view={view} nav={nav} />
+                  {admin && <RelevancePreview key={v.id} id={v.id} />}
+                </>
               )}
             </>
           )}
