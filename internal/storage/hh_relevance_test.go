@@ -171,7 +171,7 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 		res := call("eugene", "CI_admin_password")
 		var body parser.ManualRelevancePreview
 		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &body) != nil ||
-			body.VacancyID != vacancy || body.Score == nil || *body.Score != 90 || body.Preference != 10 || calls != 1 {
+			body.VacancyID != vacancy || body.Score == nil || *body.Score != 84 || body.Base != 64 || body.Preference != 20 || calls != 1 {
 			t.Fatalf("пробный расчёт не вернул вклад факторов: %d %s", res.Code, res.Body.String())
 		}
 		if s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=? AND relevance=42", vacancy) != 1 ||

@@ -1,18 +1,10 @@
-// relevance-preview сравнивает пробные правила GO-435-A на вымышленных вакансиях.
+// relevance-preview показывает пробный расчёт GO-435-A на вымышленных вакансиях.
 package main
 
 import (
 	"fmt"
 	"itmap/internal/relevance"
 )
-
-var profiles = []struct {
-	name string
-	relevance.Rules
-}{
-	{"A", relevance.ProfileA()},
-	{"B", relevance.Rules{PreferenceBonus: 20, ApplicationBonus: 3, HiddenPenalty: 3, SoftPenalty: 15}},
-}
 
 var examples = []struct {
 	name string
@@ -27,17 +19,15 @@ var examples = []struct {
 }
 
 func main() {
-	fmt.Println("| Вакансия | Правила | База | Пожелания | Отклики | Скрытия | Мягкое исключение | Штраф за навык | Итоговая поправка | Итог |")
-	fmt.Println("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+	fmt.Println("| Вакансия | Резюме (до 80) | Пожелания (до +20) | Мягкое исключение | Штраф за навык | Итог |")
+	fmt.Println("|---|---:|---:|---:|---:|---:|")
 	for _, example := range examples {
-		for _, profile := range profiles {
-			out := relevance.Evaluate(example.Signals, profile.Rules)
-			if out.Excluded {
-				fmt.Printf("| %s | %s | %.0f | — | — | — | — | — | — | Исключена |\n", example.name, profile.name, out.Base)
-				continue
-			}
-			fmt.Printf("| %s | %s | %.0f | %.1f | %.1f | %.1f | %.1f | %.1f | %+d | %d |\n",
-				example.name, profile.name, out.Base, out.Preference, out.Applied, out.Hidden, out.Soft, out.SkillPenalty, *out.Adjustment, *out.Score)
+		out := relevance.Evaluate(example.Signals)
+		if out.Excluded {
+			fmt.Printf("| %s | %.0f | — | — | — | Исключена |\n", example.name, out.Base)
+			continue
 		}
+		fmt.Printf("| %s | %.0f | %.1f | %.1f | %.1f | %d |\n",
+			example.name, out.Base, out.Preference, out.Soft, out.SkillPenalty, *out.Score)
 	}
 }

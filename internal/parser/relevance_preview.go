@@ -73,6 +73,6 @@ func (s ManualRelevanceService) Preview(ctx context.Context, user string, id int
 		Base: factors.ResumeFit, Preference: factors.PreferenceMatch, Applied: factors.AppliedSimilarity,
 		Hidden: factors.HiddenSimilarity, Soft: factors.SoftExclusion,
 		ConfirmedExclusion: factors.ConfirmedExclusion, ConfirmedSkillGap: factors.ConfirmedSkillGap,
-	}, relevance.ProfileA())
+	})
 	return out, nil
 }
