@@ -21,10 +21,22 @@ type hhListingPlan struct {
 }
 
 func (e HHListingExecutor) hhScope(ctx context.Context, tx *sql.Tx, job Job, v apifysettings.OperationVersion) (string, string, []string, error) {
+	return e.hhScopeForTransport(ctx, tx, job, v, false)
+}
+
+func (e HHListingExecutor) hhScopeForTransport(ctx context.Context, tx *sql.Tx, job Job, v apifysettings.OperationVersion, rss bool) (string, string, []string, error) {
 	if e.Owner == "" || job.Type != "scan_source" || job.SourceID == nil || *job.SourceID != "hh" || job.CompanyID == nil || job.AgencyID != nil || job.CandidateID != nil || v.CompanyID != *job.CompanyID || v.Generation != job.Generation {
 		return "", "", nil, ErrJobInput
 	}
-	if _, err := e.Settings.ResolveOperationTx(ctx, tx, v); err != nil {
+	if rss {
+		source, err := e.Settings.ReadHHSourceTx(ctx, tx, v.CompanyID)
+		if err != nil {
+			return "", "", nil, err
+		}
+		if !source.Enabled || !source.UsesRSS() || source.URL != v.SourceURL || source.Revision != v.SourceRevision {
+			return "", "", nil, ErrHHListingChanged
+		}
+	} else if _, err := e.Settings.ResolveOperationTx(ctx, tx, v); err != nil {
 		return "", "", nil, err
 	}
 	row, err := readSettingsRow(ctx, tx, true)
@@ -236,7 +248,7 @@ const (
 
 func (e hhIdentityConflict) Error() string { return string(e) }
 
-func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sourceURL string, item hhListingVacancy) (int64, bool, bool, error) {
+func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sourceURL string, item hhListingVacancy, parser string) (int64, bool, bool, error) {
 	namespace := fmt.Sprintf("company:%d:hh:https://hh.ru", *job.CompanyID)
 	external, err := canonicalHash([]string{namespace, item.ExternalID})
 	if err != nil {
@@ -283,7 +295,7 @@ func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sour
 		if err != nil {
 			return 0, false, false, ErrSettingsStorage
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO parser_candidate_intakes(candidate_token,parser,source_id,received_at) VALUES(?,'apify','hh',?)", token, now); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO parser_candidate_intakes(candidate_token,parser,source_id,received_at) VALUES(?,?,'hh',?)", token, parser, now); err != nil {
 			return 0, false, false, ErrSettingsStorage
 		}
 	} else {

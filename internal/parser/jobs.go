@@ -261,13 +261,11 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 	if len(types) == 0 {
 		return nil, nil
 	}
+	var apifyPaused bool
 	if options.HHScanPhase == "launch" && options.JobID == nil {
-		paused, err := hhBudgetPaused(ctx, tx, r.Generation, now)
-		if err != nil {
+		apifyPaused, e = hhBudgetPaused(ctx, tx, r.Generation, now)
+		if e != nil {
 			return nil, storageError(ctx)
-		}
-		if paused {
-			return nil, nil
 		}
 	}
 	view, e := readClaimView(ctx, tx, r.Generation, types["scan_source"])
@@ -312,6 +310,9 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 		if err != nil {
 			rows.Close()
 			return nil, storageError(ctx)
+		}
+		if apifyPaused && !isHHRSSJob(job) {
+			continue
 		}
 		eligible, page, err := claimEligible(job, now, settings, options, types, view)
 		if err != nil {

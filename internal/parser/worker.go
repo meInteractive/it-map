@@ -530,6 +530,9 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 			delay = readBackoff(previous, delay)
 			finish = FinishOptions{Status: "pending", Code: hhReadRetryReason, Delay: spreadDeferredRetry(lease.Job().ID, "hh-public", delay, hhpublic.MaxRetryDelay), Deferred: true}
 		}
+		if errors.Is(executeErr, errHHRSS) {
+			finish = FinishOptions{Status: "failed", Code: "hh_rss_failed", Message: "HH не вернул корректную RSS-ленту."}
+		}
 		if errors.Is(executeErr, ErrHHRoleFilter) {
 			finish = FinishOptions{Status: "failed", Code: "hh_roles_missing", Message: "Выберите профессиональные роли HH для каждого активного направления и повторите запуск."}
 		}

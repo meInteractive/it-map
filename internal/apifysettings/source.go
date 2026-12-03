@@ -97,14 +97,15 @@ func ParseHHSource(body []byte) (HHSourceInput, error) {
 }
 
 type HHSource struct {
-	CompanyID   int64           `json:"companyId"`
-	SourceID    string          `json:"sourceId"`
-	URL         string          `json:"url"`
-	Enabled     bool            `json:"enabled"`
-	Supported   bool            `json:"supported"`
-	Revision    int64           `json:"revision"`
-	AutoEnabled bool            `json:"autoEnabled"`
-	Config      json.RawMessage `json:"config"`
+	CompanyID    int64           `json:"companyId"`
+	SourceID     string          `json:"sourceId"`
+	URL          string          `json:"url"`
+	Enabled      bool            `json:"enabled"`
+	Supported    bool            `json:"supported"`
+	Revision     int64           `json:"revision"`
+	RSSAvailable bool            `json:"rssAvailable,omitempty"`
+	AutoEnabled  bool            `json:"autoEnabled"`
+	Config       json.RawMessage `json:"config"`
 }
 
 func readHHSource(ctx context.Context, tx *sql.Tx, companyID int64, lock bool) (HHSource, bool, error) {
@@ -158,7 +159,7 @@ func hhSourceView(companyID int64, url, storedURL string, enabled, revision, aut
 	}
 	defaults, _ := normalizeListingConfig(nil)
 	_, supportedErr := apify.HHInput(url, apify.HHOptions{})
-	out := HHSource{CompanyID: companyID, SourceID: "hh", URL: url, Config: defaults, Revision: revision, Supported: supportedErr == nil}
+	out := HHSource{CompanyID: companyID, SourceID: "hh", URL: url, Config: defaults, Revision: revision, Supported: supportedErr == nil, RSSAvailable: HHRSSPilotSource(url)}
 	validConfig := true
 	if storedURL == url {
 		normalized, configErr := normalizeListingConfig(storedConfig)
@@ -221,12 +222,18 @@ func (r Repository) SaveHHSource(ctx context.Context, generation string, company
 	if err != nil {
 		return HHSource{}, err
 	}
+	var transport struct {
+		Value string `json:"hhTransport"`
+	}
+	if json.Unmarshal(config, &transport) != nil || transport.Value == "rss" && !current.RSSAvailable {
+		return HHSource{}, ErrInput
+	}
 	if !exists {
 		_, err = tx.ExecContext(ctx, "INSERT INTO vacancy_source_parsing(company_id,source_id,source_url,enabled,config_json,revision) VALUES(?,'hh',?,?,?,1)", companyID, current.URL, in.Enabled, string(config))
 	} else {
 		// MariaDB вычисляет SET слева направо: сравнения должны предшествовать изменению source_url.
 		var result sql.Result
-		result, err = tx.ExecContext(ctx, "UPDATE vacancy_source_parsing SET auto_enabled=CASE WHEN source_url=? THEN auto_enabled ELSE 0 END,next_run_at=CASE WHEN source_url=? THEN next_run_at ELSE NULL END,source_url=?,enabled=?,config_json=?,revision=revision+1,last_error='',last_success_at=NULL WHERE company_id=? AND source_id='hh' AND revision=?", current.URL, current.URL, current.URL, in.Enabled, string(config), companyID, in.Revision)
+		result, err = tx.ExecContext(ctx, "UPDATE vacancy_source_parsing SET auto_enabled=CASE WHEN source_url=? THEN auto_enabled ELSE 0 END,next_run_at=CASE WHEN source_url=? AND ?=0 THEN next_run_at ELSE NULL END,source_url=?,enabled=?,config_json=?,revision=revision+1,last_error='',last_success_at=NULL WHERE company_id=? AND source_id='hh' AND revision=?", current.URL, current.URL, current.UsesRSS() != (transport.Value == "rss"), current.URL, in.Enabled, string(config), companyID, in.Revision)
 		if err == nil {
 			if n, e := result.RowsAffected(); e != nil || n != 1 {
 				return HHSource{}, ErrChanged

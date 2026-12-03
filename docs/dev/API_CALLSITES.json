@@ -645,7 +645,7 @@
     {
       "id": "aac6287bbe74cd46",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 321,
+      "line": 324,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -661,7 +661,7 @@
     {
       "id": "09abb7df931d88f0",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 353,
+      "line": 373,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -677,7 +677,7 @@
     {
       "id": "aac6287bbe74cd46-2",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 381,
+      "line": 402,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -693,7 +693,7 @@
     {
       "id": "97a6926cc087d3be",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 429,
+      "line": 452,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
