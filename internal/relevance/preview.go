@@ -29,7 +29,9 @@ type Preview struct {
 	Base              float64 `json:"base"`
 	Preference        float64 `json:"preference"`
 	AppliedSimilarity float64 `json:"appliedSimilarity"`
+	AppliedPoints     int     `json:"appliedPoints"`
 	HiddenSimilarity  float64 `json:"hiddenSimilarity"`
+	HiddenPoints      int     `json:"hiddenPoints"`
 	Soft              float64 `json:"soft"`
 	SkillPenalty      float64 `json:"skillPenalty"`
 	Adjustment        *int    `json:"adjustment"`
@@ -43,7 +45,9 @@ func Evaluate(s Signals, rules Rules) Preview {
 		Base:              math.Round(float64(rules.ResumeWeight) * max(0, min(100, s.Base)) / 100),
 		Preference:        float64(preferenceWeight) * s.Preference,
 		AppliedSimilarity: s.Applied,
+		AppliedPoints:     int(math.Round(s.Applied * 10)),
 		HiddenSimilarity:  s.Hidden,
+		HiddenPoints:      -int(math.Round(s.Hidden * 10)),
 		Soft:              -float64(rules.SoftPenalty) * s.Soft,
 		Excluded:          s.ConfirmedExclusion,
 	}
@@ -53,8 +57,8 @@ func Evaluate(s Signals, rules Rules) Preview {
 	if s.ConfirmedSkillGap {
 		out.SkillPenalty = -float64(rules.SkillPenalty)
 	}
-	delta := out.Preference + out.Soft + out.SkillPenalty
-	bounded := max(-MaxPenalty, min(float64(preferenceWeight), delta))
+	delta := out.Preference + float64(out.AppliedPoints+out.HiddenPoints) + out.Soft + out.SkillPenalty
+	bounded := max(-MaxPenalty, min(float64(max(MaxPenalty, preferenceWeight)), delta))
 	score := int(math.Round(max(0, min(100, out.Base+bounded))))
 	adjustment := score - int(out.Base)
 	out.Score = &score

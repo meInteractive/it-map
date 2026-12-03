@@ -7,7 +7,7 @@ import (
 )
 
 func TestSyntheticComparison(t *testing.T) {
-	want := []int{71, 50, 58, 0, 46, 64}
+	want := []int{71, 56, 54, 0, 46, 64}
 	for i, example := range examples {
 		t.Run(example.name, func(t *testing.T) {
 			got := relevance.Evaluate(example.Signals, relevance.DefaultRules())

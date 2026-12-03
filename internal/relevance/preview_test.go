@@ -33,3 +33,25 @@ func TestCustomRules(t *testing.T) {
 		t.Fatalf("настройки не применены: %+v", got)
 	}
 }
+
+func TestHistoryPoints(t *testing.T) {
+	tests := []struct {
+		name                   string
+		signals                Signals
+		applied, hidden, score int
+	}{
+		{"пример 90 и 57", Signals{Base: 80, Applied: 0.90, Hidden: 0.57}, 9, -6, 67},
+		{"точно на половине шага", Signals{Base: 80, Applied: 0.05, Hidden: 0.95}, 1, -10, 55},
+		{"ниже половины шага", Signals{Base: 80, Applied: 0.049, Hidden: 0.949}, 0, -9, 55},
+		{"итог не выше 100", Signals{Base: 100, Preference: 1, Applied: 1}, 10, 0, 100},
+		{"суммарный минус ограничен", Signals{Base: 100, Hidden: 1, Soft: 1, ConfirmedSkillGap: true}, 0, -10, 60},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Evaluate(tc.signals, DefaultRules())
+			if got.AppliedPoints != tc.applied || got.HiddenPoints != tc.hidden || got.Score == nil || *got.Score != tc.score {
+				t.Fatalf("пробный результат: %+v", got)
+			}
+		})
+	}
+}
