@@ -26,6 +26,7 @@ type relevanceSnapshot struct {
 	RoleDetails                                    []relevanceRole
 	Key, InputHash, BaseKey, BaseHash, RolesHash   string
 	Eligible                                       bool
+	Signals                                        *profiles.RelevanceSignals
 }
 
 type relevanceRole struct {
@@ -175,14 +176,21 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	x.Resume = resume.String
 	x.Prompt = prompt.String
 	x.Config = profiles.ModelInput{Provider: provider.String, OpenAIModel: openai.String, OpenRouterModel: openrouter.String, ReasoningEffort: reasoning.String, Revision: modelRev.Int64}
-	snapshot := []any{job.Generation, x.VacancyID, x.CreatedAt, x.Title, x.Markdown, sqlNullableInt(from), sqlNullableInt(to), sqlNullableString(resume), sqlNullableInt(x.ResumeRevision), sqlNullableString(prompt), sqlNullableInt(x.PromptRevision), sqlNullableString(provider), sqlNullableString(openai), sqlNullableString(openrouter), sqlNullableString(reasoning), sqlNullableInt(modelRev), sqlNullableInt(x.RouterRevision), sqlNullableInt(x.Score)}
-	x.InputHash, err = canonicalHash(snapshot)
+	snapshot := []any{job.Generation, x.VacancyID, x.CreatedAt, x.Title, x.Markdown, sqlNullableInt(from), sqlNullableInt(to), sqlNullableString(resume), sqlNullableInt(x.ResumeRevision), sqlNullableString(prompt), sqlNullableInt(x.PromptRevision), sqlNullableString(provider), sqlNullableString(openai), sqlNullableString(openrouter), sqlNullableString(reasoning), sqlNullableInt(modelRev), sqlNullableInt(x.RouterRevision)}
+	if supportsPersonalRelevance(x.Prompt) {
+		signals, readErr := profiles.ReadRelevanceSignals(ctx, tx, owner, x.VacancyID)
+		if readErr != nil {
+			return x, ErrSettingsStorage
+		}
+		x.Signals = &signals
+		snapshot = append(snapshot, x.Signals)
+	}
+	x.InputHash, err = canonicalHash(append(snapshot, sqlNullableInt(x.Score)))
 	if err != nil {
 		return x, err
 	}
 	x.Key = fmt.Sprintf("relevance:%s:%d:%s", owner, x.VacancyID, x.InputHash)
-	snapshot[len(snapshot)-1] = nil
-	x.BaseHash, err = canonicalHash(snapshot)
+	x.BaseHash, err = canonicalHash(append(snapshot, nil))
 	if err != nil {
 		return x, err
 	}

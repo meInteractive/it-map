@@ -24,7 +24,7 @@ func TestRelevanceAnswer(t *testing.T) {
 
 func TestRelevanceRequest(t *testing.T) {
 	from := int64(100000)
-	req, err := prepareRelevanceRequest("CI_PROMPT", "CI_RESUME", "CI_TITLE", "CI_DESCRIPTION", &from, nil)
+	req, err := prepareRelevanceRequest("CI_PROMPT", "CI_RESUME", "CI_TITLE", "CI_DESCRIPTION", &from, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestRelevanceRequest(t *testing.T) {
 	if !reflect.DeepEqual(req.State, expected) || req.ValidateContent(`{"relevance":0}`) != nil || req.ValidateContent(`{"relevance":101}`) == nil {
 		t.Fatal("request state or validation differs")
 	}
-	if _, err = prepareRelevanceRequest("", "r", "t", "d", nil, nil); err == nil {
+	if _, err = prepareRelevanceRequest("", "r", "t", "d", nil, nil, nil); err == nil {
 		t.Fatal("empty prompt accepted")
 	}
 }

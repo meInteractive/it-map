@@ -34,6 +34,9 @@ func (s RelevanceStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AI
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return AIStagePlan{}, ErrSettingsStorage
 		}
+		if errors.Is(err, sql.ErrNoRows) && x.Signals != nil {
+			return AIStagePlan{}, ErrRelevanceChanged
+		}
 		if err == nil {
 			var receipt struct {
 				BaseHash  string `json:"relevanceInputHash"`
@@ -42,7 +45,7 @@ func (s RelevanceStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AI
 			if json.Unmarshal(raw, &receipt) != nil {
 				return AIStagePlan{}, ErrRelevanceChanged
 			}
-			if receipt.BaseHash != "" && (receipt.BaseHash != x.BaseHash || receipt.RolesHash != x.RolesHash) {
+			if (x.Signals != nil || receipt.BaseHash != "") && (receipt.BaseHash != x.BaseHash || receipt.RolesHash != x.RolesHash) {
 				return AIStagePlan{}, ErrRelevanceChanged
 			}
 		}
@@ -53,7 +56,7 @@ func (s RelevanceStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AI
 	if !x.Eligible {
 		return AIStagePlan{}, ErrRelevanceChanged
 	}
-	plan.Request, err = prepareRelevanceRequest(x.Prompt, x.Resume, x.Title, x.Markdown, x.SalaryFrom, x.SalaryTo)
+	plan.Request, err = prepareRelevanceRequest(x.Prompt, x.Resume, x.Title, x.Markdown, x.SalaryFrom, x.SalaryTo, x.Signals)
 	if err != nil {
 		return AIStagePlan{}, err
 	}
