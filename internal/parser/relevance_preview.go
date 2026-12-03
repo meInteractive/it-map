@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"itmap/internal/aiproviders"
-	"itmap/internal/profiles"
 	"itmap/internal/relevance"
 )
 
@@ -30,36 +29,20 @@ func (s ManualRelevanceService) Preview(ctx context.Context, user string, id int
 	if err != nil {
 		return out, err
 	}
-	if input.signals == nil || input.config.Provider != "openrouter" || input.config.OpenRouterModel != "jev" ||
+	if input.rules == nil ||
 		strings.TrimSpace(input.resume) == "" || strings.TrimSpace(input.title) == "" || strings.TrimSpace(input.body) == "" {
 		return out, ErrJobInput
 	}
 	const task = "manual_relevance_preview"
-	rules, err := profiles.ReadRelevanceRules(ctx, s.DB)
-	if err != nil {
-		return out, err
-	}
-	checkInput := input.check(user, id)
-	check := func(ctx context.Context, q relevanceQuery) error {
-		if err := checkInput(ctx, q); err != nil {
-			return err
-		}
-		current, err := profiles.ReadRelevanceRules(ctx, q)
-		if err != nil || current != rules {
-			return ErrRelevanceChanged
-		}
-		return nil
-	}
+	rules := input.rules
+	check := input.check(user, id)
 	fingerprint, err := input.fingerprint(user, id)
 	if err != nil {
 		return out, err
 	}
 	billing := &manualAIBilling{db: s.DB, task: task, check: func(ctx context.Context, tx *sql.Tx) error { return check(ctx, tx) }, fingerprint: fingerprint}
-	factors, err := s.Factors.EvaluateRelevanceFactors(ctx, aiproviders.RelevanceFactorInput{
-		Resume: input.resume, VacancyTitle: input.title, Vacancy: input.body,
-		Preferences:   input.signals.Preferences,
-		RecentApplied: input.signals.History.Applications, RecentHidden: input.signals.History.Hidden,
-	}, billing, func(ctx context.Context) error { return check(ctx, s.DB) })
+	factors, err := s.Factors.EvaluateRelevanceFactors(ctx, relevanceFactorsInput(input.resume, input.title, input.body, input.signals, nullableInt(input.from), nullableInt(input.to)),
+		billing, func(ctx context.Context) error { return check(ctx, s.DB) })
 	if err != nil {
 		return out, err
 	}
@@ -85,10 +68,6 @@ func (s ManualRelevanceService) Preview(ctx context.Context, user string, id int
 		return out, err
 	}
 	out.VacancyID, out.Model, out.ResumeWeight = id, factors.Model, rules.ResumeWeight
-	out.Preview = relevance.Evaluate(relevance.Signals{
-		Base: factors.ResumeFit, Preference: factors.PreferenceMatch, Applied: factors.AppliedSimilarity,
-		Hidden: factors.HiddenSimilarity, Soft: factors.SoftExclusion,
-		ConfirmedExclusion: factors.ConfirmedExclusion, ConfirmedSkillGap: factors.ConfirmedSkillGap,
-	}, rules.Rules)
+	out.Preview = factors.Apply(rules.Rules)
 	return out, nil
 }

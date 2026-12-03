@@ -47,9 +47,12 @@ export default function RelevancePreview({ id }: { id: number }) {
         <div role="status">
           <h4>
             {result.excluded
-              ? 'Подтверждённое исключение'
+              ? 'Модель отметила жёсткое исключение'
               : `Пробный балл — ${result.score} из 100`}
           </h4>
+          {result.excluded && (
+            <p>По оценке JEV, вакансия прямо противоречит одному из явных запретов в пожеланиях.</p>
+          )}
           <dl>
             <dt>Соответствие резюме (до {result.resumeWeight})</dt>
             <dd>{numberFormat.format(result.base)}</dd>

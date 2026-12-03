@@ -41,8 +41,12 @@ func (s RelevanceStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AI
 			var receipt struct {
 				BaseHash  string `json:"relevanceInputHash"`
 				RolesHash string `json:"relevanceRolesHash"`
+				Formula   *int64 `json:"relevanceFormulaRevision"`
 			}
 			if json.Unmarshal(raw, &receipt) != nil {
+				return AIStagePlan{}, ErrRelevanceChanged
+			}
+			if receipt.Formula != nil && (x.Rules == nil || x.Rules.Revision != *receipt.Formula) {
 				return AIStagePlan{}, ErrRelevanceChanged
 			}
 			if (x.Signals != nil || receipt.BaseHash != "") && (receipt.BaseHash != x.BaseHash || receipt.RolesHash != x.RolesHash) {
@@ -59,6 +63,12 @@ func (s RelevanceStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AI
 	plan.Request, err = prepareRelevanceRequest(x.Prompt, x.Resume, x.Title, x.Markdown, x.SalaryFrom, x.SalaryTo, x.Signals)
 	if err != nil {
 		return AIStagePlan{}, err
+	}
+	if x.Rules != nil {
+		plan.Request.RelevanceFormula = &aiproviders.RelevanceFormulaRequest{
+			Input: relevanceFactorsInput(x.Resume, x.Title, x.Markdown, x.Signals, x.SalaryFrom, x.SalaryTo),
+			Rules: x.Rules.Rules,
+		}
 	}
 	return plan, nil
 }
