@@ -61,6 +61,11 @@ func (r *relevanceRunner) Automatic(ctx context.Context, req aiproviders.Generat
 		}
 	}
 	content := `{"relevance":67}`
+	if formula := req.RelevanceFormula; formula != nil {
+		factors := aiproviders.RelevanceFactors{ResumeFit: 80, PreferenceMatch: 1, AppliedSimilarity: .9, HiddenSimilarity: .57}
+		result := factors.Apply(formula.Rules)
+		content = fmt.Sprintf(`{"relevance":%d}`, *result.Score)
+	}
 	if req.ValidateContent != nil {
 		if err = req.ValidateContent(content); err != nil {
 			return aiproviders.AIResult{}, err
@@ -128,6 +133,32 @@ func (r relevanceFactorRunner) EvaluateRelevanceFactors(ctx context.Context, inp
 }
 
 func TestMariaDBHHRelevanceDisposable(t *testing.T) {
+	for _, manual := range []bool{false, true} {
+		name := "automatic"
+		if manual {
+			name = "manual"
+		}
+		t.Run(name+" saves new formula score", func(t *testing.T) {
+			s, lease, _, vacancy := hhRelevanceFixture(t, func(s *schedulerFixture) {
+				s.exec("UPDATE system_prompts SET markdown='CI vacancyPreferencesMd prompt' WHERE kind='relevance'")
+				s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('config:vacancy-relevance','{\"resumeWeight\":70,\"softPenalty\":5,\"skillPenalty\":8}',1)")
+				t.Cleanup(func() {
+					s.exec("DELETE FROM user_profiles WHERE user_name='config:vacancy-relevance'")
+					s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance'")
+				})
+			})
+			runner := &relevanceRunner{}
+			var err error
+			if manual {
+				_, err = (parser.ManualRelevanceService{DB: s.db, Generator: runner}).Recalculate(s.ctx, "CI_OWNER", vacancy)
+			} else {
+				_, err = (parser.AIStageDispatcher{Owner: "CI_OWNER", Generator: runner}).Execute(s.ctx, lease)
+			}
+			if err != nil || runner.calls != 1 || s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='CI_OWNER' AND vacancy_id=? AND relevance=86", vacancy) != 1 {
+				t.Fatal("не сохранён результат новой формулы", err)
+			}
+		})
+	}
 	t.Run("admin factor preview preserves saved relevance", func(t *testing.T) {
 		s, _, _, vacancy := hhRelevanceFixture(t)
 		s.exec("UPDATE system_prompts SET markdown='CI vacancyPreferencesMd prompt' WHERE kind='relevance'")
@@ -180,19 +211,23 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 		}
 		var rules profiles.RelevanceRules
 		initial := admin(http.MethodGet, rulesPath, "")
-		if initial.Code != http.StatusOK || json.Unmarshal(initial.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 80 || rules.SoftPenalty != 15 || rules.SkillPenalty != 20 || rules.Revision != 0 {
+		if initial.Code != http.StatusOK || json.Unmarshal(initial.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 80 || rules.SoftPenalty != 15 || rules.SkillPenalty != 20 || rules.HardPenalty != 20 || rules.Revision != 0 {
 			t.Fatalf("некорректные настройки по умолчанию: %d %s", initial.Code, initial.Body.String())
 		}
 		if invalid := admin(http.MethodPut, rulesPath, `{"resumeWeight":70,"softPenalty":21,"skillPenalty":8,"revision":0}`); invalid.Code != http.StatusBadRequest {
 			t.Fatalf("принят штраф вне диапазона: %d", invalid.Code)
 		}
-		const settings = `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"revision":0}`
+		const settings = `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"hardPenalty":7,"revision":0}`
 		saved := admin(http.MethodPut, rulesPath, settings)
-		if saved.Code != http.StatusOK || json.Unmarshal(saved.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 70 || rules.SoftPenalty != 5 || rules.SkillPenalty != 8 || rules.Revision != 1 {
+		if saved.Code != http.StatusOK || json.Unmarshal(saved.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 70 || rules.SoftPenalty != 5 || rules.SkillPenalty != 8 || rules.HardPenalty != 7 || rules.Revision != 1 {
 			t.Fatalf("настройки не сохранены: %d %s", saved.Code, saved.Body.String())
 		}
 		if stale := admin(http.MethodPut, rulesPath, settings); stale.Code != http.StatusConflict {
 			t.Fatalf("перезапись устаревшей версии: %d", stale.Code)
+		}
+		oldClient := admin(http.MethodPut, rulesPath, `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"revision":1}`)
+		if oldClient.Code != http.StatusOK || json.Unmarshal(oldClient.Body.Bytes(), &rules) != nil || rules.HardPenalty != 7 || rules.Revision != 2 {
+			t.Fatalf("старый клиент изменил отдельный штраф: %d %s", oldClient.Code, oldClient.Body.String())
 		}
 		res := admin(http.MethodPost, previewPath, "")
 		var body parser.ManualRelevancePreview

@@ -22,16 +22,17 @@ type AIResult struct {
 	Attempted []string        `json:"attempted_models"`
 }
 type GenerationRequest struct {
-	Task            string
-	Instructions    string
-	State           any
-	Roles           []LeafRole
-	Messages        []Message
-	MaxTokens       int
-	ResponseFormat  json.RawMessage
-	Validate        func(string) bool
-	ValidateContent func(string) error
-	CheckActive     func(context.Context) error
+	RelevanceFormula *RelevanceFormulaRequest
+	Task             string
+	Instructions     string
+	State            any
+	Roles            []LeafRole
+	Messages         []Message
+	MaxTokens        int
+	ResponseFormat   json.RawMessage
+	Validate         func(string) bool
+	ValidateContent  func(string) error
+	CheckActive      func(context.Context) error
 }
 
 // parser.Attempt реализует этот интерфейс. Запуск automatic без ledger запрещён.

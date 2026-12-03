@@ -5,20 +5,29 @@ import (
 	"encoding/json"
 	"math"
 	"strings"
+
+	"itmap/internal/relevance"
 )
 
 // RelevanceFactorInput содержит только данные кандидата и вакансии, нужные для прототипа.
 type RelevanceFactorInput struct {
-	Resume        string   `json:"resumeMd"`
-	VacancyTitle  string   `json:"vacancyTitle"`
-	Vacancy       string   `json:"vacancyMd"`
-	Preferences   string   `json:"vacancyPreferencesMd"`
-	RecentApplied []string `json:"recentAppliedVacancyTitles,omitempty"`
-	RecentHidden  []string `json:"recentHiddenVacancyTitles,omitempty"`
+	Resume        string         `json:"resumeMd"`
+	VacancyTitle  string         `json:"vacancyTitle"`
+	Vacancy       string         `json:"vacancyMd"`
+	Preferences   string         `json:"vacancyPreferencesMd"`
+	RecentApplied []string       `json:"recentAppliedVacancyTitles,omitempty"`
+	RecentHidden  []string       `json:"recentHiddenVacancyTitles,omitempty"`
+	Salary        map[string]any `json:"salary,omitempty"`
+}
+
+type RelevanceFormulaRequest struct {
+	Input RelevanceFactorInput
+	Rules relevance.Rules
 }
 
 // RelevanceFactors содержит базу от 0 до 100 и силы сигналов от 0 до 1.
 type RelevanceFactors struct {
+	Usage              json.RawMessage
 	Model              string
 	ResumeFit          float64
 	PreferenceMatch    float64
@@ -63,7 +72,7 @@ func (s *RouterService) EvaluateRelevanceFactors(ctx context.Context, input Rele
 			[]string{"Подтверждённого совпадения нет.", "Подтверждено частичное совпадение.", "Основная карьерная цель подтверждённо совпадает с задачами роли."}, &out.PreferenceMatch)
 		addScore("soft_exclusion", "Оцени подтверждённое совпадение с мягким нежелательным условием кандидата. Игнорируй неподтверждённые догадки и явные запреты, для которых есть отдельный вопрос.",
 			[]string{"Подтверждённого совпадения нет.", "Подтверждено частичное совпадение.", "Нежелательное условие — существенная часть работы."}, &out.SoftExclusion)
-		addChoice("confirmed_exclusion", "Проверь явный запрет кандидата по обязанностям и условиям вакансии. Руководство разработкой, требование прошлого инженерного опыта и прототипирование сами по себе не доказывают обязанность регулярно писать production-код. История скрытий не задаёт строгий запрет.",
+		addChoice("confirmed_exclusion", "Найди в пожеланиях именно этого кандидата явный запрет на конкретную обязанность, формат или условие. Проверь, что описание этой вакансии прямо подтверждает нарушение запрета. Не выводи запрет из названия роли, прошлого опыта кандидата или скрытых вакансий. Мягкое предпочтение, сходство с нежелательной работой и двусмысленное описание недостаточны",
 			"Подтверждено, что вакансия нарушает явный запрет кандидата.", "Явного или подтверждённого нарушения нет.", &out.ConfirmedExclusion)
 	}
 	historyScale := []string{"Сходства нет.", "Есть ограниченное сходство по функции.", "Существенное сходство по функции и типу роли."}
@@ -100,5 +109,28 @@ func (s *RouterService) EvaluateRelevanceFactors(ctx context.Context, input Rele
 	}
 	out.ResumeFit *= 100
 	out.Model = reply.Model
+	out.Usage = reply.Usage
 	return out, nil
+}
+
+func (f RelevanceFactors) Apply(rules relevance.Rules) relevance.Preview {
+	return relevance.Evaluate(relevance.Signals{
+		Base: f.ResumeFit, Preference: f.PreferenceMatch, Applied: f.AppliedSimilarity,
+		Hidden: f.HiddenSimilarity, Soft: f.SoftExclusion,
+		ConfirmedExclusion: f.ConfirmedExclusion, ConfirmedSkillGap: f.ConfirmedSkillGap,
+	}, rules)
+}
+
+func (s *RouterService) jevRelevanceFormula(ctx context.Context, r GenerationRequest, b Billing) (AIResult, error) {
+	formula := r.RelevanceFormula
+	if !formula.Rules.Valid() {
+		return AIResult{}, generationError("input", "Передайте корректную формулу оценки.", 400)
+	}
+	factors, err := s.EvaluateRelevanceFactors(ctx, formula.Input, b, r.CheckActive)
+	if err != nil {
+		return AIResult{}, err
+	}
+	preview := factors.Apply(formula.Rules)
+	content, _ := json.Marshal(map[string]int{"relevance": *preview.Score})
+	return jevContent(ctx, r, decisionEnvelope{Model: factors.Model, Usage: factors.Usage}, string(content), "Ответ JEV не соответствует ожидаемому формату.")
 }
