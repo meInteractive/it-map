@@ -325,7 +325,10 @@ function HHSourceForm({ source }: { source: HHSource }) {
             sourceUrl: source.url,
             enabled,
             revision: source.revision,
-            config: { ...source.config, hhTransport: transport },
+            config:
+              transport === savedTransport
+                ? source.config
+                : { ...source.config, hhTransport: transport },
           });
         }}
       >
