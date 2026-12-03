@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react';
 import { ApiError, useApi, clearCache, invalidate } from './api/client';
 import { Icon, State } from './components/Common';
-import { TelegramLogin } from './components/TelegramLogin';
+import { YandexLogin } from './components/YandexLogin';
 import type { EntityType, Navigation, Session, VacancyDetail } from '../shared/contracts';
 import { levels } from '../shared/contracts';
 import { RankFilter, FavoriteFilter, FilterMenu, useFilters } from './features/companies/Filters';
@@ -112,7 +112,7 @@ function Login() {
           )}
           <button type="submit">Открыть карту</button>
         </form>
-        <TelegramLogin />
+        <YandexLogin />
         <div className="foot">Доступ сохранится на этом устройстве на 30 дней</div>
       </main>
     </div>

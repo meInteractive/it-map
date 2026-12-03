@@ -495,6 +495,10 @@ jobs:
         env:
           ITMAP_TELEGRAM_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
         run: go test -race -count=1 -run '^TestTelegramLoginDisposable$' ./internal/telegramlogin
+      - name: Verify Yandex ID login with a fake OAuth provider and disposable MariaDB
+        env:
+          ITMAP_YANDEX_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
+        run: go test -race -count=1 -run '^TestYandexLoginDisposable$' ./internal/yandexlogin
       - name: Verify the user directory with disposable MariaDB
         env:
           ITMAP_TELEGRAM_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'

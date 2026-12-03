@@ -40,7 +40,7 @@ func TestUserDirectoryRoutesRequireAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe := new(directoryProbe)
-	handler := userDirectoryHandler(manager, probe, nil)
+	handler := userDirectoryHandler(manager, probe)
 	request := func(method, login, origin, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "https://itmap.test/api/session/users", strings.NewReader(body))
 		req.Header.Set("Origin", origin)

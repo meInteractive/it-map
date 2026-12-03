@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"itmap/internal/auth"
-	"itmap/internal/telegramlogin"
 )
 
 type userDirectory interface {
@@ -18,10 +17,6 @@ type userDirectory interface {
 	Create(context.Context, string, string, string, string) error
 	Delete(context.Context, string, string) error
 	ManagePhone(context.Context, string, string, []byte, string) error
-}
-
-type telegramPhoneKeys interface {
-	PhoneKey(string) []byte
 }
 
 type directoryInput struct {
@@ -32,7 +27,7 @@ type directoryInput struct {
 	ResetPhone bool   `json:"resetPhone"`
 }
 
-func userDirectoryHandler(manager *auth.Manager, directory userDirectory, telegram telegramLoginService) http.HandlerFunc {
+func userDirectoryHandler(manager *auth.Manager, directory userDirectory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		user, signedIn := sessionFromRequest(manager, r)
@@ -50,14 +45,13 @@ func userDirectoryHandler(manager *auth.Manager, directory userDirectory, telegr
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		keys, canPropose := telegram.(telegramPhoneKeys)
 		if r.Method == http.MethodGet {
 			users, err := directory.List(ctx, user.Name)
 			if err != nil {
 				replyDirectoryError(w, err)
 				return
 			}
-			jsonReply(w, http.StatusOK, map[string]any{"users": users, "phoneChanges": canPropose})
+			jsonReply(w, http.StatusOK, map[string]any{"users": users, "phoneChanges": false})
 			return
 		}
 		if r.Method != http.MethodPost && r.Method != http.MethodDelete && r.Method != http.MethodPut {
@@ -89,15 +83,8 @@ func userDirectoryHandler(manager *auth.Manager, directory userDirectory, telegr
 		case http.MethodPut:
 			if input.ResetPhone && input.Phone == "" {
 				err = directory.ManagePhone(ctx, user.Name, input.Login, nil, "")
-			} else if input.ResetPhone || !canPropose {
-				err = auth.ErrUserInput
 			} else {
-				phone := telegramlogin.NormalizePhone(input.Phone)
-				if phone == "" {
-					err = auth.ErrUserInput
-				} else {
-					err = directory.ManagePhone(ctx, user.Name, input.Login, keys.PhoneKey(phone), phone[len(phone)-4:])
-				}
+				err = auth.ErrUserInput
 			}
 		}
 		if err != nil {

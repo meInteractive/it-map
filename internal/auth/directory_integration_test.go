@@ -98,7 +98,7 @@ func TestUserDirectoryDisposable(t *testing.T) {
 		t.Fatal(err)
 	}
 	telegram.UseDirectory()
-	manager.SetTelegramSessions(telegram)
+	manager.SetExternalSessions("tg.", telegram)
 	phone := "+12025550129"
 	if err = directory.ManagePhone(ctx, "Eugene", "new-user", telegram.PhoneKey(phone), "0129"); err != nil {
 		t.Fatal(err)
