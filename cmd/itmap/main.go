@@ -39,10 +39,13 @@ import (
 	"itmap/internal/vacancies"
 )
 
-func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, telegram *telegramlogin.Service) http.Handler {
+func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, telegram *telegramlogin.Service, directory *auth.Directory) http.Handler {
 	opts := httpapi.Options{Auth: manager, WebDir: os.Getenv("WEB_DIST_DIR"), HHProfessionalRoles: hhpublic.New()}
 	if telegram != nil {
 		opts.TelegramLogin = telegram
+	}
+	if directory != nil {
+		opts.UserDirectory = directory
 	}
 	if db != nil {
 		opts.DB = db
@@ -187,6 +190,21 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	var directory *auth.Directory
+	switch os.Getenv("ITMAP_USER_DIRECTORY_ENABLED") {
+	case "true":
+		bootCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		directory, err = manager.EnableDirectory(bootCtx, database)
+		cancel()
+		if err != nil {
+			logger.Error("user directory unavailable; check the migrations")
+			os.Exit(1)
+		}
+	case "", "false":
+	default:
+		logger.Error("ITMAP_USER_DIRECTORY_ENABLED must be true or false")
+		os.Exit(1)
+	}
 	var telegram *telegramlogin.Service
 	if token := os.Getenv("ITMAP_TELEGRAM_GATEWAY_TOKEN"); token != "" {
 		budget, budgetErr := strconv.Atoi(os.Getenv("ITMAP_TELEGRAM_DAILY_SEND_LIMIT"))
@@ -199,11 +217,14 @@ func main() {
 			logger.Error("invalid Telegram login configuration")
 			os.Exit(1)
 		}
+		if directory != nil {
+			telegram.UseDirectory()
+		}
 		manager.SetTelegramSessions(telegram)
 	}
 	addr := cfg.HTTPAddr
 	server := &http.Server{
-		Addr: addr, Handler: httpHandler(logger, database, manager, telegram),
+		Addr: addr, Handler: httpHandler(logger, database, manager, telegram, directory),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second,
 	}

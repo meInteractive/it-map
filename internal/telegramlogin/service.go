@@ -26,11 +26,12 @@ var (
 const codeTTL = 5 * time.Minute
 
 type Service struct {
-	db      *sql.DB
-	gateway Gateway
-	key     []byte
-	cipher  cipher.AEAD
-	budget  int
+	db               *sql.DB
+	gateway          Gateway
+	key              []byte
+	cipher           cipher.AEAD
+	budget           int
+	directoryEnabled bool
 }
 
 func New(db *sql.DB, gateway Gateway, secret string, budget int) (*Service, error) {
@@ -49,6 +50,60 @@ func New(db *sql.DB, gateway Gateway, secret string, budget int) (*Service, erro
 		return nil, err
 	}
 	return &Service{db: db, gateway: gateway, key: key, cipher: aead, budget: budget}, nil
+}
+
+// UseDirectory runs before HTTP startup, once the account registry is initialized.
+func (s *Service) UseDirectory() { s.directoryEnabled = true }
+
+func (s *Service) PhoneKey(phone string) []byte {
+	phone = NormalizePhone(phone)
+	if phone == "" {
+		return nil
+	}
+	return s.hash("phone", phone)
+}
+
+func (s *Service) PendingMask(ctx context.Context, login string) (string, error) {
+	if !s.directoryEnabled {
+		return "", nil
+	}
+	var suffix sql.NullString
+	err := s.db.QueryRowContext(ctx, "SELECT pending_phone_suffix FROM auth_users WHERE login=? AND active=TRUE", login).Scan(&suffix)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if suffix.Valid {
+		return "•••• " + suffix.String, nil
+	}
+	return "", nil
+}
+
+func (s *Service) checkDirectoryLink(ctx context.Context, tx *sql.Tx, login string, key []byte, bind bool) error {
+	if !s.directoryEnabled {
+		return nil
+	}
+	var pending []byte
+	err := tx.QueryRowContext(ctx, "SELECT pending_phone_key FROM auth_users WHERE login=? AND active=TRUE FOR UPDATE", login).Scan(&pending)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrCode
+	}
+	if err != nil {
+		return err
+	}
+	if bind && len(pending) > 0 && !hmac.Equal(key, pending) {
+		return ErrCode
+	}
+	if bind {
+		var reserved bool
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM auth_users WHERE active=TRUE AND pending_phone_key=? AND login<>?)", key, login).Scan(&reserved)
+		if err != nil {
+			return err
+		}
+		if reserved {
+			return ErrCode
+		}
+	}
+	return nil
 }
 
 func NormalizePhone(value string) string {
@@ -155,6 +210,12 @@ func (s *Service) Begin(ctx context.Context, login, phone, browser, peer string,
 		return id, nil
 	}
 	if err != nil {
+		return id, err
+	}
+	if err = s.checkDirectoryLink(ctx, tx, target.login, target.key, bind); err != nil {
+		if !bind && errors.Is(err, ErrCode) {
+			return id, nil
+		}
 		return id, err
 	}
 	purpose := "login"
@@ -296,6 +357,9 @@ func (s *Service) finish(ctx context.Context, digest []byte, a attempt, bind boo
 		return "", ErrCode
 	}
 
+	if err = s.checkDirectoryLink(ctx, tx, a.login, a.key, bind); err != nil {
+		return "", err
+	}
 	var token string
 	if bind {
 		var owner string
@@ -306,8 +370,13 @@ func (s *Service) finish(ctx context.Context, digest []byte, a attempt, bind boo
 		if owner != "" && owner != a.login {
 			return "", ErrPhone
 		}
-		if err = s.unlink(ctx, tx, a.login); err != nil {
+		if err = RevokeLinkTx(ctx, tx, a.login); err != nil {
 			return "", err
+		}
+		if s.directoryEnabled {
+			if _, err = tx.ExecContext(ctx, "UPDATE auth_users SET pending_phone_key=NULL,pending_phone_suffix=NULL WHERE login=?", a.login); err != nil {
+				return "", err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO telegram_login_links (login,phone_key,phone_cipher,phone_suffix,version,consent_at)
 			VALUES (?,?,?,?,?,?)`, a.login, a.key, a.encrypted, a.suffix, random(), now.Unix())
@@ -322,7 +391,8 @@ func (s *Service) finish(ctx context.Context, digest []byte, a attempt, bind boo
 	return token, tx.Commit()
 }
 
-func (s *Service) unlink(ctx context.Context, tx *sql.Tx, login string) error {
+// RevokeLinkTx requires the Telegram login lock held by the caller.
+func RevokeLinkTx(ctx context.Context, tx *sql.Tx, login string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM telegram_login_sessions WHERE login=?", login); err != nil {
 		return err
 	}
@@ -339,7 +409,7 @@ func (s *Service) Unlink(ctx context.Context, login string) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err = s.unlink(ctx, tx, login); err != nil {
+	if err = RevokeLinkTx(ctx, tx, login); err != nil {
 		return err
 	}
 	return tx.Commit()

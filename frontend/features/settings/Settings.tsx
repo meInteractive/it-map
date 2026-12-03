@@ -12,7 +12,8 @@ import { settingsSections } from './sections';
 import { confirmNavigation } from '../../hooks/useDirty';
 const AIProviders = lazy(() => import('./AIProviders')),
   Documentation = lazy(() => import('./Documentation')),
-  Roles = lazy(() => import('./Roles'));
+  Roles = lazy(() => import('./Roles')),
+  Users = lazy(() => import('./Users'));
 export default function Settings({
   user,
   tab = 'general',
@@ -22,7 +23,7 @@ export default function Settings({
   tab?: string;
   onTabChange?: (tab: string) => void;
 }) {
-  const tabs = settingsSections(user.isAdmin);
+  const tabs = settingsSections(user.isAdmin, user.canManageUsers);
   const selected = tabs.find(([key]) => key === tab) || tabs[0];
   tab = selected[0];
   return (
@@ -44,6 +45,7 @@ export default function Settings({
             parsing: 'Parsing',
             ai: 'Ai',
             docs: 'Docs',
+            users: 'Users',
           }[tab] || 'General') +
           'Panel'
         }
@@ -55,6 +57,8 @@ export default function Settings({
             <Roles />
           ) : tab === 'prompts' && user.isAdmin ? (
             <Prompts />
+          ) : tab === 'users' && user.isAdmin && user.canManageUsers ? (
+            <Users />
           ) : tab === 'parsing' && user.isAdmin ? (
             <ParsingSettings onNavigate={onTabChange} />
           ) : tab === 'ai' && user.isAdmin ? (

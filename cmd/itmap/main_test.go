@@ -9,7 +9,7 @@ import (
 
 func TestDisabledDatabaseFailsReadinessWithoutPanic(t *testing.T) {
 	t.Setenv("WEB_DIST_DIR", "")
-	h := httpHandler(nil, nil, nil, nil)
+	h := httpHandler(nil, nil, nil, nil, nil)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "mariadb_not_connected") {

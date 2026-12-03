@@ -4,8 +4,8 @@ GO-314 — воспроизводимый аудит вызовов, не при
 
 | Инвентарь | Количество |
 |---|---|
-| TS/TSX файлов | 79 |
-| Прямых transport/form/link callsites | 174 |
+| TS/TSX файлов | 80 |
+| Прямых transport/form/link callsites | 179 |
 | JSX url bindings | 7 |
 | Download forwarding sites | 1 |
 | Callsites с динамическим URL | 83 |
@@ -15,7 +15,7 @@ GO-314 — воспроизводимый аудит вызовов, не при
 
 | Семейство | Go HTTP | Подтверждённый уровень | Открытая часть | Ссылки |
 |---|---|---|---|---|
-| session | partial | Go HTTP/session/roles + browser | Полный JS→Go HTTP golden и отрицательные контракты остальных write routes; внешний HTTPS/proxy отдельно. | [TestLoginSessionAndLogout](../../internal/httpapi/auth_routes_test.go), [TestNoImplicitSuccessForUnknownRoutes](../../internal/httpapi/handler_test.go), [TestTelegramLoginHTTP](../../internal/httpapi/telegram_login_routes_test.go) |
+| session | partial | Go HTTP/session/roles + browser | Полный JS→Go HTTP golden и отрицательные контракты остальных write routes; внешний HTTPS/proxy отдельно. | [TestLoginSessionAndLogout](../../internal/httpapi/auth_routes_test.go), [TestNoImplicitSuccessForUnknownRoutes](../../internal/httpapi/handler_test.go), [TestTelegramLoginHTTP](../../internal/httpapi/telegram_login_routes_test.go), [TestUserDirectoryRoutesRequireAdmin](../../internal/httpapi/user_directory_routes_test.go) |
 | catalog | partial | Source pure normalization/search + required readonly SQL/HTTP acceptance | GO-030: согласованный snapshot и полная GO-009 остаются открытыми; synthetic SQL/HTTP gate GO-317 принят. | [TestCompanyImportRoute](../../internal/httpapi/company_import_test.go), [TestMariaDBCatalogImportDisposable](../../internal/storage/catalog_import_integration_test.go), [TestCompactRoutesAccessAndContract](../../internal/httpapi/compact_routes_test.go), [TestCompactRoutesFailuresStayPrivate](../../internal/httpapi/compact_routes_test.go), [TestCompanySearchRequiresSessionAndPreservesResponse](../../internal/httpapi/catalog_routes_test.go), [internal/catalog/projection_test.go](../../internal/catalog/projection_test.go), [TestMariaDBCatalogReadSourceDisposable](../../internal/storage/catalog_reads_integration_test.go), [TestMariaDBCatalogReadFailuresDisposable](../../internal/storage/catalog_reads_integration_test.go), [TestMariaDBCatalogReadSnapshotDisposable](../../internal/storage/catalog_read_snapshot_test.go) |
 | crm | partial | Source save normalization + required SQL/HTTP writes | Чтение/полный HTTP golden и связь с source catalog/user flags не объявлены принятыми. | [scripts/check-crm-save-contract.mjs](../../scripts/check-crm-save-contract.mjs), [TestMariaDBCRMFlagHTTPDisposable](../../internal/storage/crm_flags_http_test.go), [TestMariaDBCRMSaveHTTPDisposable](../../internal/storage/crm_save_integration_test.go) |
 | applications | partial | Source create hash + required SQL/HTTP/owner links | Полный UI round-trip и общая JS→Go HTTP response/error matrix остаются GO-013/002. | [scripts/check-creation-contract.mjs](../../scripts/check-creation-contract.mjs), [TestMariaDBApplicationHTTPDisposable](../../internal/storage/application_http_integration_test.go), [TestMariaDBApplicationLinksHTTPDisposable](../../internal/storage/application_owner_links_test.go) |

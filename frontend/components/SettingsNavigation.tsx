@@ -4,11 +4,13 @@ import { settingsSections } from '../features/settings/sections';
 
 export function SettingsNavigation({
   admin,
+  canManageUsers,
   active,
   tab,
   onSelect,
 }: {
   admin: boolean;
+  canManageUsers?: boolean;
   active: boolean;
   tab: string;
   onSelect: (tab: string) => boolean;
@@ -18,7 +20,7 @@ export function SettingsNavigation({
     trigger = useRef<HTMLButtonElement>(null);
   const focusIndex = useRef<number | null>(null);
   const pointerType = useRef('');
-  const items = settingsSections(admin);
+  const items = settingsSections(admin, canManageUsers);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
