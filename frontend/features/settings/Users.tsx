@@ -7,13 +7,10 @@ interface DirectoryUser {
   login: string;
   name: string;
   role: 'admin' | 'user';
-  phone: string;
-  pendingPhone: string;
 }
 
 interface DirectoryView {
   users: DirectoryUser[];
-  phoneChanges: boolean;
 }
 
 function AddUser() {
@@ -79,68 +76,13 @@ function AddUser() {
   );
 }
 
-function UserCard({
-  user,
-  phoneChanges,
-  lastAdmin,
-}: {
-  user: DirectoryUser;
-  phoneChanges: boolean;
-  lastAdmin: boolean;
-}) {
-  const [phone, setPhone] = useState('');
-  useDirty(!!phone);
-
+function UserCard({ user, lastAdmin }: { user: DirectoryUser; lastAdmin: boolean }) {
   return (
     <article className="settings-card" aria-label={'Пользователь ' + user.login}>
       <h2>{user.name}</h2>
       <p>
         {user.login} · {user.role === 'admin' ? 'Администратор' : 'Пользователь'}
       </p>
-      <p>Номер Telegram: {user.phone || 'не привязан'}</p>
-      {user.pendingPhone && <p>Ожидает подтверждения: {user.pendingPhone}</p>}
-      {phoneChanges && (
-        <ActionForm
-          lockWhileBusy
-          onSubmit={async () => {
-            await mutate('/api/session/users', 'PUT', { login: user.login, phone });
-            setPhone('');
-          }}
-        >
-          {(busy) => (
-            <>
-              <Field label="Новый номер Telegram">
-                <input
-                  className="settings-input"
-                  type="tel"
-                  placeholder="+…"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  maxLength={32}
-                  required
-                />
-              </Field>
-              <button type="submit" className="settings-button" disabled={busy}>
-                Назначить номер для подтверждения
-              </button>
-            </>
-          )}
-        </ActionForm>
-      )}
-      {(user.phone || user.pendingPhone) && (
-        <ActionForm
-          onSubmit={async () => {
-            if (window.confirm('Сбросить номер и завершить Telegram-сеансы пользователя?'))
-              await mutate('/api/session/users', 'PUT', { login: user.login, resetPhone: true });
-          }}
-        >
-          {(busy) => (
-            <button type="submit" className="settings-button secondary" disabled={busy}>
-              Сбросить привязку
-            </button>
-          )}
-        </ActionForm>
-      )}
       <ActionForm
         disabled={lastAdmin}
         onSubmit={async () => {
@@ -172,7 +114,6 @@ export default function Users() {
             <UserCard
               key={user.login}
               user={user}
-              phoneChanges={data.phoneChanges}
               lastAdmin={admins === 1 && user.role === 'admin'}
             />
           ))}

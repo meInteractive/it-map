@@ -16,15 +16,12 @@ type userDirectory interface {
 	List(context.Context, string) ([]auth.DirectoryUser, error)
 	Create(context.Context, string, string, string, string) error
 	Delete(context.Context, string, string) error
-	ManagePhone(context.Context, string, string, []byte, string) error
 }
 
 type directoryInput struct {
-	Login      string `json:"login"`
-	Role       string `json:"role"`
-	Password   string `json:"password"`
-	Phone      string `json:"phone"`
-	ResetPhone bool   `json:"resetPhone"`
+	Login    string `json:"login"`
+	Role     string `json:"role"`
+	Password string `json:"password"`
 }
 
 func userDirectoryHandler(manager *auth.Manager, directory userDirectory) http.HandlerFunc {
@@ -51,11 +48,11 @@ func userDirectoryHandler(manager *auth.Manager, directory userDirectory) http.H
 				replyDirectoryError(w, err)
 				return
 			}
-			jsonReply(w, http.StatusOK, map[string]any{"users": users, "phoneChanges": false})
+			jsonReply(w, http.StatusOK, map[string]any{"users": users})
 			return
 		}
-		if r.Method != http.MethodPost && r.Method != http.MethodDelete && r.Method != http.MethodPut {
-			w.Header().Set("Allow", "GET, POST, PUT, DELETE")
+		if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+			w.Header().Set("Allow", "GET, POST, DELETE")
 			directoryError(w, http.StatusMethodNotAllowed, "Метод не поддерживается.")
 			return
 		}
@@ -80,12 +77,7 @@ func userDirectoryHandler(manager *auth.Manager, directory userDirectory) http.H
 			err = directory.Create(ctx, user.Name, input.Login, input.Role, input.Password)
 		case http.MethodDelete:
 			err = directory.Delete(ctx, user.Name, input.Login)
-		case http.MethodPut:
-			if input.ResetPhone && input.Phone == "" {
-				err = directory.ManagePhone(ctx, user.Name, input.Login, nil, "")
-			} else {
-				err = auth.ErrUserInput
-			}
+
 		}
 		if err != nil {
 			replyDirectoryError(w, err)
@@ -102,9 +94,9 @@ func userDirectoryHandler(manager *auth.Manager, directory userDirectory) http.H
 func replyDirectoryError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrUserInput):
-		directoryError(w, http.StatusBadRequest, "Проверьте логин, роль, пароль или номер телефона.")
+		directoryError(w, http.StatusBadRequest, "Проверьте логин, роль, пароль.")
 	case errors.Is(err, auth.ErrUserConflict):
-		directoryError(w, http.StatusConflict, "Этот логин или номер уже используется.")
+		directoryError(w, http.StatusConflict, "Этот логин уже используется.")
 	case errors.Is(err, auth.ErrLastAdmin):
 		directoryError(w, http.StatusConflict, "Нельзя удалить последнего администратора.")
 	case errors.Is(err, auth.ErrUserForbidden):
