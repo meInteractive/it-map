@@ -2,9 +2,7 @@ package apifyruns
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"time"
 
@@ -16,7 +14,6 @@ var errNoOperation = errors.New("операция Apify ещё не зарезе
 
 type operation struct {
 	Record
-	keyHash    string
 	profile    string
 	generation string
 	createdAt  int64
@@ -41,20 +38,20 @@ func (r Repository) lockOperation(ctx context.Context, v apifysettings.Operation
 	if generation != v.Generation {
 		return fail(apifysettings.ErrGeneration)
 	}
-	token, e := r.Settings.ResolveOperationTx(ctx, tx, v)
-	if e != nil {
-		return fail(e)
-	}
 	var cost sql.NullFloat64
-	e = tx.QueryRowContext(ctx, "SELECT id,state,run_id,dataset_id,account_id,charged_usd,key_hash,profile,generation,created_at FROM apify_runs WHERE generation=? AND operation_key=? FOR UPDATE", v.Generation, key).Scan(&row.ID, &row.State, &row.RunID, &row.DatasetID, &row.AccountID, &cost, &row.keyHash, &row.profile, &row.generation, &row.createdAt)
+	e = tx.QueryRowContext(ctx, "SELECT id,state,run_id,dataset_id,account_id,charged_usd,key_hash,profile,generation,created_at FROM apify_runs WHERE generation=? AND operation_key=? FOR UPDATE", v.Generation, key).Scan(&row.ID, &row.State, &row.RunID, &row.DatasetID, &row.AccountID, &cost, &row.Record.keyHash, &row.profile, &row.generation, &row.createdAt)
 	if errors.Is(e, sql.ErrNoRows) {
 		return fail(errNoOperation)
 	}
 	if e != nil {
 		return fail(ErrStorage)
 	}
-	hash := sha256.Sum256([]byte(token))
-	if row.keyHash != hex.EncodeToString(hash[:]) || row.profile != v.Profile {
+	v.KeyHash = row.Record.keyHash
+	token, e := r.Settings.ResolveOperationTx(ctx, tx, v)
+	if e != nil {
+		return fail(e)
+	}
+	if row.profile != v.Profile || apifysettings.KeyHash(token) != row.Record.keyHash {
 		return fail(apifysettings.ErrChanged)
 	}
 	if cost.Valid {

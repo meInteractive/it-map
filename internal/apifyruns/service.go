@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"itmap/internal/apifysettings"
 	"itmap/internal/integrations/apify"
@@ -136,6 +137,40 @@ func (s Service) Execute(ctx context.Context, v apifysettings.OperationVersion, 
 			return Record{}, err
 		}
 	}
+	if v.Profile != "free" {
+		return s.start(ctx, v, scoped, options)
+	}
+	pool, err := s.Repository.Settings.Rotation(ctx)
+	if err != nil {
+		return Record{}, err
+	}
+	if pool.Revision != v.SettingsRevision {
+		return Record{}, apifysettings.ErrChanged
+	}
+	if len(pool.Keys) == 0 {
+		return s.start(ctx, v, scoped, options)
+	}
+	v.RotationEnabled = true
+	if pool.PrimaryConfigured && pool.PrimaryBlockedUntil <= time.Now().UnixMilli() {
+		row, err := s.start(ctx, v, scoped, options)
+		if !errors.Is(err, errRotateBudget) {
+			return row, err
+		}
+	}
+	for _, key := range pool.Keys {
+		if key.BlockedUntil > time.Now().UnixMilli() {
+			continue
+		}
+		v.KeyHash = key.Hash()
+		row, err := s.start(ctx, v, scoped, options)
+		if !errors.Is(err, errRotateBudget) {
+			return row, err
+		}
+	}
+	return Record{}, ErrBudget
+}
+
+func (s Service) start(ctx context.Context, v apifysettings.OperationVersion, scoped string, options apify.HHOptions) (Record, error) {
 	token, e := s.Repository.Settings.ResolveOperation(ctx, v)
 	if e != nil {
 		return Record{}, e
@@ -146,7 +181,14 @@ func (s Service) Execute(ctx context.Context, v apifysettings.OperationVersion, 
 	}
 	account, e := client.Account(ctx)
 	if e != nil {
-		return Record{}, classifyReadError(e)
+		readErr := classifyReadError(e)
+		if v.RotationEnabled && errors.Is(readErr, ErrReadBudget) {
+			if err := s.Repository.Settings.BlockRotationKey(ctx, v, time.Now(), time.Time{}); err != nil {
+				return Record{}, err
+			}
+			return Record{}, errRotateBudget
+		}
+		return Record{}, readErr
 	}
 	if err := s.checkActive(ctx); err != nil {
 		return Record{}, err
@@ -164,13 +206,19 @@ func (s Service) Execute(ctx context.Context, v apifysettings.OperationVersion, 
 	}
 	reserved, e := s.Repository.Reserve(ctx, v, scoped)
 	if e != nil {
+		if v.RotationEnabled && errors.Is(e, errRotateBudget) {
+			end, _ := time.Parse(time.RFC3339Nano, account.PeriodEnd)
+			if err := s.Repository.Settings.BlockRotationKey(ctx, v, time.Now(), end); err != nil {
+				return Record{}, err
+			}
+		}
 		return Record{}, e
 	}
 	if !reserved.Existing && s.AfterReserve != nil {
 		s.AfterReserve()
 	}
 	if reserved.Existing {
-		row, e = s.Repository.readOperation(ctx, v, scoped)
+		row, e := s.Repository.readOperation(ctx, v, scoped)
 		if e != nil {
 			return Record{}, e
 		}
@@ -182,7 +230,7 @@ func (s Service) Execute(ctx context.Context, v apifysettings.OperationVersion, 
 	if err := s.checkActive(ctx); err != nil {
 		return Record{}, err
 	}
-	row, token, e = s.Repository.claimStart(ctx, v, scoped)
+	row, token, e := s.Repository.claimStart(ctx, v, scoped)
 	if e != nil {
 		return row, e
 	}
@@ -227,6 +275,7 @@ func (s Service) reconcile(ctx context.Context, v apifysettings.OperationVersion
 	if err := validateStoredIdentity(row); err != nil {
 		return row, err
 	}
+	v.KeyHash = row.keyHash
 	token, e := s.Repository.Settings.ResolveOperation(ctx, v)
 	if e != nil {
 		return row, e

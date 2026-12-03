@@ -74,7 +74,7 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		return HHListingProgress{}, apifysettings.ErrDisabled
 	}
 	profile := "free"
-	if !cfg.Profiles[profile].Configured {
+	if !cfg.Profiles[profile].Configured && !cfg.FreeRotationConfigured {
 		profile = "starter"
 		if !cfg.PaidAllowed || !cfg.Profiles[profile].Configured {
 			return HHListingProgress{}, apifysettings.ErrMissing

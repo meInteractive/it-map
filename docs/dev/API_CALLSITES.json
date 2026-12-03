@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 79,
+  "files": 80,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -565,7 +565,7 @@
     {
       "id": "a700cef598cd7540",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 66,
+      "line": 67,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -581,7 +581,7 @@
     {
       "id": "e119cd8c11236b90",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 96,
+      "line": 97,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -597,7 +597,7 @@
     {
       "id": "5a327ec1abad41b8",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 156,
+      "line": 157,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -613,7 +613,7 @@
     {
       "id": "681ccd135d8a836a",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 207,
+      "line": 209,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -629,7 +629,7 @@
     {
       "id": "a31ce83493a38633",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 208,
+      "line": 210,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -645,7 +645,7 @@
     {
       "id": "aac6287bbe74cd46",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 318,
+      "line": 320,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -661,7 +661,7 @@
     {
       "id": "09abb7df931d88f0",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 350,
+      "line": 352,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -677,7 +677,7 @@
     {
       "id": "aac6287bbe74cd46-2",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 378,
+      "line": 380,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -693,13 +693,45 @@
     {
       "id": "97a6926cc087d3be",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 426,
+      "line": 428,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
       "urlExpression": "'/api/apify/settings'",
       "literalFragments": [
         "/api/apify/settings"
+      ],
+      "families": [
+        "apify"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "7e8ea6c78dc63b7c",
+      "file": "frontend/features/settings/ApifyRotation.tsx",
+      "line": 42,
+      "call": "mutate",
+      "method": "PUT",
+      "methodExpression": "'PUT'",
+      "urlExpression": "'/api/apify/rotation'",
+      "literalFragments": [
+        "/api/apify/rotation"
+      ],
+      "families": [
+        "apify"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "28e9bf24491a8061",
+      "file": "frontend/features/settings/ApifyRotation.tsx",
+      "line": 106,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/apify/rotation'",
+      "literalFragments": [
+        "/api/apify/rotation"
       ],
       "families": [
         "apify"
