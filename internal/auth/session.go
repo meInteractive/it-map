@@ -23,27 +23,28 @@ type User struct {
 }
 
 type Manager struct {
-	secret    []byte
-	passwords map[string]string
-	telegram  TelegramSessions
-	directory *Directory
+	secret         []byte
+	passwords      map[string]string
+	external       ExternalSessions
+	externalPrefix string
+	directory      *Directory
 }
 
-type TelegramSessions interface {
+type ExternalSessions interface {
 	Session(context.Context, string, time.Time) (string, bool)
 	Revoke(context.Context, string) error
 }
 
-func (m *Manager) SetTelegramSessions(store TelegramSessions) {
-	m.telegram = store
+func (m *Manager) SetExternalSessions(prefix string, store ExternalSessions) {
+	m.externalPrefix, m.external = prefix, store
 }
 
 func (m *Manager) VerifyContext(ctx context.Context, token string, now time.Time) (User, bool) {
 	if m == nil {
 		return User{}, false
 	}
-	if m.telegram != nil && strings.HasPrefix(token, "tg.") && len(token) == 46 {
-		login, ok := m.telegram.Session(ctx, token, now)
+	if m.external != nil && strings.HasPrefix(token, m.externalPrefix) && len(token) == len(m.externalPrefix)+43 {
+		login, ok := m.external.Session(ctx, token, now)
 		if !ok {
 			return User{}, false
 		}
@@ -65,9 +66,9 @@ func (m *Manager) VerifyContext(ctx context.Context, token string, now time.Time
 	return user, ok && user.Name == name
 }
 
-func (m *Manager) RevokeTelegram(ctx context.Context, token string) error {
-	if m != nil && m.telegram != nil && strings.HasPrefix(token, "tg.") && len(token) == 46 {
-		return m.telegram.Revoke(ctx, token)
+func (m *Manager) RevokeExternalSession(ctx context.Context, token string) error {
+	if m != nil && m.external != nil && strings.HasPrefix(token, m.externalPrefix) && len(token) == len(m.externalPrefix)+43 {
+		return m.external.Revoke(ctx, token)
 	}
 	return nil
 }

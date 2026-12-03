@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -35,15 +34,13 @@ import (
 	"itmap/internal/roles"
 	"itmap/internal/storage"
 	"itmap/internal/tasks"
-	"itmap/internal/telegramlogin"
 	"itmap/internal/vacancies"
+	"itmap/internal/yandexlogin"
 )
 
-func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, telegram *telegramlogin.Service, directory *auth.Directory) http.Handler {
+func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, yandex *yandexlogin.Service, directory *auth.Directory) http.Handler {
 	opts := httpapi.Options{Auth: manager, WebDir: os.Getenv("WEB_DIST_DIR"), HHProfessionalRoles: hhpublic.New()}
-	if telegram != nil {
-		opts.TelegramLogin = telegram
-	}
+	opts.YandexLogin = yandex
 	if directory != nil {
 		opts.UserDirectory = directory
 	}
@@ -205,26 +202,20 @@ func main() {
 		logger.Error("ITMAP_USER_DIRECTORY_ENABLED must be true or false")
 		os.Exit(1)
 	}
-	var telegram *telegramlogin.Service
-	if token := os.Getenv("ITMAP_TELEGRAM_GATEWAY_TOKEN"); token != "" {
-		budget, budgetErr := strconv.Atoi(os.Getenv("ITMAP_TELEGRAM_DAILY_SEND_LIMIT"))
-		if manager == nil || budgetErr != nil {
-			logger.Error("invalid Telegram login configuration")
+	var yandex *yandexlogin.Service
+	clientID, clientSecret, callback := os.Getenv("ITMAP_YANDEX_CLIENT_ID"), os.Getenv("ITMAP_YANDEX_CLIENT_SECRET"), os.Getenv("ITMAP_YANDEX_CALLBACK_URL")
+	if clientID != "" || clientSecret != "" || callback != "" {
+		oauth, configErr := yandexlogin.NewOAuth(clientID, clientSecret, callback)
+		if configErr != nil || manager == nil || database == nil {
+			logger.Error("invalid Yandex ID login configuration")
 			os.Exit(1)
 		}
-		telegram, err = telegramlogin.New(database, telegramlogin.Client{Token: token}, os.Getenv("ITMAP_TELEGRAM_LOGIN_KEY"), budget)
-		if err != nil {
-			logger.Error("invalid Telegram login configuration")
-			os.Exit(1)
-		}
-		if directory != nil {
-			telegram.UseDirectory()
-		}
-		manager.SetTelegramSessions(telegram)
+		yandex = &yandexlogin.Service{DB: database, Provider: oauth}
+		manager.SetExternalSessions(yandexlogin.SessionPrefix, yandex)
 	}
 	addr := cfg.HTTPAddr
 	server := &http.Server{
-		Addr: addr, Handler: httpHandler(logger, database, manager, telegram, directory),
+		Addr: addr, Handler: httpHandler(logger, database, manager, yandex, directory),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second,
 	}

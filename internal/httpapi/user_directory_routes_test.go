@@ -16,7 +16,7 @@ type directoryProbe struct{ operation, actor, target string }
 
 func (p *directoryProbe) List(_ context.Context, actor string) ([]auth.DirectoryUser, error) {
 	p.actor, p.operation = actor, "list"
-	return []auth.DirectoryUser{{Login: "demo", Phone: "•••• 0123"}}, nil
+	return []auth.DirectoryUser{{Login: "demo"}}, nil
 }
 
 func (p *directoryProbe) Create(_ context.Context, actor, target, role, password string) error {
@@ -29,18 +29,13 @@ func (p *directoryProbe) Delete(_ context.Context, actor, target string) error {
 	return nil
 }
 
-func (p *directoryProbe) ManagePhone(_ context.Context, actor, target string, key []byte, suffix string) error {
-	p.actor, p.target, p.operation = actor, target, "phone"
-	return nil
-}
-
 func TestUserDirectoryRoutesRequireAdmin(t *testing.T) {
 	manager, err := auth.NewManager(strings.Repeat("s", 32), map[string]string{"eugene": "synthetic", "demo": "demo synthetic"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	probe := new(directoryProbe)
-	handler := userDirectoryHandler(manager, probe, nil)
+	handler := userDirectoryHandler(manager, probe)
 	request := func(method, login, origin, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "https://itmap.test/api/session/users", strings.NewReader(body))
 		req.Header.Set("Origin", origin)
@@ -78,7 +73,7 @@ func TestUserDirectoryRoutesRequireAdmin(t *testing.T) {
 		t.Fatal("cross-origin delete reached directory")
 	}
 	if got := request("GET", "eugene", "https://itmap.test", ""); got.Code != 200 ||
-		!strings.Contains(got.Body.String(), "•••• 0123") || got.Header().Get("Cache-Control") != "private, no-store" {
+		!strings.Contains(got.Body.String(), `"login":"demo"`) || got.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatal("administrator list unavailable")
 	}
 	if got := request("DELETE", "eugene", "https://itmap.test", `{"login":"demo"}`); got.Code != 200 || probe.operation != "delete" ||

@@ -100,7 +100,7 @@ func LogoutHandler() http.HandlerFunc {
 func logoutHandler(m *auth.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie(auth.CookieName); err == nil {
-			if err = m.RevokeTelegram(r.Context(), cookie.Value); err != nil {
+			if err = m.RevokeExternalSession(r.Context(), cookie.Value); err != nil {
 				jsonReply(w, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось завершить сеанс. Повторите попытку."})
 				return
 			}

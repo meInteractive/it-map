@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react';
 import type { Session } from '../../../shared/contracts';
 import { Heading, ActionForm } from '../../components/Common';
 import { CalendarCard } from '../tasks/Tasks';
-import { TelegramProfile } from '../../components/TelegramLogin';
+import { YandexProfile } from '../../components/YandexLogin';
 import { Resume, Prompts } from './Profile';
 import { ExportCard, ImportCard, BackupRestore } from './Transfer';
 import { exportHelp, TransferFormatHelp } from './TransferHelp';
@@ -88,11 +88,11 @@ export default function Settings({
                   </a>
                 </div>
               </article>
+              <YandexProfile />
               <div className="settings-group-heading">
                 <h2>Интеграции</h2>
                 <p>Подключения к внешним сервисам для задач и напоминаний.</p>
               </div>
-              <TelegramProfile />
               <CalendarCard />
               {user.isAdmin && (
                 <>

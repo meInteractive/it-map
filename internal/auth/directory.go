@@ -10,8 +10,6 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"golang.org/x/crypto/bcrypt"
-
-	"itmap/internal/telegramlogin"
 )
 
 var (
@@ -30,11 +28,9 @@ type Directory struct {
 }
 
 type DirectoryUser struct {
-	Login        string `json:"login"`
-	Name         string `json:"name"`
-	Role         string `json:"role"`
-	Phone        string `json:"phone"`
-	PendingPhone string `json:"pendingPhone"`
+	Login string `json:"login"`
+	Name  string `json:"name"`
+	Role  string `json:"role"`
 }
 
 func passwordInput(password string) []byte {
@@ -53,7 +49,7 @@ func (m *Manager) EnableDirectory(ctx context.Context, db *sql.DB) (*Directory, 
 		return nil, ErrDirectory
 	}
 	d := &Directory{db: db, dummy: dummy}
-	tx, initialized, err := d.lock(ctx, false)
+	tx, initialized, err := d.lock(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -102,21 +98,12 @@ func (d *Directory) authenticate(ctx context.Context, login, password string) (U
 	return user, err == nil && match
 }
 
-// Telegram mutations acquire the existing Telegram lock before locking the
-// directory. Confirmation of a phone uses the same order.
-func (d *Directory) lock(ctx context.Context, telegram bool) (*sql.Tx, bool, error) {
+func (d *Directory) lock(ctx context.Context) (*sql.Tx, bool, error) {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, ErrDirectory
 	}
 	var initialized bool
-	if telegram {
-		var id int
-		if tx.QueryRowContext(ctx, "SELECT id FROM telegram_login_lock WHERE id=1 FOR UPDATE").Scan(&id) != nil {
-			tx.Rollback()
-			return nil, false, ErrDirectory
-		}
-	}
 	if tx.QueryRowContext(ctx, "SELECT initialized FROM auth_user_admin_lock WHERE id=1 FOR UPDATE").Scan(&initialized) != nil {
 		tx.Rollback()
 		return nil, false, ErrDirectory
@@ -153,8 +140,7 @@ func (d *Directory) List(ctx context.Context, actor string) ([]DirectoryUser, er
 	if err = adminRole(ctx, tx, actor); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT u.login,u.name,u.role,COALESCE(t.phone_suffix,''),COALESCE(u.pending_phone_suffix,'')
-		FROM auth_users u LEFT JOIN telegram_login_links t ON t.login=u.login WHERE u.active=TRUE ORDER BY u.login`)
+	rows, err := tx.QueryContext(ctx, "SELECT login,name,role FROM auth_users WHERE active=TRUE ORDER BY login")
 	if err != nil {
 		return nil, ErrDirectory
 	}
@@ -162,24 +148,15 @@ func (d *Directory) List(ctx context.Context, actor string) ([]DirectoryUser, er
 	users := []DirectoryUser{}
 	for rows.Next() {
 		var user DirectoryUser
-		if rows.Scan(&user.Login, &user.Name, &user.Role, &user.Phone, &user.PendingPhone) != nil {
+		if rows.Scan(&user.Login, &user.Name, &user.Role) != nil {
 			return nil, ErrDirectory
 		}
-		user.Phone = phoneMask(user.Phone)
-		user.PendingPhone = phoneMask(user.PendingPhone)
 		users = append(users, user)
 	}
 	if rows.Err() != nil || rows.Close() != nil || tx.Commit() != nil {
 		return nil, ErrDirectory
 	}
 	return users, nil
-}
-
-func phoneMask(suffix string) string {
-	if suffix == "" {
-		return ""
-	}
-	return "•••• " + suffix
 }
 
 func (d *Directory) Create(ctx context.Context, actor, login, role, password string) error {
@@ -191,7 +168,7 @@ func (d *Directory) Create(ctx context.Context, actor, login, role, password str
 	if err != nil {
 		return ErrDirectory
 	}
-	tx, _, err := d.lock(ctx, false)
+	tx, _, err := d.lock(ctx)
 	if err != nil {
 		return err
 	}
@@ -212,7 +189,7 @@ func (d *Directory) Create(ctx context.Context, actor, login, role, password str
 
 func (d *Directory) Delete(ctx context.Context, actor, login string) error {
 	login = normalizeLogin(login)
-	tx, _, err := d.lock(ctx, true)
+	tx, _, err := d.lock(ctx)
 	if err != nil {
 		return err
 	}
@@ -237,63 +214,8 @@ func (d *Directory) Delete(ctx context.Context, actor, login string) error {
 			return ErrLastAdmin
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE auth_users SET active=FALSE,password_hash='',pending_phone_key=NULL,pending_phone_suffix=NULL WHERE login=?", login); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE auth_users SET active=FALSE,password_hash='' WHERE login=?", login); err != nil {
 		return ErrDirectory
-	}
-	if err = revokePhone(ctx, tx, login); err != nil {
-		return err
 	}
 	return saveAudit(ctx, tx, actor, login, "delete")
-}
-
-func (d *Directory) ManagePhone(ctx context.Context, actor, login string, key []byte, suffix string) error {
-	login = normalizeLogin(login)
-	if len(key) != 0 && (len(key) != 32 || len(suffix) != 4) {
-		return ErrUserInput
-	}
-	tx, _, err := d.lock(ctx, true)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = adminRole(ctx, tx, actor); err != nil {
-		return err
-	}
-	var exists bool
-	if tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM auth_users WHERE login=? AND active=TRUE)", login).Scan(&exists) != nil {
-		return ErrDirectory
-	}
-	if !exists {
-		return ErrUserMissing
-	}
-	if len(key) == 0 {
-		if _, err = tx.ExecContext(ctx, "UPDATE auth_users SET pending_phone_key=NULL,pending_phone_suffix=NULL WHERE login=?", login); err != nil {
-			return ErrDirectory
-		}
-		if err = revokePhone(ctx, tx, login); err != nil {
-			return err
-		}
-		return saveAudit(ctx, tx, actor, login, "phone_reset")
-	}
-	if tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM telegram_login_links WHERE phone_key=? AND login<>?
-		UNION ALL SELECT 1 FROM auth_users WHERE active=TRUE AND pending_phone_key=? AND login<>?)`, key, login, key, login).Scan(&exists) != nil {
-		return ErrDirectory
-	}
-	if exists {
-		return ErrUserConflict
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE auth_users SET pending_phone_key=?,pending_phone_suffix=? WHERE login=?", key, suffix, login); err != nil {
-		return ErrDirectory
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE telegram_login_attempts SET superseded=TRUE,phone_cipher=NULL,request_id=NULL WHERE login=? AND purpose='bind' AND spent=FALSE", login); err != nil {
-		return ErrDirectory
-	}
-	return saveAudit(ctx, tx, actor, login, "phone_propose")
-}
-
-func revokePhone(ctx context.Context, tx *sql.Tx, login string) error {
-	if err := telegramlogin.RevokeLinkTx(ctx, tx, login); err != nil {
-		return ErrDirectory
-	}
-	return nil
 }
