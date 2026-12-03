@@ -231,7 +231,9 @@ export interface VacancyRelevancePreview {
   base: number;
   preference: number;
   appliedSimilarity: number;
+  appliedPoints: number;
   hiddenSimilarity: number;
+  hiddenPoints: number;
   soft: number;
   skillPenalty: number;
   adjustment: number | null;

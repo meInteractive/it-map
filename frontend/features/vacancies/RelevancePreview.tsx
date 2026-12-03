@@ -56,6 +56,14 @@ export default function RelevancePreview({ id }: { id: number }) {
             {(
               [
                 [`Пожелания (до +${100 - result.resumeWeight})`, result.preference],
+                [
+                  `Сходство с откликами (${numberFormat.format(result.appliedSimilarity * 100)}%)`,
+                  result.appliedPoints,
+                ],
+                [
+                  `Сходство со скрытыми (${numberFormat.format(result.hiddenSimilarity * 100)}%)`,
+                  result.hiddenPoints,
+                ],
                 ['Мягкие исключения', result.soft],
                 ['Подтверждённый пробел в навыке', result.skillPenalty],
               ] as const
@@ -72,11 +80,6 @@ export default function RelevancePreview({ id }: { id: number }) {
               </div>
             )}
           </dl>
-          <p>
-            Сходство с историей, без влияния на балл: отклики —{' '}
-            {numberFormat.format(result.appliedSimilarity * 100)}%, скрытия —{' '}
-            {numberFormat.format(result.hiddenSimilarity * 100)}%.
-          </p>
         </div>
       )}
     </section>
