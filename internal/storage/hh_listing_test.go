@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"itmap/internal/apifyruns"
 	"itmap/internal/apifysettings"
 	"itmap/internal/integrations/apify"
 	"itmap/internal/parser"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strings"
@@ -125,6 +127,10 @@ func hhScanItem(id int, title string) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"title":%q,"url":"https://hh.ru/vacancy/%d?utm_source=ci","vacancy_id":%d,"employer_id":456,"location":"Москва","date_posted":%q}`, title, id, id, posted))
 }
 func hhScanFixture(t *testing.T, p *hhScanProvider) (apifyRuntimeFixture, *schedulerFixture, *parser.JobLease, parser.HHListingExecutor) {
+	return hhScanFixtureForTransport(t, p, false)
+}
+
+func hhScanFixtureForTransport(t *testing.T, p *hhScanProvider, rss bool) (apifyRuntimeFixture, *schedulerFixture, *parser.JobLease, parser.HHListingExecutor) {
 	t.Helper()
 	f := openApifyRuntimeFixture(t)
 	s := billingFixture(t)
@@ -139,12 +145,61 @@ func hhScanFixture(t *testing.T, p *hhScanProvider) (apifyRuntimeFixture, *sched
 		}
 	})
 	run := s.begin("CI HH scan")
-	s.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,payload,priority,run_after,created_at,updated_at) VALUES('CI_HH_SCAN',?,'CI_HH_SCAN','scan_source',991302,'hh','{"companyId":999,"sourceUrl":"https://ci.invalid"}',90,0,0,0)`, s.repo.Generation)
+	payload := `{"companyId":999,"sourceUrl":"https://ci.invalid"}`
+	if rss {
+		s.exec(`UPDATE app_catalog SET data_json=REPLACE(data_json,'employer/456','employer/3529') WHERE id=1`)
+		saved, err := f.repo.Settings.SaveHHSource(f.ctx, f.v.Generation, 991302, apifysettings.HHSourceInput{
+			SourceURL: "https://hh.ru/employer/3529", Enabled: true, Revision: 1, Config: json.RawMessage(`{"hhTransport":"rss"}`),
+		})
+		if err != nil || !saved.UsesRSS() {
+			t.Fatal("could not select RSS", err)
+		}
+		payload = `{"hhTransport":"rss","sourceRevision":2,"sourceUrl":"https://hh.ru/employer/3529"}`
+	}
+	s.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,payload,priority,run_after,created_at,updated_at) VALUES('CI_HH_SCAN',?,'CI_HH_SCAN','scan_source',991302,'hh',?,90,0,0,0)`, s.repo.Generation, payload)
 	lease := schedulerRequireLease(t, s, run, "CI_HH_SCAN")
 	runtime := apifyruns.Service{Repository: f.repo, NewClient: func(string) (apifyruns.Provider, error) { return p, nil }}
 	return f, s, lease, parser.HHListingExecutor{Settings: apifysettings.NewRepository(s.db, "CI_SECRET"), Runtime: runtime, Owner: "CI_OWNER"}
 }
+
+type hhRSSRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f hhRSSRoundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
 func TestMariaDBHHListingDisposable(t *testing.T) {
+	t.Run("RSS uses the three day window and skips Apify", func(t *testing.T) {
+		provider := &hhScanProvider{}
+		f, s, lease, listing := hhScanFixtureForTransport(t, provider, true)
+		now := time.Now()
+		calls := 0
+		listing.RSSClient = &http.Client{Transport: hhRSSRoundTrip(func(req *http.Request) (*http.Response, error) {
+			calls++
+			q := req.URL.Query()
+			if req.Method != "GET" || req.URL.Host != "hh.ru" || req.URL.Path != "/search/vacancy/rss" ||
+				q.Get("employer_id") != "3529" || q.Get("area") != "1" || q.Get("search_period") != "3" ||
+				q.Get("limit") != "200" || !reflect.DeepEqual(q["professional_role"], []string{"36", "107"}) {
+				t.Fatal("unexpected RSS request", req.URL)
+			}
+			item := func(id int, published string) string {
+				return fmt.Sprintf("<item><title>CI role</title><link>https://hh.ru/vacancy/%d</link><pubDate>%s</pubDate></item>", id, published)
+			}
+			feed := "<rss><channel>" + item(31415, now.Add(-time.Hour).Format(time.RFC3339Nano)) +
+				item(31416, now.Add(-4*24*time.Hour).Format(time.RFC3339Nano)) +
+				item(31417, "invalid") + item(31415, now.Add(-time.Hour).Format(time.RFC3339Nano)) + "</channel></rss>"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(feed))}, nil
+		})}
+		first, err := listing.Execute(f.ctx, lease)
+		if err != nil || !first.Done || first.Created != 1 || first.Candidates != 1 || first.OutsideDateWindow != 1 || first.Quarantined != 1 {
+			t.Fatalf("RSS scan result %+v: %v", first, err)
+		}
+		if _, err := listing.Execute(f.ctx, lease); err != nil || calls != 1 || provider.starts != 0 || provider.accounts != 0 {
+			t.Fatal("saved RSS scan repeated network work or called Apify", err)
+		}
+		if s.count("SELECT COUNT(*) FROM parser_candidate_intakes WHERE parser='http' AND source_id='hh'") != 1 ||
+			s.count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='classify_title'") != 1 {
+			t.Fatal("expected one HTTP intake and one downstream job")
+		}
+	})
 	t.Run("missing or unmapped roles never start an Actor", func(t *testing.T) {
 		p := &hhScanProvider{rows: [][]json.RawMessage{{hhScanItem(123, "CI_TITLE")}}}
 		f, s, lease, listing := hhScanFixture(t, p)

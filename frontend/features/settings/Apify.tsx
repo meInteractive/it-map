@@ -302,11 +302,14 @@ interface HHSource {
   enabled: boolean;
   supported: boolean;
   revision: number;
-  config: unknown;
+  rssAvailable?: boolean;
+  config: { hhTransport?: 'rss' | 'apify' };
 }
 function HHSourceForm({ source }: { source: HHSource }) {
   const [enabled, setEnabled] = useState(source.enabled);
-  useDirty(enabled !== source.enabled);
+  const savedTransport = source.config.hhTransport ?? 'apify';
+  const [transport, setTransport] = useState(savedTransport);
+  useDirty(enabled !== source.enabled || transport !== savedTransport);
   return (
     <article className="settings-card">
       <h4>{source.companyName}</h4>
@@ -322,7 +325,10 @@ function HHSourceForm({ source }: { source: HHSource }) {
             sourceUrl: source.url,
             enabled,
             revision: source.revision,
-            config: source.config,
+            config:
+              transport === savedTransport
+                ? source.config
+                : { ...source.config, hhTransport: transport },
           });
         }}
       >
@@ -337,6 +343,23 @@ function HHSourceForm({ source }: { source: HHSource }) {
               />{' '}
               Источник HH включён
             </label>
+            {source.rssAvailable && (
+              <>
+                <Field label="Получение списка вакансий">
+                  <select
+                    className="settings-input"
+                    value={transport}
+                    onChange={(event) =>
+                      setTransport(event.target.value === 'rss' ? 'rss' : 'apify')
+                    }
+                  >
+                    <option value="apify">Apify</option>
+                    <option value="rss">RSS HH</option>
+                  </select>
+                </Field>
+                {transport === 'rss' && <p>Пилот для Сбера. Москва, роли IT Manager, 3 суток.</p>}
+              </>
+            )}
             <button className="settings-button" disabled={busy || (!source.supported && enabled)}>
               Сохранить источник HH
             </button>
@@ -349,10 +372,11 @@ function HHSourceForm({ source }: { source: HHSource }) {
     </article>
   );
 }
-function HHSources() {
+function HHSources({ pilotOnly = false }: { pilotOnly?: boolean }) {
   const q = useApi<{ sources: HHSource[] }>('/api/apify/hh-sources');
   const [confirmed, setConfirmed] = useState<number>();
-  const ready = (q.data?.sources ?? []).filter(
+  const sources = (q.data?.sources ?? []).filter((source) => !pilotOnly || source.rssAvailable);
+  const ready = (pilotOnly ? [] : sources).filter(
     (source) => source.revision === 0 && source.supported && !source.enabled,
   );
   return (
@@ -360,7 +384,7 @@ function HHSources() {
       <State loading={!q.data && q.loading} error={q.error}>
         {q.data && (
           <>
-            {q.data.sources.length === 0 && (
+            {!pilotOnly && sources.length === 0 && (
               <p>Нет заполненных HH-источников компаний в текущей области парсинга.</p>
             )}
             {(ready.length > 0 || confirmed !== undefined) && (
@@ -407,10 +431,12 @@ function HHSources() {
                 )}
               </>
             )}
-            {q.data.sources.length > 0 && (
+            {sources.length > 0 && (
               <details>
-                <summary>Источники HH компаний</summary>
-                {q.data.sources.map((source) => (
+                <summary>
+                  {pilotOnly ? 'Источник списка HH для Сбера' : 'Источники HH компаний'}
+                </summary>
+                {sources.map((source) => (
                   <HHSourceForm
                     key={source.companyId + ':' + source.revision + ':' + source.url}
                     source={source}
@@ -440,7 +466,7 @@ export default function ApifySettings() {
               {q.data.enabled ? 'Сбор включён' : 'Сбор выключен'} · Starter{' '}
               {q.data.paidAllowed ? 'разрешён' : 'не разрешён'}
             </p>
-            {!catalogSources && <HHSources />}
+            <HHSources pilotOnly={catalogSources} />
             <ApifyBudgets />
             <TargetHH />
             <details>

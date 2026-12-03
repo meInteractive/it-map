@@ -135,7 +135,7 @@ func readClaimView(ctx context.Context, tx *sql.Tx, generation string, includeSc
 		}
 		if strings.HasPrefix(id, "go399:") {
 			var c hhListingCursor
-			if json.Unmarshal(raw, &c) == nil && c.Version == 1 && c.Page >= 0 && c.Page < 100 {
+			if json.Unmarshal(raw, &c) == nil && c.Version == 1 && c.Profile != "rss" && c.Page >= 0 && c.Page < 100 {
 				page = strconv.FormatInt(c.Page, 10)
 				// Ключ в apify_runs — go398:SHA(input), а не строка listing:...
 				for _, n := range []int64{c.Page, c.Page - 1} {
@@ -185,6 +185,9 @@ func claimEligible(job Job, now int64, settings Settings, options ClaimOptions, 
 	}
 	if options.VerifiedHHOnly && hh && job.CandidateID != nil && (job.CompanyID == nil || !view.verifiedHH[hhCandidateKey{*job.CompanyID, *job.CandidateID}]) {
 		return false, false, nil
+	}
+	if isHHRSSJob(job) {
+		return !options.DeferredApifyOnly && options.HHScanPhase != "reconcile", false, nil
 	}
 	if options.DeferredApifyOnly && (!hh || job.Type != "scan_source" || (job.ReasonCode != "apify_busy" && job.ReasonCode != "apify_budget") || job.RunAfter > now-300000) {
 		return false, false, nil

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"time"
 
@@ -45,6 +46,7 @@ type HHListingExecutor struct {
 	Runtime        HHListingRuntime
 	Owner          string
 	Handoff        *CandidateHandoff
+	RSSClient      *http.Client
 	ResumePrevious bool
 }
 
@@ -65,6 +67,12 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 	source, err := e.Settings.ReadHHSource(ctx, *job.CompanyID)
 	if err != nil {
 		return HHListingProgress{}, err
+	}
+	if source.UsesRSS() || isHHRSSJob(job) {
+		if !source.UsesRSS() || !isHHRSSJob(job) || e.ResumePrevious {
+			return HHListingProgress{}, ErrHHListingChanged
+		}
+		return e.executeHHRSS(ctx, lease, source)
 	}
 	cfg, err := e.Settings.Read(ctx)
 	if err != nil {
@@ -253,7 +261,7 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 				}
 				var id int64
 				var created, imported bool
-				id, created, imported, err = saveHHListingCandidate(ctx, tx, job, name, cur.Operation.SourceURL, item)
+				id, created, imported, err = saveHHListingCandidate(ctx, tx, job, name, cur.Operation.SourceURL, item, "apify")
 				if err == nil {
 					if err = next.rememberCandidate(id); err != nil {
 						return err
