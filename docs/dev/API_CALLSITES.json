@@ -581,7 +581,7 @@
     {
       "id": "e119cd8c11236b90",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 97,
+      "line": 98,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -597,7 +597,7 @@
     {
       "id": "5a327ec1abad41b8",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 157,
+      "line": 158,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -613,7 +613,7 @@
     {
       "id": "681ccd135d8a836a",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 209,
+      "line": 210,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -629,7 +629,7 @@
     {
       "id": "a31ce83493a38633",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 210,
+      "line": 211,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -645,7 +645,7 @@
     {
       "id": "aac6287bbe74cd46",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 320,
+      "line": 321,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -661,7 +661,7 @@
     {
       "id": "09abb7df931d88f0",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 352,
+      "line": 353,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -677,7 +677,7 @@
     {
       "id": "aac6287bbe74cd46-2",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 380,
+      "line": 381,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -693,7 +693,7 @@
     {
       "id": "97a6926cc087d3be",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 428,
+      "line": 429,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -709,7 +709,7 @@
     {
       "id": "7e8ea6c78dc63b7c",
       "file": "frontend/features/settings/ApifyRotation.tsx",
-      "line": 42,
+      "line": 49,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -725,7 +725,23 @@
     {
       "id": "28e9bf24491a8061",
       "file": "frontend/features/settings/ApifyRotation.tsx",
-      "line": 106,
+      "line": 118,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/apify/rotation'",
+      "literalFragments": [
+        "/api/apify/rotation"
+      ],
+      "families": [
+        "apify"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "28e9bf24491a8061-2",
+      "file": "frontend/features/settings/ApifyRotation.tsx",
+      "line": 136,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
