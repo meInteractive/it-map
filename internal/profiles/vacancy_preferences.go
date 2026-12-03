@@ -2,7 +2,9 @@ package profiles
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -78,11 +80,43 @@ type VacancyHistory struct {
 }
 
 func (r Repository) RecentVacancyHistory(ctx context.Context, user string, exclude int64) (VacancyHistory, error) {
-	history := VacancyHistory{Applications: []string{}, Hidden: []string{}}
 	if r.DB == nil || user == "" {
-		return history, ErrUnavailable
+		return VacancyHistory{}, ErrUnavailable
 	}
-	rows, err := r.DB.QueryContext(ctx, `
+	return readVacancyHistory(ctx, r.DB, user, exclude)
+}
+
+type vacancyHistoryQuery interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+type RelevanceSignals struct {
+	Preferences string
+	Revision    int64
+	History     VacancyHistory
+}
+
+// ReadRelevanceSignals читает личные данные в той же транзакции, что и снимок оценки.
+func ReadRelevanceSignals(ctx context.Context, q interface {
+	vacancyHistoryQuery
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, user string, vacancyID int64) (RelevanceSignals, error) {
+	var signals RelevanceSignals
+	query := "SELECT resume_md,revision FROM user_profiles WHERE user_name=?"
+	if _, locked := q.(*sql.Tx); locked {
+		query += " FOR UPDATE"
+	}
+	err := q.QueryRowContext(ctx, query, vacancyPreferencesKey(user)).Scan(&signals.Preferences, &signals.Revision)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return RelevanceSignals{}, err
+	}
+	signals.History, err = readVacancyHistory(ctx, q, user, vacancyID)
+	return signals, err
+}
+
+func readVacancyHistory(ctx context.Context, q vacancyHistoryQuery, user string, exclude int64) (VacancyHistory, error) {
+	history := VacancyHistory{Applications: []string{}, Hidden: []string{}}
+	rows, err := q.QueryContext(ctx, `
 		WITH hidden AS (
 			SELECT vacancy_id,MAX(updated_at) AS recent FROM company_vacancy_user_state
 			WHERE user_name=? AND hidden=1 AND vacancy_id<>? GROUP BY vacancy_id

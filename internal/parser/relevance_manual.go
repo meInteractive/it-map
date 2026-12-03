@@ -29,10 +29,12 @@ type manualRelevanceInput struct {
 	generation, snapshot, title, body, resume, prompt string
 	from, to                                          sql.NullInt64
 	config                                            profiles.ModelInput
+	signals                                           *profiles.RelevanceSignals
 }
 
 type relevanceQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 func readManualRelevance(ctx context.Context, q relevanceQuery, user string, id int64) (manualRelevanceInput, error) {
@@ -58,6 +60,13 @@ func readManualRelevance(ctx context.Context, q relevanceQuery, user string, id 
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrManualRelevanceMissing
 	}
+	if err == nil && supportsPersonalRelevance(v.prompt) {
+		signals, readErr := profiles.ReadRelevanceSignals(ctx, q, user, id)
+		if readErr != nil {
+			return v, readErr
+		}
+		v.signals = &signals
+	}
 	return v, err
 }
 
@@ -69,7 +78,7 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
-	req, err := prepareRelevanceRequest(input.prompt, input.resume, input.title, input.body, nullableInt(input.from), nullableInt(input.to))
+	req, err := prepareRelevanceRequest(input.prompt, input.resume, input.title, input.body, nullableInt(input.from), nullableInt(input.to), input.signals)
 	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
@@ -96,7 +105,11 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 		return nil
 	}
 	req.CheckActive = func(ctx context.Context) error { return check(ctx, s.DB) }
-	fingerprint, err := canonicalHash([]any{input.generation, user, id, input.snapshot})
+	snapshot := []any{input.generation, user, id, input.snapshot}
+	if input.signals != nil {
+		snapshot = append(snapshot, input.signals)
+	}
+	fingerprint, err := canonicalHash(snapshot)
 	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
@@ -109,7 +122,7 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	if !valid || billing.receipt == 0 {
 		return ManualRelevanceResult{}, ErrSnapshotInvalid
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
@@ -162,7 +175,7 @@ func (b *manualAIBilling) Run(ctx context.Context, request json.RawMessage, work
 		}
 		return work(ctx)
 	}
-	tx, err := b.db.BeginTx(ctx, nil)
+	tx, err := b.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return nil, err
 	}

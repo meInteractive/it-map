@@ -11,6 +11,7 @@ import (
 	"itmap/internal/httpapi"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -20,14 +21,19 @@ import (
 )
 
 type relevanceRunner struct {
-	calls   int
-	after   func()
-	failure error
+	calls          int
+	after          func()
+	failure        error
+	checkState     func(any)
+	skipFinalCheck bool
 }
 
 func (r *relevanceRunner) Automatic(ctx context.Context, req aiproviders.GenerationRequest, cfg profiles.ModelInput, bill aiproviders.Billing) (aiproviders.AIResult, error) {
 	if req.Task != "relevance" || cfg.Provider != "openrouter" || cfg.OpenRouterModel != "jev" || req.MaxTokens != 4096 {
 		return aiproviders.AIResult{}, errors.New("CI wrong relevance request")
+	}
+	if r.checkState != nil {
+		r.checkState(req.State)
 	}
 	if req.CheckActive != nil {
 		if err := req.CheckActive(ctx); err != nil {
@@ -48,7 +54,7 @@ func (r *relevanceRunner) Automatic(ctx context.Context, req aiproviders.Generat
 	if err != nil {
 		return aiproviders.AIResult{}, err
 	}
-	if req.CheckActive != nil {
+	if !r.skipFinalCheck && req.CheckActive != nil {
 		if err = req.CheckActive(ctx); err != nil {
 			return aiproviders.AIResult{}, err
 		}
@@ -62,7 +68,7 @@ func (r *relevanceRunner) Automatic(ctx context.Context, req aiproviders.Generat
 	return aiproviders.AIResult{Model: aiproviders.JEVModelID, Message: aiproviders.Message{Content: content}, Usage: json.RawMessage(`{"cost":0.001}`)}, nil
 }
 
-func hhRelevanceFixture(t *testing.T) (*schedulerFixture, *parser.JobLease, int64, int64) {
+func hhRelevanceFixture(t *testing.T, setup ...func(*schedulerFixture)) (*schedulerFixture, *parser.JobLease, int64, int64) {
 	t.Helper()
 	s, importLease, candidate, importer := hhImportFixture(t)
 	for _, q := range []string{"SELECT COUNT(*) FROM user_profiles WHERE user_name='CI_OWNER'", "SELECT COUNT(*) FROM system_prompts WHERE kind='relevance'", "SELECT COUNT(*) FROM prompt_model_settings WHERE kind='relevance'", "SELECT COUNT(*) FROM openrouter_settings"} {
@@ -81,6 +87,9 @@ func hhRelevanceFixture(t *testing.T) (*schedulerFixture, *parser.JobLease, int6
 			}
 		}
 	})
+	for _, prepare := range setup {
+		prepare(s)
+	}
 	imported, err := importer.Execute(s.ctx, importLease)
 	if err != nil {
 		t.Fatal("import before relevance", err)
@@ -103,6 +112,57 @@ func hhRelevanceFixture(t *testing.T) (*schedulerFixture, *parser.JobLease, int6
 }
 
 func TestMariaDBHHRelevanceDisposable(t *testing.T) {
+	for _, manual := range []bool{false, true} {
+		name := "automatic"
+		if manual {
+			name = "manual"
+		}
+		t.Run(name+" personal input rejects an outdated response", func(t *testing.T) {
+			s, lease, _, vacancy := hhRelevanceFixture(t, func(s *schedulerFixture) {
+				s.exec("UPDATE system_prompts SET markdown='CI vacancyPreferencesMd prompt' WHERE kind='relevance'")
+				s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('vacancy-preferences:CI_OWNER','CI career goals',1),('vacancy-preferences:CI_OTHER','CI other goals',1)")
+				t.Cleanup(func() {
+					s.exec("DELETE FROM company_vacancy_user_state WHERE vacancy_id=991399")
+					s.exec("DELETE FROM company_vacancies WHERE id=991399")
+					s.exec("DELETE FROM company_crm WHERE company_name='CI GO435 History'")
+					s.exec("DELETE FROM user_profiles WHERE user_name IN ('vacancy-preferences:CI_OWNER','vacancy-preferences:CI_OTHER')")
+					s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance'")
+				})
+				s.exec("INSERT INTO company_crm(company_name) VALUES('CI GO435 History')")
+				s.exec("INSERT INTO company_vacancies(id,company_name,url,title,description_md) VALUES(991399,'CI GO435 History','https://example.test/relevance-history','CI hidden title','CI private description')")
+				s.exec("INSERT INTO company_vacancy_user_state(user_name,vacancy_id,hidden) VALUES('CI_OWNER',991399,1)")
+			})
+			runner := &relevanceRunner{
+				skipFinalCheck: true,
+				checkState: func(raw any) {
+					state, ok := raw.(map[string]any)
+					if !ok || state["vacancyPreferencesMd"] != "CI career goals" ||
+						!reflect.DeepEqual(state["recentAppliedVacancyTitles"], []string{}) ||
+						!reflect.DeepEqual(state["recentHiddenVacancyTitles"], []string{"CI hidden title"}) {
+						t.Fatal("incorrect personal relevance input")
+					}
+				},
+				after: func() {
+					if manual {
+						s.exec("UPDATE user_profiles SET revision=revision+1 WHERE user_name='vacancy-preferences:CI_OWNER'")
+					} else {
+						s.exec("UPDATE company_vacancy_user_state SET hidden=0 WHERE user_name='CI_OWNER' AND vacancy_id=991399")
+					}
+				},
+			}
+			var err error
+			if manual {
+				_, err = (parser.ManualRelevanceService{DB: s.db, Generator: runner}).Recalculate(s.ctx, "CI_OWNER", vacancy)
+			} else {
+				_, err = (parser.AIStageDispatcher{Owner: "CI_OWNER", Generator: runner}).Execute(s.ctx, lease)
+			}
+			if !errors.Is(err, parser.ErrRelevanceChanged) || runner.calls != 1 ||
+				s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='CI_OWNER' AND vacancy_id=? AND relevance IS NOT NULL", vacancy) != 0 {
+				t.Fatal("personal relevance snapshot was not checked", err)
+			}
+		})
+	}
+
 	t.Run("manual button refreshes only the signed-in user's score", func(t *testing.T) {
 		s, _, _, vacancy := hhRelevanceFixture(t)
 		s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('Demo','CI manual resume',1)")
