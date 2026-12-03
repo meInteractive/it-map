@@ -59,7 +59,7 @@ export default function RelevancePreview({ id }: { id: number }) {
                 ['Похожие отклики', result.applied],
                 ['Похожие скрытия', result.hidden],
                 ['Мягкие исключения', result.soft],
-                ['Ограничение за обязательный навык', result.skillCap],
+                ['Подтверждённый пробел в навыке', result.skillPenalty],
               ] as const
             ).map(([name, value]) => (
               <div key={name}>
@@ -67,6 +67,12 @@ export default function RelevancePreview({ id }: { id: number }) {
                 <dd>{contributionFormat.format(value)}</dd>
               </div>
             ))}
+            {result.adjustment != null && (
+              <div>
+                <dt>Итоговая поправка с учётом ограничений</dt>
+                <dd>{contributionFormat.format(result.adjustment)}</dd>
+              </div>
+            )}
           </dl>
         </div>
       )}

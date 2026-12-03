@@ -225,7 +225,8 @@ export interface VacancyRelevancePreview {
   applied: number;
   hidden: number;
   soft: number;
-  skillCap: number;
+  skillPenalty: number;
+  adjustment: number | null;
   score: number | null;
   excluded: boolean;
 }

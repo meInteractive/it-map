@@ -6,7 +6,7 @@ import (
 )
 
 func TestSyntheticComparison(t *testing.T) {
-	want := [][2]int{{77, 86}, {49, 49}, {70, 71}, {}, {61, 61}, {80, 80}}
+	want := [][2]int{{77, 84}, {55, 64}, {70, 71}, {}, {61, 61}, {80, 80}}
 	for i, example := range examples {
 		t.Run(example.name, func(t *testing.T) {
 			for j, profile := range profiles {

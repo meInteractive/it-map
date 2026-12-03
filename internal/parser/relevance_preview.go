@@ -72,7 +72,7 @@ func (s ManualRelevanceService) Preview(ctx context.Context, user string, id int
 	out.Preview = relevance.Evaluate(relevance.Signals{
 		Base: factors.ResumeFit, Preference: factors.PreferenceMatch, Applied: factors.AppliedSimilarity,
 		Hidden: factors.HiddenSimilarity, Soft: factors.SoftExclusion,
-		ConfirmedExclusion: factors.ConfirmedExclusion, MissingRequiredSkill: factors.MissingRequiredSkill,
+		ConfirmedExclusion: factors.ConfirmedExclusion, ConfirmedSkillGap: factors.ConfirmedSkillGap,
 	}, relevance.ProfileA())
 	return out, nil
 }
