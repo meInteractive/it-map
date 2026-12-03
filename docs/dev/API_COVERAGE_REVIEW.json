@@ -16,8 +16,8 @@
           "symbol": "TestNoImplicitSuccessForUnknownRoutes"
         },
         {
-          "file": "internal/httpapi/telegram_login_routes_test.go",
-          "symbol": "TestTelegramLoginHTTP"
+          "file": "internal/httpapi/yandex_login_routes_test.go",
+          "symbol": "TestYandexCallbackRequiresBrowserState"
         },
         {
           "file": "internal/httpapi/user_directory_routes_test.go",
@@ -901,7 +901,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "1244610e4a2dd9d5333a1458a057e15b9e79411c57699bc42f57695c6dad4bf7",
+    "internal/httpapi/handler.go": "41499f4868fecf69914c16a6a92f728500b69582aa733731c83fe5186376462a",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

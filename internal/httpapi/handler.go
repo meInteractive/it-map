@@ -13,6 +13,7 @@ import (
 	"itmap/internal/catalog"
 	"itmap/internal/integrations/googlecalendar"
 	"itmap/internal/legacycrypto"
+	"itmap/internal/yandexlogin"
 )
 
 // DBChecker is only used to verify the active DB connection; the readiness gate
@@ -37,7 +38,7 @@ func NewHandlerWithWeb(logger *slog.Logger, webDir string, database ...DBChecker
 // Options wires auth and DB functionality independently during migration.
 type Options struct {
 	UserDirectory           userDirectory
-	TelegramLogin           telegramLoginService
+	YandexLogin             *yandexlogin.Service
 	WebDir                  string
 	DB                      DBChecker
 	Auth                    *auth.Manager
@@ -147,8 +148,13 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 	if opts.Auth != nil {
 		mux.HandleFunc("POST /auth", loginHandler(opts.Auth, opts.WebDir))
 		mux.HandleFunc("GET /logout", logoutHandler(opts.Auth))
-		mux.HandleFunc("/api/session/telegram", telegramLoginHandler(opts.Auth, opts.TelegramLogin))
-		mux.HandleFunc("/api/session/users", userDirectoryHandler(opts.Auth, opts.UserDirectory, opts.TelegramLogin))
+		yandex := yandexLoginHandler(opts.Auth, opts.YandexLogin)
+		mux.HandleFunc("GET "+yandexPath, yandex)
+		mux.HandleFunc("POST "+yandexPath, yandex)
+		callback := yandexCallbackHandler(opts.Auth, opts.YandexLogin)
+		mux.HandleFunc("GET "+yandexlogin.CallbackPath, callback)
+		mux.HandleFunc("POST "+yandexlogin.CallbackPath, callback)
+		mux.HandleFunc("/api/session/users", userDirectoryHandler(opts.Auth, opts.UserDirectory))
 		mux.HandleFunc("GET /api/session", SessionHandler(opts.Auth))
 		mux.HandleFunc("/api/classification/settings", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "settings"))
 		mux.HandleFunc("/api/classification/test", manualTitleTestHandler(opts.Auth, opts.ManualTitleTest))

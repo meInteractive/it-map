@@ -37,15 +37,15 @@
       "dynamicURL": false
     },
     {
-      "id": "66405b6fa433b710",
-      "file": "frontend/components/TelegramLogin.tsx",
-      "line": 16,
+      "id": "83ddecc63adb7bd2",
+      "file": "frontend/components/YandexLogin.tsx",
+      "line": 8,
       "call": "request",
       "method": "POST",
       "methodExpression": "'POST'",
-      "urlExpression": "'/api/session/telegram'",
+      "urlExpression": "'/api/session/yandex'",
       "literalFragments": [
-        "/api/session/telegram"
+        "/api/session/yandex"
       ],
       "families": [
         "session"
@@ -53,15 +53,15 @@
       "dynamicURL": false
     },
     {
-      "id": "514c6349d752b738",
-      "file": "frontend/components/TelegramLogin.tsx",
-      "line": 20,
+      "id": "225427aaba0a2ce2",
+      "file": "frontend/components/YandexLogin.tsx",
+      "line": 19,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
-      "urlExpression": "'/api/session/telegram'",
+      "urlExpression": "'/api/session/yandex'",
       "literalFragments": [
-        "/api/session/telegram"
+        "/api/session/yandex"
       ],
       "families": [
         "session"
@@ -69,15 +69,15 @@
       "dynamicURL": false
     },
     {
-      "id": "514c6349d752b738-2",
-      "file": "frontend/components/TelegramLogin.tsx",
-      "line": 116,
+      "id": "225427aaba0a2ce2-2",
+      "file": "frontend/components/YandexLogin.tsx",
+      "line": 51,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
-      "urlExpression": "'/api/session/telegram'",
+      "urlExpression": "'/api/session/yandex'",
       "literalFragments": [
-        "/api/session/telegram"
+        "/api/session/yandex"
       ],
       "families": [
         "session"
@@ -2303,7 +2303,7 @@
     {
       "id": "1c4cd1ba8d3787f8",
       "file": "frontend/features/settings/Users.tsx",
-      "line": 33,
+      "line": 30,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2317,41 +2317,9 @@
       "dynamicURL": false
     },
     {
-      "id": "1cd582ddbe69f40d",
-      "file": "frontend/features/settings/Users.tsx",
-      "line": 106,
-      "call": "mutate",
-      "method": "PUT",
-      "methodExpression": "'PUT'",
-      "urlExpression": "'/api/session/users'",
-      "literalFragments": [
-        "/api/session/users"
-      ],
-      "families": [
-        "session"
-      ],
-      "dynamicURL": false
-    },
-    {
-      "id": "1cd582ddbe69f40d-2",
-      "file": "frontend/features/settings/Users.tsx",
-      "line": 134,
-      "call": "mutate",
-      "method": "PUT",
-      "methodExpression": "'PUT'",
-      "urlExpression": "'/api/session/users'",
-      "literalFragments": [
-        "/api/session/users"
-      ],
-      "families": [
-        "session"
-      ],
-      "dynamicURL": false
-    },
-    {
       "id": "ab6bbdecb9dfd841",
       "file": "frontend/features/settings/Users.tsx",
-      "line": 148,
+      "line": 90,
       "call": "mutate",
       "method": "DELETE",
       "methodExpression": "'DELETE'",
@@ -2367,7 +2335,7 @@
     {
       "id": "cd30e69fd6fa3b5f",
       "file": "frontend/features/settings/Users.tsx",
-      "line": 162,
+      "line": 104,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

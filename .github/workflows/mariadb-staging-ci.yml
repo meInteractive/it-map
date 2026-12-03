@@ -491,13 +491,13 @@ jobs:
           git diff --exit-code -- go.mod go.sum
           test -s go.sum
 
-      - name: Verify Telegram login with a fake Gateway and disposable MariaDB
+      - name: Verify Yandex ID login with a fake OAuth provider and disposable MariaDB
         env:
-          ITMAP_TELEGRAM_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
-        run: go test -race -count=1 -run '^TestTelegramLoginDisposable$' ./internal/telegramlogin
+          ITMAP_YANDEX_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
+        run: go test -race -count=1 -run '^TestYandexLoginDisposable$' ./internal/yandexlogin
       - name: Verify the user directory with disposable MariaDB
         env:
-          ITMAP_TELEGRAM_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
+          ITMAP_DIRECTORY_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
         run: go test -race -count=1 -run '^TestUserDirectoryDisposable$' ./internal/auth
 
 
