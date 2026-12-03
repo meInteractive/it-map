@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { request, useApi, invalidate } from '../api/client';
 
-type Status = { enabled: boolean; phone: string };
+type Status = { enabled: boolean; phone: string; pendingPhone?: string };
 type Action = {
   action: 'start' | 'verify' | 'bind' | 'confirm' | 'unlink';
   identifier?: string;
@@ -161,6 +161,12 @@ export function TelegramProfile() {
     <article className="settings-card">
       <h2>Вход через Telegram</h2>
       <p>{data.phone ? 'Номер привязан: ' + data.phone : 'Номер пока не привязан.'}</p>
+      {data.pendingPhone && (
+        <p>
+          Администратор предложил номер {data.pendingPhone}. Введите его целиком и подтвердите
+          кодом.
+        </p>
+      )}
       <form aria-label="Привязка Telegram" onSubmit={update}>
         {attempt ? (
           <Code value={code} onChange={setCode} />

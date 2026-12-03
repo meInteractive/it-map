@@ -415,6 +415,7 @@ function Workspace({ user }: { user: Session }) {
               <SettingsNavigation
                 key={key}
                 admin={user.isAdmin}
+                canManageUsers={user.canManageUsers}
                 active={section === 'settings'}
                 tab={settingsTab}
                 onSelect={(next) => {

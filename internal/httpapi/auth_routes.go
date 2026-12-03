@@ -71,7 +71,7 @@ func loginHandler(m *auth.Manager, webDir string) http.HandlerFunc {
 			jsonReply(w, http.StatusBadRequest, map[string]any{"error": "Некорректные данные."})
 			return
 		}
-		user, ok := m.Authenticate(r.PostForm.Get("login"), r.PostForm.Get("password"))
+		user, ok := m.AuthenticateContext(r.Context(), r.PostForm.Get("login"), r.PostForm.Get("password"))
 		if !ok {
 			w.Header().Set("X-App-Login-Error", "1")
 			w.Header().Set("Cache-Control", "private, no-store")
