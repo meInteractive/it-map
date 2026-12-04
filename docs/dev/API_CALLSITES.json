@@ -2273,7 +2273,7 @@
     {
       "id": "cc1cf04449384779",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 131,
+      "line": 148,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2871,7 +2871,7 @@
     {
       "id": "78a531860c76d49f",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 90,
+      "line": 92,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -2887,7 +2887,7 @@
     {
       "id": "ad62ed67af333723",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 117,
+      "line": 119,
       "call": "mutate",
       "method": "DYNAMIC",
       "methodExpression": "method",
@@ -2901,7 +2901,7 @@
     {
       "id": "4d43454e8fdaf721",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 424,
+      "line": 426,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2917,7 +2917,7 @@
     {
       "id": "7f670cfffe2968c2",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 447,
+      "line": 449,
       "call": "load",
       "method": "GET",
       "methodExpression": "GET",
@@ -2933,7 +2933,7 @@
     {
       "id": "79a374e05b348366",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 539,
+      "line": 541,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -3127,7 +3127,7 @@
     {
       "id": "5df99a8a8f2e6814",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 105,
+      "line": 122,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3143,7 +3143,7 @@
     {
       "id": "7a5502c965f45d43",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 111,
+      "line": 128,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3159,7 +3159,7 @@
     {
       "id": "82c60d409664d71c",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 117,
+      "line": 134,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3175,7 +3175,7 @@
     {
       "id": "b696f4feba993e8b",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 147,
+      "line": 164,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3191,7 +3191,7 @@
     {
       "id": "6df3f4ee1d88fa58",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 157,
+      "line": 174,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",

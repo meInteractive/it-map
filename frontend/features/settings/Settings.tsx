@@ -96,6 +96,23 @@ export default function Settings({
                 <p>Подключения к внешним сервисам для задач и напоминаний.</p>
               </div>
               <CalendarCard />
+              <article className="settings-card">
+                <h2>Отклики на HH</h2>
+                <p>
+                  Для проверки входа откройте «Мои отклики» на HH в этом браузере. Вход и выбор
+                  резюме для отправки выполняются на HH.
+                </p>
+                <div className="settings-actions">
+                  <a
+                    className="settings-button secondary"
+                    href="https://hh.ru/applicant/negotiations"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Открыть мои отклики на HH
+                  </a>
+                </div>
+              </article>
               {user.isAdmin && (
                 <>
                   <div className="settings-group-heading">
