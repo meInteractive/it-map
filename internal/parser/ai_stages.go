@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"itmap/internal/aiproviders"
 	"itmap/internal/integrations/aihttp"
 	"itmap/internal/profiles"
@@ -56,6 +57,8 @@ type AIStageExecutor struct {
 	StopClaims         <-chan struct{} // nil сохраняет работу вне непрерывного worker
 }
 
+var errClassificationAdmissionBusy = fmt.Errorf("classification before attempt: %w", ErrClassificationBusy)
+
 var errBudgetPriorEvidence = errors.New("budget deferral requires untouched job")
 
 func aiStageTask(kind string) string {
@@ -88,6 +91,9 @@ func (e *AIStageExecutor) Execute(ctx context.Context, lease *JobLease) (AIStage
 	var plan AIStagePlan
 	err := lease.WithinOwned(ctx, func(tx *sql.Tx) error { var err error; plan, err = e.Store.Prepare(ctx, tx, job); return err })
 	if err != nil {
+		if job.Type == "classify_title" && onlyAdmissionCause(err, ErrClassificationBusy) {
+			return AIStageOutput{}, errClassificationAdmissionBusy
+		}
 		return AIStageOutput{}, err
 	}
 	if plan.Request.Task != task {
