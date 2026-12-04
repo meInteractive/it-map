@@ -417,3 +417,64 @@ h1{font-size:24px;margin:11px 0 6px;line-height:1.15}.sector{font-size:13px;colo
 .mdxeditor-popup-container.app-mdx-editor {
   z-index: 120;
 }
+
+.account-settings-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.account-settings-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.account-settings-form,
+.account-settings-field {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 340px);
+}
+
+.account-settings-form {
+  gap: 12px;
+  justify-items: start;
+}
+
+.account-settings-field .settings-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.resume-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.resume-settings-tabs button {
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.resume-settings-tabs button[aria-selected="true"] {
+  border-bottom-color: #2563eb;
+  color: #1d4ed8;
+  font-weight: 700;
+}

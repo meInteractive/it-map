@@ -121,6 +121,11 @@ async function fixture(page: Page, resolver: Resolver) {
       if (request.method() === 'PUT') direction = request.postDataJSON().direction;
       return respond(route, { direction });
     }
+    if (path === '/api/session/yandex') return respond(route, {enabled: true, linked: false});
+    if (path === '/api/google-calendar/status') return respond(route, {configured: false, connected: false});
+    if (path === '/api/profile/resumes') return respond(route, {primary:1, revision:0, legacyRevision:0,items:[{id:1,name:'CI резюме',markdown:''}]});
+    if (path === '/api/profile/vacancy-preferences') return respond(route, {markdown:'',revision:0});
+    if (path === '/api/profile/portfolio') return respond(route, {portfolioMd:'',revision:0});
     if (path === '/api/vacancy-roles') return respond(route, roleCatalog);
     if (path === '/api/vacancies/list') {
       const answer = await resolver(url.searchParams.get('period') || '');
@@ -247,11 +252,18 @@ test('направление переключает вакансии и дост
     vacancy(601, 'CI IT Manager vacancy'),
     vacancy(602, 'CI journalist vacancy', company, reporter),
   )}));
-  const direction = page.getByRole('combobox', {name: 'Направление'});
-  await expect(direction).toHaveValue('root-it-manager');
+  const direction = page.getByRole('combobox', {name: 'Направление вакансий'});
+  await expect(direction).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'CI IT Manager vacancy', exact: true})).toBeVisible();
   await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Настройки', exact: true}).click();
+  await page.getByRole('button', {name: 'Общие', exact: true}).click();
+  await expect(page.getByRole('region', {name: 'Яндекс ID'}).getByLabel('Текущий пароль IT Map')).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Выйти из аккаунта'})).toBeVisible();
+  await expect(direction).toHaveValue('root-it-manager');
   await direction.selectOption('root-journalist');
+  await expect(direction).toHaveValue('root-journalist');
+  await page.getByRole('button', {name: 'Вакансии', exact: true}).click();
   await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toBeVisible();
   await expect(page.getByRole('button', {name: 'CI IT Manager vacancy', exact: true})).toHaveCount(0);
   await page.getByRole('button', {name: 'Роль · Все'}).click();
@@ -259,6 +271,18 @@ test('направление переключает вакансии и дост
   await expect(page.getByRole('checkbox', {name: 'Бэкенд'})).toHaveCount(0);
   await page.reload();
   await page.addScriptTag({ content: script });
-  await expect(direction).toHaveValue('root-journalist');
   await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toBeVisible();
+});
+
+test('настройки резюме показывают по одной вкладке', async ({page}) => {
+  await fixture(page, () => ({body:list()}));
+  await page.getByRole('button', {name:'Настройки', exact:true}).click();
+  await page.getByRole('button', {name:'Резюме', exact:true}).click();
+  await expect(page.getByRole('tabpanel', {name:'Резюме'})).toBeVisible();
+  await page.getByRole('tab', {name:'Пожелания к вакансии'}).click();
+  await expect(page.getByRole('tabpanel', {name:'Пожелания к вакансии'})).toBeVisible();
+  await expect(page.getByRole('tabpanel', {name:'Резюме'})).toHaveCount(0);
+  await page.getByRole('tab', {name:'Портфолио'}).click();
+  await expect(page.getByRole('tabpanel', {name:'Портфолио'})).toBeVisible();
+  await expect(page.getByRole('tabpanel', {name:'Пожелания к вакансии'})).toHaveCount(0);
 });
