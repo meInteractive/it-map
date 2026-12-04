@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 87,
+  "files": 88,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -2289,7 +2289,7 @@
     {
       "id": "f2ce749fe65c339f",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 83,
+      "line": 84,
       "call": "link",
       "method": "GET",
       "methodExpression": "GET",
@@ -2305,7 +2305,7 @@
     {
       "id": "cc1cf04449384779",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 148,
+      "line": 150,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -3159,7 +3159,7 @@
     {
       "id": "5df99a8a8f2e6814",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 122,
+      "line": 124,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3175,7 +3175,7 @@
     {
       "id": "7a5502c965f45d43",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 128,
+      "line": 130,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3191,7 +3191,7 @@
     {
       "id": "82c60d409664d71c",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 134,
+      "line": 136,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3207,7 +3207,7 @@
     {
       "id": "b696f4feba993e8b",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 164,
+      "line": 166,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3223,7 +3223,7 @@
     {
       "id": "6df3f4ee1d88fa58",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 174,
+      "line": 176,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",

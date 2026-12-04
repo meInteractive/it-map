@@ -6,5 +6,5 @@ import { fileURLToPath } from 'node:url';
 const source = fileURLToPath(new URL('.', import.meta.url));
 const out = resolve(process.argv[2] ?? 'dist/hh-applicant');
 await mkdir(out, { recursive: true });
-await build({ entryPoints: [resolve(source, 'popup.ts')], bundle: true, platform: 'browser', outfile: resolve(out, 'popup.js') });
+await build({ entryPoints: [resolve(source, 'popup.ts'), resolve(source, 'bridge.ts')], bundle: true, platform: 'browser', outdir: out });
 await Promise.all(['manifest.json', 'popup.html', 'popup.css'].map((file) => copyFile(resolve(source, file), resolve(out, file))));
