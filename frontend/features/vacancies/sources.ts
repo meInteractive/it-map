@@ -19,6 +19,22 @@ export function httpVacancySource(value: unknown): string | undefined {
   }
 }
 
+export function canonicalHHVacancyLink(value: string) {
+  const href = httpVacancySource(value);
+  if (!href) return undefined;
+  const url = new URL(href);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    (url.hostname !== 'hh.ru' && !url.hostname.endsWith('.hh.ru'))
+  )
+    return undefined;
+  const match = /^\/vacancy\/([1-9][0-9]{0,11})\/?$/.exec(url.pathname);
+  return match && match[0] === url.pathname ? 'https://hh.ru/vacancy/' + match[1] : undefined;
+}
+
 export function vacancySourceLabel(href: string): string {
   const host = new URL(href).hostname.replace(/^www\./, '').replace(/\.$/, '');
   const on = (domain: string) => host === domain || host.endsWith('.' + domain);
@@ -34,10 +50,11 @@ export function vacancySourceLinks(v: VacancyDetail): VacancySourceLink[] {
   function add(value: unknown, label: string) {
     const href = httpVacancySource(value);
     if (!href) return;
-    const key = new URL(href).href;
+    const hh = canonicalHHVacancyLink(href);
+    const key = hh ?? new URL(href).href;
     if (seen.has(key)) return;
     seen.add(key);
-    links.push({ key, href, label });
+    links.push({ key, href: hh ?? href, label: hh ? 'Открыть на HH' : label });
   }
 
   add(v.url, 'Открыть источник');

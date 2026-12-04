@@ -561,3 +561,31 @@ test('быстрый отклик из письма запоминает выб�
   });
   expect(requests[1]).toEqual(requests[0]);
 });
+
+test('GO-486: ручной отклик открывает карточку HH без создания записи в CRM', async ({page}) => {
+  const v = record(860, 'CI ручной отклик HH');
+  v.url = 'https://spb.hh.ru/vacancy/123456?from=ci#anchor';
+  v.publicationSources = [
+    {candidateId: 1, url: 'https://hh.ru/vacancy/123456', updatedAt: ''},
+    {candidateId: 2, url: 'https://hh.ru.example.invalid/vacancy/123456', updatedAt: ''},
+  ];
+  const mutations: NonNullable<FixtureOptions['mutations']> = [];
+  await fixture(page, {records:[v], mutations});
+  const dialog = await open(page, v.title);
+  const hh = dialog.getByRole('link', {name:'Открыть на HH',exact:true});
+  await expect(hh).toHaveCount(1);
+  await expect(hh).toHaveAttribute('href','https://hh.ru/vacancy/123456');
+  await expect(hh).toHaveAttribute('rel','noopener noreferrer');
+  await expect(dialog.getByRole('button', {name:'Отметить отклик в CRM'})).toBeVisible();
+  await page.context().route('https://hh.ru/vacancy/123456', (route) =>
+    route.fulfill({status:200, contentType:'text/html', body:'<h1>CI HH</h1>'}),
+  );
+  const popupPromise = page.waitForEvent('popup');
+  await hh.click();
+  const popup = await popupPromise;
+  await expect(popup.getByRole('heading', {name:'CI HH'})).toBeVisible();
+  await popup.close();
+  expect(mutations).toEqual([]);
+  await dialog.getByRole('tab', {name:'Отклик', exact:true}).click();
+  await expect(dialog.getByText('После отправки можно отметить отклик в CRM.', {exact:false})).toBeVisible();
+});

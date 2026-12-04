@@ -17,7 +17,7 @@ import { vacancyContext, vacancySalary, publicationLabel, vacancyDateLabel } fro
 import CoverLetter from './CoverLetter';
 import RelevancePreview from './RelevancePreview';
 import { vacancyRoleText } from './RoleTree';
-import { vacancySourceLinks } from './sources';
+import { canonicalHHVacancyLink, vacancySourceLinks } from './sources';
 export function VacancyInfo({
   v,
   entities,
@@ -111,14 +111,16 @@ export default function VacancyDrawer({
     context = v && vacancyContext(v, view),
     salary = v && vacancySalary(v, q.data?.entities || [], view),
     sourceLinks = v ? vacancySourceLinks(v) : [];
-  const sourceAction = sourceLinks[0] && (
+  const hhSource = sourceLinks.find((link) => canonicalHHVacancyLink(link.href));
+  const primarySource = hhSource ?? sourceLinks[0];
+  const sourceAction = primarySource && (
     <a
       className="vacancy-source-button"
-      href={sourceLinks[0].href}
+      href={primarySource.href}
       target="_blank"
       rel="noopener noreferrer"
     >
-      Открыть источник
+      {hhSource ? hhSource.label : 'Открыть источник'}
     </a>
   );
   return (
@@ -174,6 +176,7 @@ export default function VacancyDrawer({
                       admin={admin}
                       nav={nav}
                       flags
+                      manualHH={Boolean(hhSource)}
                     />
                     {admin && (
                       <button className="vacancy-source-button" onClick={() => onEdit(v)}>
@@ -228,6 +231,12 @@ export default function VacancyDrawer({
                 />
               ) : tab === 'application' ? (
                 <div className="vacancy-application-form">
+                  {hhSource && (
+                    <p className="vacancy-editor-hint">
+                      Откройте вакансию на HH, войдите в свой аккаунт и выберите резюме на HH. После
+                      отправки можно отметить отклик в CRM.
+                    </p>
+                  )}
                   <CompanyApplications
                     key={v.id}
                     companyName={v.companyName}

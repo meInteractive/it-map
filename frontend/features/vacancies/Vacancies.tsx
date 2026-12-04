@@ -50,12 +50,14 @@ export function VacancyActions({
   admin,
   nav,
   flags = false,
+  manualHH = false,
 }: {
   v: Vacancy;
   entities: Entity[];
   admin: boolean;
   nav: Navigation;
   flags?: boolean;
+  manualHH?: boolean;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>();
@@ -186,7 +188,7 @@ export function VacancyActions({
           disabled={busy || !!v.applicationId}
           onClick={() => void action('/apply', 'POST')}
         >
-          {v.applicationId ? 'Отклик создан' : 'Откликнуться'}
+          {v.applicationId ? 'Отклик создан' : manualHH ? 'Отметить отклик в CRM' : 'Откликнуться'}
         </button>
         {admin && (
           <button
