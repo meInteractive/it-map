@@ -119,7 +119,7 @@ func (e HHFullTextExecutor) Execute(ctx context.Context, lease *JobLease) (resul
 	valid := false
 	if publicJob != nil {
 		raw, _ := json.Marshal(publicJob)
-		document, err = parseHHDetail(raw, plan.URL)
+		document, err = parseHHDetailWithSource(raw, plan.URL, true)
 		valid = err == nil
 	}
 	var version *apifysettings.OperationVersion

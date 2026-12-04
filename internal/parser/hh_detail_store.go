@@ -67,7 +67,8 @@ func (e HHFullTextExecutor) readHHFullTextPlan(ctx context.Context, tx *sql.Tx, 
 	}
 	plan.SchedulerHash = stageHash(string(view.PublicJSON()))
 	plan.Title = title
-	err = tx.QueryRowContext(ctx, "SELECT id,created_at FROM vacancy_raw_snapshots WHERE candidate_id=? AND source_url=? ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE", j.CandidateID, plan.URL).Scan(&plan.LastSnapshotID, &plan.LastCreated)
+	var snapshotProvider sql.NullString
+	err = tx.QueryRowContext(ctx, "SELECT id,created_at,CASE WHEN JSON_VALID(diagnostics) THEN JSON_UNQUOTE(JSON_EXTRACT(diagnostics, '$.provider')) END FROM vacancy_raw_snapshots WHERE candidate_id=? AND source_url=? ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE", j.CandidateID, plan.URL).Scan(&plan.LastSnapshotID, &plan.LastCreated, &snapshotProvider)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return plan, ErrSettingsStorage
 	}
@@ -78,7 +79,7 @@ func (e HHFullTextExecutor) readHHFullTextPlan(ctx context.Context, tx *sql.Tx, 
 	if err != nil {
 		return plan, err
 	}
-	if !sameHHDetailURL(cached.FinalURL, plan.URL) || len(CheckFulltextContent(cached.Markdown, 200)) != 0 {
+	if !sameHHDetailURL(cached.FinalURL, plan.URL) || len(checkFulltextContent(cached.Markdown, 200, snapshotProvider.String != "hh-public")) != 0 {
 		return plan, nil
 	}
 	plan.Previous = &cached
