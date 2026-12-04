@@ -1,5 +1,6 @@
 import ApifySettings from './Apify';
 import HHRoleSettings from './HHRoleSettings';
+import HHKeywordSettings from './HHKeywordSettings';
 import Scheduler from './Scheduler';
 import '../../styles/parser.css';
 import FirecrawlSettings from './Firecrawl';
@@ -203,6 +204,7 @@ export function ParsingSettings({ onNavigate }: { onNavigate?: (tab: string) => 
         roles={
           <>
             <HHRoleSettings />
+            <HHKeywordSettings />
             <section className="parser-role-settings">
               <h2>Направления отбора</h2>
               <p className="resume-hint">

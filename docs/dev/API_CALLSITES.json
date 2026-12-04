@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 83,
+  "files": 84,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -837,7 +837,7 @@
     {
       "id": "5666303aa24560a7",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 65,
+      "line": 66,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -853,7 +853,7 @@
     {
       "id": "2a25aa9f8dcd45a0",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 125,
+      "line": 126,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -869,7 +869,7 @@
     {
       "id": "04a01804b0242db6",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 154,
+      "line": 155,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -885,7 +885,7 @@
     {
       "id": "2a25aa9f8dcd45a0-2",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 197,
+      "line": 198,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -901,7 +901,7 @@
     {
       "id": "cd15aa359895c579",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 356,
+      "line": 358,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1375,6 +1375,38 @@
       ],
       "families": [
         "firecrawl"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "b8c6b2c6a4773563",
+      "file": "frontend/features/settings/HHKeywordSettings.tsx",
+      "line": 44,
+      "call": "mutate",
+      "method": "PUT",
+      "methodExpression": "'PUT'",
+      "urlExpression": "'/api/hh/keyword-settings'",
+      "literalFragments": [
+        "/api/hh/keyword-settings"
+      ],
+      "families": [
+        "hh"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "208cf5c94a041bc0",
+      "file": "frontend/features/settings/HHKeywordSettings.tsx",
+      "line": 83,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/hh/keyword-settings'",
+      "literalFragments": [
+        "/api/hh/keyword-settings"
+      ],
+      "families": [
+        "hh"
       ],
       "dynamicURL": false
     },

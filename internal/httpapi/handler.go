@@ -13,6 +13,7 @@ import (
 	"itmap/internal/catalog"
 	"itmap/internal/integrations/googlecalendar"
 	"itmap/internal/legacycrypto"
+	"itmap/internal/parser"
 	"itmap/internal/yandexlogin"
 )
 
@@ -179,6 +180,7 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("/api/classification/prompts/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "prompts"))
 		mux.HandleFunc("GET /api/hh/professional-roles", HHProfessionalRolesHandler(opts.Auth, opts.HHProfessionalRoles))
 		mux.HandleFunc("/api/hh/role-settings", HHRoleSettingsHandler(opts.Auth, opts.HHRoleSettings, opts.HHProfessionalRoles))
+		mux.HandleFunc("/api/hh/keyword-settings", hhKeywordSettingsHandler(opts.Auth, parser.SettingsRepository{DB: opts.FirecrawlSettingsDB}))
 		mux.HandleFunc("/api/openai", OpenAISettingsHandler(opts.Auth, opts.OpenAISettings, opts.AIConnectionTests))
 		mux.HandleFunc("/api/openai/", OpenAISettingsHandler(opts.Auth, opts.OpenAISettings, opts.AIConnectionTests))
 		mux.HandleFunc("/api/apify/", ApifySettingsHandler(opts.Auth, opts.ApifySettings, opts.ApifyAccountCheck, opts.ApifyUsage))

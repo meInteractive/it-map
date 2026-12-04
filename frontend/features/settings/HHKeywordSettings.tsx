@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { mutate, useApi } from '../../api/client';
+import { ActionForm, Field, State } from '../../components/Common';
+import { useDirty } from '../../hooks/useDirty';
+
+const directions = [
+  ['root-it-manager', 'IT Manager'],
+  ['root-journalist', 'Журналист'],
+] as const;
+
+type Direction = (typeof directions)[number][0];
+type Selection = { revision: number; phrases: string[] };
+type Settings = { generation: string; directions: Record<Direction, Selection> };
+
+function KeywordForm({
+  direction,
+  name,
+  initial,
+  generation,
+}: {
+  direction: Direction;
+  name: string;
+  initial: Selection;
+  generation: string;
+}) {
+  const [saved, setSaved] = useState(initial);
+  const [draft, setDraft] = useState(initial.phrases.join('\n'));
+  const [message, setMessage] = useState('');
+  const dirty = draft !== saved.phrases.join('\n');
+  const phrases = draft
+    .split(/\r?\n/)
+    .map((phrase) => phrase.trim())
+    .filter(Boolean);
+  const invalid = phrases.length > 10 || phrases.some((phrase) => [...phrase].length > 120);
+  useDirty(dirty);
+
+  return (
+    <article className="settings-card">
+      <h3>{name}</h3>
+      <ActionForm
+        lockWhileBusy
+        onSubmit={async () => {
+          if (!dirty || invalid) return;
+          const next = await mutate<Selection>('/api/hh/keyword-settings', 'PUT', {
+            generation,
+            direction,
+            revision: saved.revision,
+            phrases,
+          });
+          setSaved(next);
+          setDraft(next.phrases.join('\n'));
+          setMessage('Сохранено.');
+        }}
+      >
+        {(busy) => (
+          <>
+            <Field label={`Ключевые фразы · ${name}`}>
+              <textarea
+                className="settings-input"
+                rows={5}
+                value={draft}
+                disabled={busy}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  setMessage('');
+                }}
+              />
+            </Field>
+            <p>{phrases.length} из 10 фраз</p>
+            {invalid && <p role="alert">Допускается до 10 фраз длиной до 120 символов.</p>}
+            <button type="submit" className="settings-button" disabled={busy || !dirty || invalid}>
+              Сохранить фразы
+            </button>
+            {message && <p role="status">{message}</p>}
+          </>
+        )}
+      </ActionForm>
+    </article>
+  );
+}
+
+export default function HHKeywordSettings() {
+  const { data, error, loading } = useApi<Settings>('/api/hh/keyword-settings');
+  return (
+    <section className="parser-role-settings">
+      <h2>Ключевые фразы HH</h2>
+      <p>Одна фраза на строку. Пустой список отключает поиск по фразам для направления.</p>
+      <State loading={!data && loading} error={error}>
+        {data?.directions && (
+          <div className="settings-grid">
+            {directions.map(([direction, name]) => (
+              <KeywordForm
+                key={data.generation + ':' + direction + ':' + data.directions[direction].revision}
+                direction={direction}
+                name={name}
+                initial={data.directions[direction]}
+                generation={data.generation}
+              />
+            ))}
+          </div>
+        )}
+      </State>
+    </section>
+  );
+}

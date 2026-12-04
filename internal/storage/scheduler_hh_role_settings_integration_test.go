@@ -46,3 +46,45 @@ func TestMariaDBSchedulerSettingsHHRoleSelectionsDisposable(t *testing.T) {
 		t.Fatalf("generation=%v", e)
 	}
 }
+
+func TestMariaDBSchedulerSettingsHHKeywordsDisposable(t *testing.T) {
+	requireSettingsCI(t)
+	f := openSettingsSQL(t)
+	repo := parser.SettingsRepository{DB: f.db}
+	before, err := repo.Read(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := repo.ReadHHKeywords(f.ctx)
+	if err != nil || len(initial.Directions) != 2 || len(initial.Directions["root-it-manager"].Phrases) != 0 {
+		t.Fatalf("initial keywords: %+v %v", initial, err)
+	}
+	manager, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 0, []string{" AI ", "LLM"})
+	if err != nil || manager.Revision != 1 || !reflect.DeepEqual(manager.Phrases, []string{"AI", "LLM"}) {
+		t.Fatalf("manager: %+v %v", manager, err)
+	}
+	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-journalist", 0, []string{"редактор"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 0, []string{}); !errors.Is(err, parser.ErrSettingsChanged) {
+		t.Fatalf("stale revision accepted: %v", err)
+	}
+	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, []string{"AI", "ai"}); !errors.Is(err, parser.ErrSettingsInput) {
+		t.Fatalf("duplicates accepted: %v", err)
+	}
+	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, make([]string, 11)); !errors.Is(err, parser.ErrSettingsInput) {
+		t.Fatalf("over limit accepted: %v", err)
+	}
+	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, []string{}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := repo.ReadHHKeywords(f.ctx)
+	if err != nil || len(after.Directions["root-it-manager"].Phrases) != 0 ||
+		!reflect.DeepEqual(after.Directions["root-journalist"].Phrases, []string{"редактор"}) {
+		t.Fatalf("independent directions lost: %+v %v", after, err)
+	}
+	public, err := repo.Read(f.ctx)
+	if err != nil || string(public) != string(before) {
+		t.Fatalf("unrelated scheduler settings changed: %v", err)
+	}
+}
