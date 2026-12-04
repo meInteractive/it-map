@@ -315,7 +315,7 @@
     {
       "id": "scheduler",
       "implementation": "partial",
-      "level": "Settings/dashboard/retry/cancel/queue/GET saved run; ручной запуск с NDJSON, probe и tick за серверным флагом, mock SQL/HTTP приёмка GO-404; ручное продолжение выбранного HH dataset; точечная команда HH одной компании; продолжение одного этапа выбранного HH сканирования; GO-107: admin-only issues, read-only P1/P2 и автоматические дневные замеры; GO-108: admin-only funnel с фактами стадий, независимыми датами событий/когорты и фильтрами source/parser; GO-433: админский SELECT-only расчёт частичной стоимости новой уникальной карточки за 7/30 дней, фильтр источника и синтетическая MariaDB-проверка",
+      "level": "Settings/dashboard/retry/cancel/queue/GET saved run; ручной запуск с NDJSON, probe и tick за серверным флагом, mock SQL/HTTP приёмка GO-404; ручное продолжение выбранного HH dataset; точечная команда HH одной компании; продолжение одного этапа выбранного HH сканирования; GO-107: admin-only issues, read-only P1/P2 и автоматические дневные замеры; GO-108: admin-only funnel с фактами стадий, независимыми датами событий/когорты и фильтрами source/parser; GO-433: админский SELECT-only расчёт частичной стоимости новой уникальной карточки за 7/30 дней, фильтр источника и синтетическая MariaDB-проверка; GO-484: админская статистика поиска HH и отдельные сроки запуска по фразам",
       "gap": "В Go-интерфейсе удалена привязка ChatGPT для расписания GPT Sites. Приёмка реального пилота GO-108 и полноценный source HTTP golden для issues и остальных маршрутов, включая timing потока, остаются открыты; планирование ограничено разрешёнными HH-источниками. Реальные провайдеры и автоматический timer не включены. GO-433: нет полной когортной атрибуции Apify/Firecrawl и provider-verified USD, произвольных периодов, реального пилота.",
       "evidence": [
         {
@@ -525,6 +525,10 @@
           "file": "internal/storage/scheduler_unit_cost_integration_test.go",
           "symbol": "TestMariaDBSchedulerUnitCostDisposable",
           "required": true
+        },
+        {
+          "file": "internal/httpapi/scheduler_hh_search_statistics_routes_test.go",
+          "symbol": "TestHHSearchStatisticsAdminReadOnly"
         }
       ]
     },
@@ -901,7 +905,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "8fa9bd2a92a35a3b501c0c15be3630096cb44b037af2e63d39fbf7d38f11c7ee",
+    "internal/httpapi/handler.go": "026299b6f797f027583baa73000ba1fd26473a5e6230f1527342915c8f14084b",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

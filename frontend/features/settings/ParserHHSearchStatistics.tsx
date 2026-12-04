@@ -15,12 +15,32 @@ interface SearchStatistics {
   overlap: number;
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isMethodStats(value: unknown): value is SearchMethodStats {
+  if (!value || typeof value !== 'object') return false;
+  const stats = value as Partial<SearchMethodStats>;
+  return isCount(stats.runs) && isCount(stats.found) && isCount(stats.published);
+}
+
 export default function ParserHHSearchStatistics() {
   const [days, setDays] = useState('7');
   const q = useApi<SearchStatistics>('/api/scheduler/hh-search-statistics?days=' + days, {
     refreshIntervalMs: 60000,
   });
-  const stats = q.data;
+  const data = q.data;
+  const stats =
+    data &&
+    isMethodStats(data.roles) &&
+    isMethodStats(data.keywords) &&
+    isMethodStats(data.unknown) &&
+    isCount(data.overlap)
+      ? data
+      : undefined;
+  const error =
+    q.error ?? (data && !stats ? new Error('Некорректный ответ статистики поиска HH.') : undefined);
   return (
     <section>
       <h3>Результаты поиска HH</h3>
@@ -32,7 +52,7 @@ export default function ParserHHSearchStatistics() {
           <option value="30">Последние 30 дней</option>
         </select>
       </label>
-      <State loading={q.loading && !stats} error={q.error}>
+      <State loading={q.loading && !stats} error={error}>
         {stats && (
           <>
             <table>

@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 84,
+  "files": 85,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -1653,7 +1653,7 @@
     {
       "id": "d121acc08c4213cc",
       "file": "frontend/features/settings/ParserHHScanSchedule.tsx",
-      "line": 283,
+      "line": 299,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1665,6 +1665,22 @@
         "scheduler"
       ],
       "dynamicURL": false
+    },
+    {
+      "id": "92f479f946a16064",
+      "file": "frontend/features/settings/ParserHHSearchStatistics.tsx",
+      "line": 30,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/scheduler/hh-search-statistics?days=' + days",
+      "literalFragments": [
+        "/api/scheduler/hh-search-statistics?days="
+      ],
+      "families": [
+        "scheduler"
+      ],
+      "dynamicURL": true
     },
     {
       "id": "08fb9d2b9f4ce517",
