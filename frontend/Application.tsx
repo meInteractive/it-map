@@ -1,12 +1,18 @@
 'use client';
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react';
-import { ApiError, useApi, clearCache, invalidate } from './api/client';
+import { ApiError, useApi, clearCache, invalidate, load, mutate } from './api/client';
 import { Icon, State } from './components/Common';
 import { YandexLogin } from './components/YandexLogin';
 import type { EntityType, Navigation, Session, VacancyDetail } from '../shared/contracts';
 import { levels } from '../shared/contracts';
 import { RankFilter, FavoriteFilter, FilterMenu, useFilters } from './features/companies/Filters';
 import { defaultVacancyFilters } from './features/vacancies/model';
+import {
+  defaultVacancyDirection,
+  vacancyDirectionPath,
+  vacancyDirections,
+  type VacancyDirection,
+} from './features/vacancies/direction';
 import { RoleTreeOptions } from './features/vacancies/RoleTree';
 import { confirmNavigation, allowSessionExit } from './hooks/useDirty';
 import Tasks from './features/tasks/Tasks';
@@ -155,6 +161,33 @@ function Workspace({ user }: { user: Session }) {
       view?: EntityType;
     } | null>(null),
     [standalone, setStandalone] = useState(false);
+  const directionQuery = useApi<{ direction: VacancyDirection }>(
+    section === 'vacancies' ? vacancyDirectionPath : null,
+    { refreshIntervalMs: 60000 },
+  );
+  const direction =
+    directionQuery.data?.direction === 'root-journalist'
+      ? directionQuery.data.direction
+      : defaultVacancyDirection;
+  const [savingDirection, setSavingDirection] = useState(false);
+  const [directionError, setDirectionError] = useState('');
+  useEffect(() => {
+    setVf((current) => ({ ...current, roleIds: [] }));
+  }, [direction]);
+  async function changeDirection(value: VacancyDirection) {
+    setDirectionError('');
+    setSavingDirection(true);
+    try {
+      await mutate(vacancyDirectionPath, 'PUT', { direction: value });
+      await load(vacancyDirectionPath);
+    } catch (error) {
+      setDirectionError(
+        error instanceof Error ? error.message : 'Не удалось сохранить направление.',
+      );
+    } finally {
+      setSavingDirection(false);
+    }
+  }
   const drawerEntries = useRef(
     new Map<
       number,
@@ -344,6 +377,24 @@ function Workspace({ user }: { user: Session }) {
             {showFavoriteFilter && <FavoriteFilter value={filters} onChange={setFilters} />}
             {section === 'vacancies' && (
               <>
+                <label className="vacancy-date-control">
+                  <span>Направление</span>
+                  <select
+                    className="vacancy-date-select"
+                    value={direction}
+                    disabled={savingDirection || directionQuery.loading}
+                    onChange={(event) =>
+                      void changeDirection(event.target.value as VacancyDirection)
+                    }
+                  >
+                    {vacancyDirections.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {directionError && <span role="alert">{directionError}</span>}
                 <FilterMenu
                   prefix="vacancy-level"
                   title="Уровень"
@@ -373,6 +424,7 @@ function Workspace({ user }: { user: Session }) {
                   label={'Роль · ' + (vf.roleIds.length || 'Все')}
                 >
                   <RoleTreeOptions
+                    direction={direction}
                     selected={vf.roleIds}
                     onChange={(roleIds) => setVf({ ...vf, roleIds })}
                   />
@@ -480,6 +532,7 @@ function Workspace({ user }: { user: Session }) {
                 admin={user.isAdmin}
                 filters={filters}
                 vacancyFilters={vf}
+                direction={direction}
                 query={vacancyQuery}
                 onCount={setCount}
               />

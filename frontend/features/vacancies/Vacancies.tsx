@@ -1,3 +1,9 @@
+import {
+  defaultVacancyDirection,
+  directionRoleIds,
+  matchesVacancyDirection,
+  type VacancyDirection,
+} from './direction';
 import { publicationPeriods, type PublicationPeriod } from '../../../shared/publication-period';
 import { VacancyRelevance } from './Relevance';
 import { httpVacancySource, vacancySourceLabel } from './sources';
@@ -515,6 +521,7 @@ export default function Vacancies({
   admin,
   filters,
   vacancyFilters,
+  direction = defaultVacancyDirection,
   query,
   onCount,
   type = 'company',
@@ -524,6 +531,7 @@ export default function Vacancies({
   admin: boolean;
   filters: Filters;
   vacancyFilters: VacancyFilters;
+  direction?: VacancyDirection;
   query: string;
   onCount: (n: number) => void;
 }) {
@@ -537,8 +545,16 @@ export default function Vacancies({
     general = new Set(
       q.data?.applicationSummary?.filter((a) => !a.vacancyId).map((a) => a.companyName),
     );
-  const rows = (q.data?.vacancies || []).filter((v) =>
-    visibleVacancy(v, type, directory, filters, vacancyFilters, query, q.data?.roleTree || []),
+  const roleTree = q.data?.roleTree || [];
+  const allowedRoles = directionRoleIds(roleTree, direction);
+  const scopedFilters = {
+    ...vacancyFilters,
+    roleIds: vacancyFilters.roleIds.filter((id) => allowedRoles === null || allowedRoles.has(id)),
+  };
+  const rows = (q.data?.vacancies || []).filter(
+    (v) =>
+      matchesVacancyDirection(v, allowedRoles, direction) &&
+      visibleVacancy(v, type, directory, filters, scopedFilters, query, roleTree),
   );
   useEffect(() => onCount(rows.length), [rows.length, onCount]);
   const comparator = (a: Vacancy, b: Vacancy) => compareVacancies(a, b, sort, type, general);
