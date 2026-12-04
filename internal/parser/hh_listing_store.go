@@ -247,6 +247,7 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 			}
 		}
 		cur = hhListingCursor{Version: 1, Revision: 1, Operation: v, SchedulerHash: hash, Profile: v.Profile, ProfessionalRoles: roles, Keyword: keyword, DateFrom: from, DateTo: to, DateFilterApplied: true, MoscowFilter: true, VacancyAgeDays: ageDays, LineageVersion: 1}
+		cur.setSearchMode()
 		if err = persistHHListingCursor(ctx, tx, plan.ID, e.Owner, job, cur, true); err != nil {
 			return plan, err
 		}

@@ -95,7 +95,14 @@ func TestMariaDBHHScanScheduleReadonlyDisposable(t *testing.T) {
 		}
 		return result
 	}
+	f.exec(`INSERT INTO scheduler_jobs
+	 (id,generation,dedupe_key,type,company_id,source_id,payload,status,priority,run_after,created_at,updated_at)
+	 VALUES('ci-go484-keywords',?,'ci-go484-keywords','scan_source',29001,'hh','{"hhKeyword":{"direction":"root-it-manager"}}','pending',20,?,1,1)`, f.generation, nextDay)
 	got = readCoverage()
+	if got.KeywordSchedule.Pending != 1 || got.KeywordSchedule.Running != 0 ||
+		got.KeywordSchedule.NextAt == nil || *got.KeywordSchedule.NextAt != nextDay || got.Summary.ActiveScan != 0 {
+		t.Fatalf("keyword queue mixed with role schedule: %+v", got)
+	}
 	want := parser.HHFavoriteCoverage{Total: 3, MissingSetting: 1, SavedDisabled: 1, SavedEnabled: 1}
 	if got.FavoriteCoverage == nil || *got.FavoriteCoverage != want || got.Summary.PotentiallyDue != 1 || got.Summary.Waiting != 0 {
 		t.Fatalf("wrong favorite scope after adding a due source: %+v", got)
