@@ -279,6 +279,14 @@ test('настройки резюме показывают по одной вк�
   await page.getByRole('button', {name:'Настройки', exact:true}).click();
   await page.getByRole('button', {name:'Резюме', exact:true}).click();
   await expect(page.getByRole('tabpanel', {name:'Резюме'})).toBeVisible();
+  await page.addStyleTag({path:'frontend/styles/app.css'});
+  await page.addStyleTag({path:'frontend/styles/react.css'});
+  const panel = page.getByRole('tabpanel', {name:'Резюме'});
+  await expect(panel.getByLabel('Редактируемое резюме')).toHaveCSS('border-radius', '10px');
+  await expect(panel.getByLabel('Название')).toHaveCSS('height', '42px');
+  await expect(panel.getByRole('radio', {name:'Основное резюме'})).toBeChecked();
+  const width = await panel.getByLabel('Название').evaluate((input) => input.getBoundingClientRect().right);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.getByRole('tab', {name:'Пожелания к вакансии'}).click();
   await expect(page.getByRole('tabpanel', {name:'Пожелания к вакансии'})).toBeVisible();
   await expect(page.getByRole('tabpanel', {name:'Резюме'})).toHaveCount(0);

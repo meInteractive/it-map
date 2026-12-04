@@ -478,3 +478,51 @@ h1{font-size:24px;margin:11px 0 6px;line-height:1.15}.sector{font-size:13px;colo
   color: #1d4ed8;
   font-weight: 700;
 }
+
+.resume-collection-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.resume-collection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.resume-collection-toolbar > .crm-field {
+  flex: 1 1 240px;
+}
+
+.resume-collection-form .crm-field {
+  width: 100%;
+  max-width: 380px;
+  margin: 0;
+}
+
+.resume-collection-form .resume-name-input {
+  box-sizing: border-box;
+  height: 42px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.resume-primary-option {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.resume-primary-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #2563eb;
+}
