@@ -261,7 +261,7 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
       <h2>Резюме</h2>
       <ActionForm
         lockWhileBusy
-        className="resume-form"
+        className="resume-form resume-collection-form"
         onSubmit={async () => {
           if (invalid) throw new Error('Проверьте названия и объём резюме.');
           const result = await mutate<Resumes>('/api/profile/resumes', 'PUT', draft);
@@ -272,40 +272,47 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
       >
         {(busy) => (
           <>
-            <label className="crm-field">
-              <span>Редактируемое резюме</span>
-              <select value={item.id} onChange={(event) => setActive(Number(event.target.value))}>
-                {draft.items.map((resume) => (
-                  <option key={resume.id} value={resume.id}>
-                    {resume.name || 'Без названия'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="settings-button secondary"
-              disabled={busy || draft.items.length >= 3}
-              onClick={() => {
-                const id = draft.items.length + 1;
-                setDraft({
-                  ...draft,
-                  items: [...draft.items, { id, name: 'Резюме ' + id, markdown: '' }],
-                });
-                setActive(id);
-                setMessage('');
-              }}
-            >
-              Добавить резюме
-            </button>
+            <div className="resume-collection-toolbar">
+              <label className="crm-field">
+                <span>Редактируемое резюме</span>
+                <select
+                  className="settings-select"
+                  value={item.id}
+                  onChange={(event) => setActive(Number(event.target.value))}
+                >
+                  {draft.items.map((resume) => (
+                    <option key={resume.id} value={resume.id}>
+                      {resume.name || 'Без названия'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="settings-button secondary"
+                disabled={busy || draft.items.length >= 3}
+                onClick={() => {
+                  const id = draft.items.length + 1;
+                  setDraft({
+                    ...draft,
+                    items: [...draft.items, { id, name: 'Резюме ' + id, markdown: '' }],
+                  });
+                  setActive(id);
+                  setMessage('');
+                }}
+              >
+                Добавить резюме
+              </button>
+            </div>
             <label className="crm-field">
               <span>Название</span>
               <input
+                className="field resume-name-input"
                 value={item.name}
                 onChange={(event) => changeItem({ name: event.target.value })}
               />
             </label>
-            <label>
+            <label className="resume-primary-option">
               <input
                 type="radio"
                 checked={draft.primary === item.id}
@@ -313,8 +320,8 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
                   setDraft({ ...draft, primary: item.id });
                   setMessage('');
                 }}
-              />{' '}
-              Основное резюме
+              />
+              <span>Основное резюме</span>
             </label>
             <MarkdownEditor
               key={item.id}
