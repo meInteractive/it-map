@@ -41,9 +41,9 @@ type hhRSSItem struct {
 	Published string `xml:"pubDate"`
 }
 
-func hhRSSURL(roles []string) string {
+func hhRSSURL(employer string, roles []string) string {
 	params := url.Values{
-		"employer_id":       {apifysettings.HHRSSPilotEmployer},
+		"employer_id":       {employer},
 		"area":              {"1"},
 		"search_period":     {strconv.Itoa(hhRSSAgeDays)},
 		"limit":             {strconv.Itoa(hhRSSLimit)},
@@ -52,13 +52,13 @@ func hhRSSURL(roles []string) string {
 	return "https://hh.ru/search/vacancy/rss?" + params.Encode()
 }
 
-func (e HHListingExecutor) readHHRSS(ctx context.Context, roles []string) ([]hhRSSItem, error) {
+func (e HHListingExecutor) readHHRSS(ctx context.Context, employer string, roles []string) ([]hhRSSItem, error) {
 	client := http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	if e.RSSClient != nil {
 		client = *e.RSSClient
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hhRSSURL(roles), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hhRSSURL(employer, roles), nil)
 	if err != nil {
 		return nil, errHHRSS
 	}
@@ -152,7 +152,11 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 	if err != nil || cursor.Done {
 		return hhListingProgress(cursor), err
 	}
-	items, err := e.readHHRSS(ctx, roles)
+	employer := apifysettings.HHRSSSourceEmployer(source.URL)
+	if employer == "" {
+		return HHListingProgress{}, ErrHHListingChanged
+	}
+	items, err := e.readHHRSS(ctx, employer, roles)
 	if err != nil {
 		return HHListingProgress{}, err
 	}
@@ -207,9 +211,9 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 				cursor.OutsideDateWindow++
 				continue
 			}
-			// Employer and area are supplied by the fixed HH feed query.
+			// Employer and area are supplied by the validated HH feed query.
 			// RSS items have neither field, so do not read them from descriptions.
-			raw, err := json.Marshal(map[string]string{"title": row.Title, "url": row.Link, "employer_id": apifysettings.HHRSSPilotEmployer})
+			raw, err := json.Marshal(map[string]string{"title": row.Title, "url": row.Link, "employer_id": employer})
 			if err != nil {
 				return err
 			}
