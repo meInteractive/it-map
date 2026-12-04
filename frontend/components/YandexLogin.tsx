@@ -77,8 +77,8 @@ export function YandexProfile() {
   }
 
   return (
-    <article className="settings-card">
-      <h2>Яндекс ID</h2>
+    <section className="account-settings-section" aria-label="Яндекс ID">
+      <h3>Яндекс ID</h3>
       {loadError && <p role="alert">{errorMessage(loadError)}</p>}
       {data?.enabled && (
         <>
@@ -87,9 +87,9 @@ export function YandexProfile() {
               ? 'Яндекс ID привязан.'
               : 'Привяжите Яндекс ID, чтобы использовать его для входа в IT Map.'}
           </p>
-          <form onSubmit={change}>
-            <label>
-              Текущий пароль IT Map
+          <form className="account-settings-form" onSubmit={change}>
+            <label className="account-settings-field">
+              <span>Текущий пароль IT Map</span>
               <input
                 className="settings-input"
                 name="password"
@@ -105,6 +105,6 @@ export function YandexProfile() {
           </form>
         </>
       )}
-    </article>
+    </section>
   );
 }

@@ -6,7 +6,7 @@ import { MarkdownEditor } from '../../components/Markdown';
 import { PromptModel, type PromptModelSettings } from './PromptModel';
 import RelevanceRules from './RelevanceRules';
 import type { Resumes } from './ResumeSelect';
-import { useDirty } from '../../hooks/useDirty';
+import { confirmNavigation, useDirty } from '../../hooks/useDirty';
 interface RevisionText {
   revision: number;
   updatedAt: string;
@@ -102,7 +102,67 @@ export function RevisionEditor({
     </article>
   );
 }
+const resumeTabs = [
+  ['resume', 'Резюме', ResumeSettings],
+  ['preferences', 'Пожелания к вакансии', VacancyPreferences],
+  ['portfolio', 'Портфолио', Portfolio],
+] as const;
+
 export function Resume() {
+  const [active, setActive] = useState<(typeof resumeTabs)[number][0]>('resume');
+  return (
+    <>
+      <div
+        className="resume-settings-tabs"
+        role="tablist"
+        aria-label="Разделы резюме"
+        onKeyDown={(event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          const tabs = Array.from(event.currentTarget.querySelectorAll('button'));
+          const index = tabs.indexOf(document.activeElement as HTMLButtonElement);
+          const next =
+            event.key === 'Home'
+              ? 0
+              : event.key === 'End'
+                ? tabs.length - 1
+                : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          event.preventDefault();
+          tabs[next]?.focus();
+        }}
+      >
+        {resumeTabs.map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            type="button"
+            id={'resume-settings-tab-' + id}
+            aria-controls={'resume-settings-panel-' + id}
+            aria-selected={active === id}
+            tabIndex={active === id ? 0 : -1}
+            onClick={() => {
+              if (active !== id && confirmNavigation()) setActive(id);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {resumeTabs.map(([id, , Panel]) => (
+        <div
+          key={id}
+          id={'resume-settings-panel-' + id}
+          role="tabpanel"
+          aria-labelledby={'resume-settings-tab-' + id}
+          hidden={active !== id}
+        >
+          {active === id && <Panel />}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function ResumeSettings() {
   const q = useApi<Resumes>('/api/profile/resumes');
   return (
     <>
@@ -110,8 +170,6 @@ export function Resume() {
         {q.data && <ResumeCollection initial={q.data} />}
       </State>
       {q.error && <button onClick={q.reload}>Повторить загрузку резюме</button>}
-      <VacancyPreferences />
-      <Portfolio />
     </>
   );
 }

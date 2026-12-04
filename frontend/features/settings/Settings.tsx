@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react';
 import type { Session } from '../../../shared/contracts';
 import { Heading, ActionForm } from '../../components/Common';
 import { CalendarCard } from '../tasks/Tasks';
+import { VacancyDirectionSetting } from './VacancyDirectionSetting';
 import { YandexProfile } from '../../components/YandexLogin';
 import { Resume, Prompts } from './Profile';
 import { ExportCard, ImportCard, BackupRestore } from './Transfer';
@@ -76,6 +77,8 @@ export default function Settings({
                 <p>
                   Роль: <b>{user.isAdmin ? 'Администратор' : 'Пользователь'}</b>
                 </p>
+                <VacancyDirectionSetting />
+                <YandexProfile />
                 <div className="settings-actions">
                   <a
                     className="settings-button secondary"
@@ -88,7 +91,6 @@ export default function Settings({
                   </a>
                 </div>
               </article>
-              <YandexProfile />
               <div className="settings-group-heading">
                 <h2>Интеграции</h2>
                 <p>Подключения к внешним сервисам для задач и напоминаний.</p>

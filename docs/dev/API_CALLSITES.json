@@ -1,13 +1,13 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 86,
+  "files": 87,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
       "id": "be54e9adfe9f6137",
       "file": "frontend/Application.tsx",
-      "line": 92,
+      "line": 91,
       "call": "form",
       "method": "POST",
       "methodExpression": "POST",
@@ -23,7 +23,7 @@
     {
       "id": "8593bf30f2abb9bd",
       "file": "frontend/Application.tsx",
-      "line": 164,
+      "line": 163,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -35,37 +35,9 @@
       "dynamicURL": true
     },
     {
-      "id": "27a3f40b7f73a5ac",
-      "file": "frontend/Application.tsx",
-      "line": 181,
-      "call": "mutate",
-      "method": "PUT",
-      "methodExpression": "'PUT'",
-      "urlExpression": "vacancyDirectionPath",
-      "literalFragments": [],
-      "families": [
-        "dynamic"
-      ],
-      "dynamicURL": true
-    },
-    {
-      "id": "29cc51652ede6383",
-      "file": "frontend/Application.tsx",
-      "line": 182,
-      "call": "load",
-      "method": "GET",
-      "methodExpression": "GET",
-      "urlExpression": "vacancyDirectionPath",
-      "literalFragments": [],
-      "families": [
-        "dynamic"
-      ],
-      "dynamicURL": true
-    },
-    {
       "id": "073edb066dcc58ad",
       "file": "frontend/Application.tsx",
-      "line": 657,
+      "line": 622,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1757,7 +1729,7 @@
     {
       "id": "cbd09ec727fbf65a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 106,
+      "line": 166,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1773,7 +1745,7 @@
     {
       "id": "1f6e9f6e66c877bd",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 119,
+      "line": 177,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1789,7 +1761,7 @@
     {
       "id": "e54fe82cc350b50e",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 147,
+      "line": 205,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1805,7 +1777,7 @@
     {
       "id": "a326c622322121d8",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 209,
+      "line": 267,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1821,7 +1793,7 @@
     {
       "id": "bf4e046f44f9346a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 290,
+      "line": 348,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1837,7 +1809,7 @@
     {
       "id": "34ee6deb8ebf2d2a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 310,
+      "line": 368,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1853,7 +1825,7 @@
     {
       "id": "40a12987fdc5ee54",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 313,
+      "line": 371,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2285,7 +2257,7 @@
     {
       "id": "f2ce749fe65c339f",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 80,
+      "line": 83,
       "call": "link",
       "method": "GET",
       "methodExpression": "GET",
@@ -2301,7 +2273,7 @@
     {
       "id": "cc1cf04449384779",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 129,
+      "line": 131,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2563,6 +2535,48 @@
       ],
       "families": [
         "vacancy-details"
+      ],
+      "dynamicURL": true
+    },
+    {
+      "id": "901bc0ccdba12e8b",
+      "file": "frontend/features/settings/VacancyDirectionSetting.tsx",
+      "line": 11,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "vacancyDirectionPath",
+      "literalFragments": [],
+      "families": [
+        "dynamic"
+      ],
+      "dynamicURL": true
+    },
+    {
+      "id": "73fb140cf86be06f",
+      "file": "frontend/features/settings/VacancyDirectionSetting.tsx",
+      "line": 19,
+      "call": "mutate",
+      "method": "PUT",
+      "methodExpression": "'PUT'",
+      "urlExpression": "vacancyDirectionPath",
+      "literalFragments": [],
+      "families": [
+        "dynamic"
+      ],
+      "dynamicURL": true
+    },
+    {
+      "id": "2e5629c6b9b84511",
+      "file": "frontend/features/settings/VacancyDirectionSetting.tsx",
+      "line": 20,
+      "call": "load",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "vacancyDirectionPath",
+      "literalFragments": [],
+      "families": [
+        "dynamic"
       ],
       "dynamicURL": true
     },
@@ -3065,7 +3079,7 @@
     {
       "id": "565497983a4125cf",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 124,
+      "line": 182,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3081,7 +3095,7 @@
     {
       "id": "59adcbdebd8a5015",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 295,
+      "line": 353,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3097,7 +3111,7 @@
     {
       "id": "f3d91c7483ddece9",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 329,
+      "line": 387,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3113,7 +3127,7 @@
     {
       "id": "5df99a8a8f2e6814",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 103,
+      "line": 105,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3129,7 +3143,7 @@
     {
       "id": "7a5502c965f45d43",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 109,
+      "line": 111,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3145,7 +3159,7 @@
     {
       "id": "82c60d409664d71c",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 115,
+      "line": 117,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3161,7 +3175,7 @@
     {
       "id": "b696f4feba993e8b",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 145,
+      "line": 147,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3177,7 +3191,7 @@
     {
       "id": "6df3f4ee1d88fa58",
       "file": "frontend/features/settings/Settings.tsx",
-      "line": 155,
+      "line": 157,
       "call": "prop:ExportCard",
       "method": "BOUND",
       "methodExpression": "component transport",
