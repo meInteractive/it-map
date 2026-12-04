@@ -57,7 +57,7 @@ func hhRSSURL(employer string, roles []string, keywordText string) string {
 }
 
 func (e HHListingExecutor) readHHRSS(ctx context.Context, employer string, roles []string, keywordText string) ([]hhRSSItem, error) {
-	client := http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	client := http.Client{Timeout: hhRSSRequestTimeout, Transport: &http.Transport{DisableKeepAlives: true}}
 	if e.RSSClient != nil {
 		client = *e.RSSClient
 	}
@@ -68,6 +68,9 @@ func (e HHListingExecutor) readHHRSS(ctx context.Context, employer string, roles
 	}
 	req.Header.Set("Accept", "application/rss+xml, application/xml")
 	req.Header.Set("User-Agent", "ITMap-RSS/1.0")
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, errHHRSS
@@ -141,43 +144,6 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 	}
 	operation := apifysettings.OperationVersion{Generation: job.Generation, CompanyID: *job.CompanyID, SourceURL: source.URL, SourceRevision: source.Revision}
 	cursorID := "go399:" + job.ID
-	var cursor hhListingCursor
-	var roles []string
-	var hash string
-	err := lease.WithinOwned(ctx, func(tx *sql.Tx) error {
-		var err error
-		_, hash, roles, err = e.hhRSSScope(ctx, tx, job, operation)
-		if err != nil {
-			return err
-		}
-		cursor, _, err = readHHListingCursor(ctx, tx, cursorID, e.Owner, job)
-		if err != nil {
-			return err
-		}
-		if cursor.Version != 0 {
-			if !reflect.DeepEqual(cursor.Operation, operation) {
-				return ErrHHListingChanged
-			}
-			return nil
-		}
-		keyword := hhScanPayload(job).Keyword
-		from, to := hhKeywordWindow(time.Now())
-		cursor = hhListingCursor{
-			Version: 1, Revision: 1, LineageVersion: 1, Profile: "rss", Operation: operation,
-			SchedulerHash: hash, ProfessionalRoles: roles, Keyword: keyword, VacancyAgeDays: hhRSSAgeDays,
-			MoscowFilter: true, DateFilterApplied: true, DateFrom: from, DateTo: to,
-		}
-		cursor.setSearchMode()
-		if keyword == nil {
-			if err := scheduleHHKeywordsOwned(ctx, tx, job, cursor); err != nil {
-				return err
-			}
-		}
-		return persistHHListingCursor(ctx, tx, cursorID, e.Owner, job, cursor, true)
-	})
-	if err != nil || cursor.Done {
-		return hhListingProgress(cursor), err
-	}
 	employer := apifysettings.HHRSSSourceEmployer(source.URL)
 	if employer == "" {
 		return HHListingProgress{}, ErrHHListingChanged
@@ -191,7 +157,53 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 			return HHListingProgress{}, ErrHHListingChanged
 		}
 	}
-	items, err := e.readHHRSS(ctx, employer, roles, keywordText)
+	var cursor hhListingCursor
+	var roles []string
+	var hash, requestToken string
+	var requestDeadline time.Time
+	err := lease.WithinOwned(ctx, func(tx *sql.Tx) error {
+		var err error
+		_, hash, roles, err = e.hhRSSScope(ctx, tx, job, operation)
+		if err != nil {
+			return err
+		}
+		cursor, _, err = readHHListingCursor(ctx, tx, cursorID, e.Owner, job)
+		if err != nil {
+			return err
+		}
+		if cursor.Version != 0 && !reflect.DeepEqual(cursor.Operation, operation) {
+			return ErrHHListingChanged
+		}
+		if cursor.Done {
+			return nil
+		}
+		requestDeadline = time.Now().Add(hhRSSRequestTimeout)
+		requestToken, err = acquireHHRSSRequest(ctx, tx, job.Generation)
+		if err != nil {
+			return err
+		}
+		if cursor.Version != 0 {
+			return nil
+		}
+		from, to := hhKeywordWindow(time.Now())
+		cursor = hhListingCursor{
+			Version: 1, Revision: 1, LineageVersion: 1, Profile: "rss", Operation: operation,
+			SchedulerHash: hash, ProfessionalRoles: roles, Keyword: keyword, VacancyAgeDays: hhRSSAgeDays,
+			MoscowFilter: true, DateFilterApplied: true, DateFrom: from, DateTo: to,
+		}
+		cursor.setSearchMode()
+		if err := scheduleHHKeywordsOwned(ctx, tx, job, cursor); err != nil {
+			return err
+		}
+		return persistHHListingCursor(ctx, tx, cursorID, e.Owner, job, cursor, true)
+	})
+	if err != nil || cursor.Done {
+		return hhListingProgress(cursor), err
+	}
+	requestCtx, stopRequest := context.WithDeadline(ctx, requestDeadline)
+	items, err := e.readHHRSS(requestCtx, employer, roles, keywordText)
+	stopRequest()
+	releaseHHRSSRequest(ctx, lease.repo.DB, requestToken)
 	if err != nil {
 		return HHListingProgress{}, err
 	}
