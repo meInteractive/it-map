@@ -82,7 +82,7 @@ func TestMariaDBHHDetailDisposable(t *testing.T) {
 		if _, err := f.repo.Settings.SaveSettings(f.ctx, f.v.Generation, apifysettings.SettingsInput{Enabled: false, Revision: 2}); err != nil {
 			t.Fatal(err)
 		}
-		public := &hhPublicFixture{job: &hhpublic.Job{ID: "123", URL: "https://hh.ru/vacancy/123", Title: "CI_TITLE", Description: hhDetailBody()}}
+		public := &hhPublicFixture{job: &hhpublic.Job{ID: "123", URL: "https://hh.ru/vacancy/123", Title: "CI_TITLE", Description: strings.Repeat("Развивайте сервис аналитики вместе с распределённой командой. ", 6)}}
 		result, err := (parser.HHFullTextExecutor{Settings: apifysettings.NewRepository(s.db, "CI_SECRET"), Owner: "CI_OWNER", Public: public}).Execute(s.ctx, lease)
 		if err != nil || result.SnapshotID == "" || result.Reused || public.calls != 1 || s.count("SELECT COUNT(*) FROM vacancy_raw_snapshots WHERE candidate_id=? AND content_status='valid'", candidate) != 1 || s.count("SELECT COUNT(*) FROM scheduler_jobs WHERE candidate_id=? AND type='extract_vacancy'", candidate) != 1 {
 			t.Fatal("public detail readback/handoff", result, err)
