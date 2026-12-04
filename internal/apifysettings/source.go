@@ -159,7 +159,7 @@ func hhSourceView(companyID int64, url, storedURL string, enabled, revision, aut
 	}
 	defaults, _ := normalizeListingConfig(nil)
 	_, supportedErr := apify.HHInput(url, apify.HHOptions{})
-	out := HHSource{CompanyID: companyID, SourceID: "hh", URL: url, Config: defaults, Revision: revision, Supported: supportedErr == nil, RSSAvailable: HHRSSPilotSource(url)}
+	out := HHSource{CompanyID: companyID, SourceID: "hh", URL: url, Config: defaults, Revision: revision, Supported: supportedErr == nil, RSSAvailable: HHRSSSourceEmployer(url) != ""}
 	validConfig := true
 	if storedURL == url {
 		normalized, configErr := normalizeListingConfig(storedConfig)

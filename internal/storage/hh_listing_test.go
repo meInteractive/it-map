@@ -147,14 +147,13 @@ func hhScanFixtureForTransport(t *testing.T, p *hhScanProvider, rss bool) (apify
 	run := s.begin("CI HH scan")
 	payload := `{"companyId":999,"sourceUrl":"https://ci.invalid"}`
 	if rss {
-		s.exec(`UPDATE app_catalog SET data_json=REPLACE(data_json,'employer/456','employer/3529') WHERE id=1`)
 		saved, err := f.repo.Settings.SaveHHSource(f.ctx, f.v.Generation, 991302, apifysettings.HHSourceInput{
-			SourceURL: "https://hh.ru/employer/3529", Enabled: true, Revision: 1, Config: json.RawMessage(`{"hhTransport":"rss"}`),
+			SourceURL: "https://hh.ru/employer/456", Enabled: true, Revision: 1, Config: json.RawMessage(`{"hhTransport":"rss"}`),
 		})
 		if err != nil || !saved.UsesRSS() {
 			t.Fatal("could not select RSS", err)
 		}
-		payload = `{"hhTransport":"rss","sourceRevision":2,"sourceUrl":"https://hh.ru/employer/3529"}`
+		payload = `{"hhTransport":"rss","sourceRevision":2,"sourceUrl":"https://hh.ru/employer/456"}`
 	}
 	s.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,payload,priority,run_after,created_at,updated_at) VALUES('CI_HH_SCAN',?,'CI_HH_SCAN','scan_source',991302,'hh',?,90,0,0,0)`, s.repo.Generation, payload)
 	lease := schedulerRequireLease(t, s, run, "CI_HH_SCAN")
@@ -176,7 +175,7 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 			calls++
 			q := req.URL.Query()
 			if req.Method != "GET" || req.URL.Host != "hh.ru" || req.URL.Path != "/search/vacancy/rss" ||
-				q.Get("employer_id") != "3529" || q.Get("area") != "1" || q.Get("search_period") != "3" ||
+				q.Get("employer_id") != "456" || q.Get("area") != "1" || q.Get("search_period") != "3" ||
 				q.Get("limit") != "200" || !reflect.DeepEqual(q["professional_role"], []string{"36", "107"}) {
 				t.Fatal("unexpected RSS request", req.URL)
 			}

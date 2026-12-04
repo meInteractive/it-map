@@ -677,7 +677,23 @@
     {
       "id": "aac6287bbe74cd46-2",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 405,
+      "line": 411,
+      "call": "mutate",
+      "method": "PUT",
+      "methodExpression": "'PUT'",
+      "urlExpression": "'/api/apify/hh-source?companyId=' + source.companyId",
+      "literalFragments": [
+        "/api/apify/hh-source?companyId="
+      ],
+      "families": [
+        "apify"
+      ],
+      "dynamicURL": true
+    },
+    {
+      "id": "aac6287bbe74cd46-3",
+      "file": "frontend/features/settings/Apify.tsx",
+      "line": 454,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -693,7 +709,7 @@
     {
       "id": "97a6926cc087d3be",
       "file": "frontend/features/settings/Apify.tsx",
-      "line": 455,
+      "line": 507,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
