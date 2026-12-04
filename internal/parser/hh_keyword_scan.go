@@ -137,7 +137,7 @@ func validateHHKeywordSource(job Job, sourceURL string, sourceRevision int64) er
 	if payload.Keyword == nil {
 		return nil
 	}
-	if !payload.Keyword.valid() || payload.Manual == nil || *payload.Manual ||
+	if !payload.Keyword.valid() || payload.Manual == nil || (*payload.Manual && payload.Transport != "rss") ||
 		payload.SourceURL != sourceURL || payload.SourceRevision != sourceRevision {
 		return ErrHHListingChanged
 	}

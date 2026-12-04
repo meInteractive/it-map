@@ -1393,9 +1393,41 @@
       "dynamicURL": false
     },
     {
+      "id": "2f0f135cfd50f366",
+      "file": "frontend/features/settings/HHKeywordSettings.tsx",
+      "line": 37,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/apify/hh-sources'",
+      "literalFragments": [
+        "/api/apify/hh-sources"
+      ],
+      "families": [
+        "apify"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "39d8e8d3f43d1c5e",
+      "file": "frontend/features/settings/HHKeywordSettings.tsx",
+      "line": 57,
+      "call": "mutate",
+      "method": "POST",
+      "methodExpression": "'POST'",
+      "urlExpression": "'/api/hh/keyword-settings'",
+      "literalFragments": [
+        "/api/hh/keyword-settings"
+      ],
+      "families": [
+        "hh"
+      ],
+      "dynamicURL": false
+    },
+    {
       "id": "b8c6b2c6a4773563",
       "file": "frontend/features/settings/HHKeywordSettings.tsx",
-      "line": 47,
+      "line": 134,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1411,7 +1443,7 @@
     {
       "id": "208cf5c94a041bc0",
       "file": "frontend/features/settings/HHKeywordSettings.tsx",
-      "line": 90,
+      "line": 183,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

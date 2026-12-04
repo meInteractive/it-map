@@ -57,8 +57,10 @@ func hhKeywordSettingsHandler(manager *auth.Manager, store parser.SettingsReposi
 			default:
 				hhKeywordError(w, 503, "Не удалось сохранить ключевые фразы HH.")
 			}
+		case http.MethodPost:
+			queueHHKeywordSearch(w, r, ctx, store)
 		default:
-			w.Header().Set("Allow", "GET, PUT")
+			w.Header().Set("Allow", "GET, PUT, POST")
 			hhKeywordError(w, 405, "Метод не поддерживается.")
 		}
 	})
@@ -66,4 +68,35 @@ func hhKeywordSettingsHandler(manager *auth.Manager, store parser.SettingsReposi
 
 func hhKeywordError(w http.ResponseWriter, status int, message string) {
 	jsonReply(w, status, map[string]string{"error": message})
+}
+
+func queueHHKeywordSearch(w http.ResponseWriter, r *http.Request, ctx context.Context, store parser.SettingsRepository) {
+	if !writeSameOrigin(r) {
+		hhKeywordError(w, 403, "Недопустимый источник запроса.")
+		return
+	}
+	var input parser.HHKeywordRunInput
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF {
+		hhKeywordError(w, 400, "Некорректный запрос.")
+		return
+	}
+	result, err := store.QueueHHKeywordRun(ctx, input)
+	switch {
+	case err == nil:
+		jsonReply(w, http.StatusAccepted, result)
+	case errors.Is(err, parser.ErrSettingsInput):
+		hhKeywordError(w, 400, "Выберите направление и компанию.")
+	case errors.Is(err, parser.ErrRunBusy):
+		hhKeywordError(w, 409, "У компании уже есть задание HH. Дождитесь его завершения.")
+	case errors.Is(err, parser.ErrHHRoleFilter):
+		hhKeywordError(w, 409, "Включите сбор для этого направления.")
+	case errors.Is(err, parser.ErrHHListingChanged):
+		hhKeywordError(w, 409, "Компания должна входить в область сбора HH и использовать RSS.")
+	case errors.Is(err, parser.ErrRunGeneration), errors.Is(err, parser.ErrSettingsChanged):
+		hhKeywordError(w, 409, "Проверьте, что парсер HH включён, а ключевые фразы сохранены.")
+	default:
+		hhKeywordError(w, 503, "Не удалось поставить поиск по фразам в очередь.")
+	}
 }

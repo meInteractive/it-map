@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { mutate, useApi } from '../../api/client';
 import { ActionForm, Field, State } from '../../components/Common';
 import { useDirty } from '../../hooks/useDirty';
@@ -13,6 +13,93 @@ const directions = [
 type Direction = (typeof directions)[number][0];
 type Selection = { revision: number; phrases: string[] };
 type Settings = { generation: string; directions: Record<Direction, Selection> };
+
+type RSSCompany = {
+  companyId: number;
+  companyName: string;
+  enabled: boolean;
+  supported: boolean;
+  rssAvailable?: boolean;
+  config?: { hhTransport?: 'rss' | 'apify' };
+};
+
+function KeywordRun({
+  direction,
+  revision,
+  generation,
+  disabled,
+}: {
+  direction: Direction;
+  revision: number;
+  generation: string;
+  disabled: boolean;
+}) {
+  const sources = useApi<{ sources: RSSCompany[] }>('/api/apify/hh-sources');
+  const companies = (sources.data?.sources ?? []).filter(
+    (source) =>
+      source.enabled &&
+      source.supported &&
+      source.rssAvailable &&
+      source.config?.hhTransport === 'rss',
+  );
+  const [company, setCompany] = useState('');
+  const [queued, setQueued] = useState(false);
+  const request = useRef<string>(undefined);
+  const available = companies.some((source) => String(source.companyId) === company);
+  return (
+    <State loading={!sources.data && sources.loading} error={sources.error}>
+      {sources.data && (
+        <ActionForm
+          lockWhileBusy
+          onSubmit={async () => {
+            if (disabled || !available || queued) return;
+            request.current ??= crypto.randomUUID();
+            await mutate('/api/hh/keyword-settings', 'POST', {
+              generation,
+              direction,
+              revision,
+              companyId: Number(company),
+              requestId: request.current,
+            });
+            setQueued(true);
+          }}
+        >
+          {(busy) => (
+            <>
+              <Field label="Компания для досрочного поиска">
+                <select
+                  className="settings-select"
+                  value={company}
+                  disabled={busy || disabled}
+                  onChange={(event) => {
+                    setCompany(event.target.value);
+                    setQueued(false);
+                    request.current = undefined;
+                  }}
+                >
+                  <option value="">Выберите компанию с RSS</option>
+                  {companies.map((source) => (
+                    <option key={source.companyId} value={source.companyId}>
+                      {source.companyName}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <button
+                type="submit"
+                className="settings-button secondary"
+                disabled={busy || disabled || !available || queued}
+              >
+                Запустить поиск по фразам
+              </button>
+              {queued && <p role="status">Поиск поставлен в очередь HH.</p>}
+            </>
+          )}
+        </ActionForm>
+      )}
+    </State>
+  );
+}
 
 function KeywordForm({
   direction,
@@ -82,6 +169,12 @@ function KeywordForm({
           </>
         )}
       </ActionForm>
+      <KeywordRun
+        direction={direction}
+        revision={saved.revision}
+        generation={generation}
+        disabled={dirty || !saved.phrases.length}
+      />
     </article>
   );
 }

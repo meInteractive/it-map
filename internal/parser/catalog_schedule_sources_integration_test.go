@@ -5,6 +5,7 @@ package parser
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -136,6 +137,57 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT generation FROM app_runtime_generation WHERE id=1").Scan(&actual); err != nil || actual != expected {
 		t.Fatal("not the disposable generation")
 	}
+	t.Run("manual RSS keyword run", func(t *testing.T) {
+		exec := func(query string, args ...any) {
+			t.Helper()
+			if _, err := db.ExecContext(ctx, query, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		exec(`INSERT INTO app_catalog(id,data_json) VALUES(1,'{"companies":[
+			{"name":"CI Journalist","vacancySources":{"hh":"https://hh.ru/employer/789"}}
+		],"agencies":[]}') ON DUPLICATE KEY UPDATE data_json=VALUES(data_json)`)
+		exec("INSERT INTO company_identity(id,company_name) VALUES(782202,'CI Journalist')")
+		exec(`INSERT INTO firecrawl_settings(id,favorites_only,scheduler_json) VALUES(1,0,
+			'{"enabled":true,"ownerName":"CI","sourceIds":["hh"],"intervalDays":1,
+			"hhKeywordSearch":{"root-journalist":{"revision":2,"phrases":["репортёр"]}}}')
+			ON DUPLICATE KEY UPDATE scheduler_json=VALUES(scheduler_json), favorites_only=0`)
+		exec(`INSERT INTO vacancy_roles(id,name,stable_key,sort_order) VALUES(782202,'CI Journalist','root-journalist',1)`)
+		exec(`INSERT INTO vacancy_role_classification(role_id,markdown,parsing_enabled) VALUES(782202,'CI prompt',1)`)
+		exec(`INSERT INTO vacancy_source_parsing(company_id,source_id,source_url,enabled,auto_enabled,revision,next_run_at,config_json)
+			VALUES(782202,'hh','https://hh.ru/employer/789',1,1,7,98765,'{"hhTransport":"rss"}')`)
+		repo := SettingsRepository{DB: db}
+		input := HHKeywordRunInput{Generation: expected, RequestID: "948d8966-c538-450b-8eda-d9c76f30159a", CompanyID: 782202, Direction: "root-journalist", Revision: 2}
+		first, err := repo.QueueHHKeywordRun(ctx, input)
+		if err != nil || first.JobID == "" {
+			t.Fatal("queue manual RSS", err)
+		}
+		if again, err := repo.QueueHHKeywordRun(ctx, input); err != nil || again != first {
+			t.Fatal("replay changed job", err)
+		}
+		input.RequestID = "9c2a36f4-faf4-4fdc-bde3-a24bda9079a4"
+		if _, err := repo.QueueHHKeywordRun(ctx, input); !errors.Is(err, ErrRunBusy) {
+			t.Fatal("active scan was duplicated", err)
+		}
+		input.Revision = 1
+		if _, err := repo.QueueHHKeywordRun(ctx, input); !errors.Is(err, ErrSettingsChanged) {
+			t.Fatal("outdated phrases were queued", err)
+		}
+		var payload []byte
+		var next int64
+		if err := db.QueryRowContext(ctx, "SELECT payload FROM scheduler_jobs WHERE id=?", first.JobID).Scan(&payload); err != nil {
+			t.Fatal(err)
+		}
+		job := Job{Payload: payload}
+		p := hhScanPayload(job)
+		if p.Manual == nil || !*p.Manual || p.Keyword == nil || p.Keyword.Direction != input.Direction ||
+			validateHHKeywordSource(job, "https://hh.ru/employer/789", 7) != nil {
+			t.Fatal("invalid manual search payload")
+		}
+		if err := db.QueryRowContext(ctx, "SELECT next_run_at FROM vacancy_source_parsing WHERE company_id=782202 AND source_id='hh'").Scan(&next); err != nil || next != 98765 {
+			t.Fatal("role scan schedule changed", next, err)
+		}
+	})
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
