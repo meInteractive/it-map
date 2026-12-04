@@ -1,4 +1,4 @@
-export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'unverified';
+export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'button_found' | 'no_button' | 'unverified';
 
 export function vacancyID(value: string) {
   try {
@@ -20,17 +20,16 @@ export function inspectVacancy(id: string, focus: boolean): VacancyState {
   const visible = (element: Element) => element.getClientRects().length > 0;
   const hasVisible = (selector: string) => Array.from(document.querySelectorAll(selector)).some(visible);
   if (hasVisible('[data-qa*="captcha"], input[name="captcha"]')) return 'challenge';
-  if (hasVisible('input[autocomplete="one-time-code"], input[autocomplete="current-password"]')) return 'login';
+  if (hasVisible('input[autocomplete="one-time-code"], input[autocomplete="current-password"], a[data-qa~="mainmenu_loginButton"][href^="/account/login"]')) return 'login';
 
-  // Без явного признака входа неизвестное состояние остаётся непроверенным.
-  if (!hasVisible('a[href="/account/logout"], form[action="/account/logout"], [data-qa="mainmenu_applicantProfile"]'))
-    return 'unverified';
-  const actions = Array.from(document.querySelectorAll<HTMLElement>('[data-qa="vacancy-response-link-top"]'))
-    .filter((element) => visible(element) && !element.matches(':disabled,[aria-disabled="true"]'));
-  if (actions.length !== 1) return 'unverified';
+  const signedIn = hasVisible('a[href="/account/logout"], form[action="/account/logout"], [data-qa="mainmenu_applicantProfile"]');
+  // HH может показывать несколько экземпляров одной кнопки. Берём первый доступный.
+  const action = Array.from(document.querySelectorAll<HTMLElement>('[data-qa~="vacancy-response-link-top"]'))
+    .find((element) => visible(element) && !element.matches(':disabled,[aria-disabled="true"]'));
+  if (!action) return 'no_button';
   if (focus) {
-    actions[0].scrollIntoView({ block: 'center' });
-    actions[0].focus();
+    action.scrollIntoView({ block: 'center' });
+    action.focus();
   }
-  return 'ready';
+  return signedIn ? 'ready' : 'button_found';
 }

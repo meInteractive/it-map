@@ -18,7 +18,9 @@ const labels: Record<VacancyState, string> = {
   login: 'Завершите вход на HH и откройте расширение заново.',
   challenge: 'HH запросил дополнительную проверку. Завершите её на сайте HH.',
   ready: 'Вход и кнопка отклика найдены. Проверьте резюме и подтвердите отправку на HH.',
-  unverified: 'Не удалось подтвердить вход или найти кнопку отклика. Проверьте страницу HH.',
+  button_found: 'Кнопка найдена. Проверьте вход и подтвердите отклик на HH.',
+  no_button: 'На открытой вакансии не найдена доступная кнопка отклика.',
+  unverified: 'Не удалось проверить открытую вкладку. Обновите вакансию и откройте расширение снова.',
 };
 
 async function inspect(focus: boolean) {
@@ -31,8 +33,9 @@ async function inspect(focus: boolean) {
       : 'wrong_page';
     const result = state ?? 'unverified';
     status.textContent = labels[result];
-    action.hidden = result !== 'ready';
-    if (focus && result === 'ready') window.close();
+    const canFocus = result === 'ready' || result === 'button_found';
+    action.hidden = !canFocus;
+    if (focus && canFocus) window.close();
   } catch {
     status.textContent = labels.unverified;
     action.hidden = true;
