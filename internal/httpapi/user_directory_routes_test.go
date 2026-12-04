@@ -12,7 +12,7 @@ import (
 	"itmap/internal/auth"
 )
 
-type directoryProbe struct{ operation, actor, target string }
+type directoryProbe struct{ operation, actor, target, password string }
 
 func (p *directoryProbe) List(_ context.Context, actor string) ([]auth.DirectoryUser, error) {
 	p.actor, p.operation = actor, "list"
@@ -26,6 +26,11 @@ func (p *directoryProbe) Create(_ context.Context, actor, target, role, password
 
 func (p *directoryProbe) Delete(_ context.Context, actor, target string) error {
 	p.actor, p.target, p.operation = actor, target, "delete"
+	return nil
+}
+
+func (p *directoryProbe) SetPassword(_ context.Context, actor, target, password string) error {
+	p.actor, p.target, p.password, p.operation = actor, target, password, "password_set"
 	return nil
 }
 
@@ -59,7 +64,7 @@ func TestUserDirectoryRoutesRequireAdmin(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 		return rec
 	}
-	for _, method := range []string{"GET", "POST", "PUT", "DELETE"} {
+	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
 		t.Run(method, func(t *testing.T) {
 			if got := request(method, "", "https://itmap.test", "{}"); got.Code != 401 {
 				t.Fatalf("anonymous %d", got.Code)
@@ -72,6 +77,18 @@ func TestUserDirectoryRoutesRequireAdmin(t *testing.T) {
 	if got := request("DELETE", "eugene", "https://elsewhere.test", `{"login":"demo"}`); got.Code != 403 || probe.operation != "" {
 		t.Fatal("cross-origin delete reached directory")
 	}
+	if got := request("PATCH", "eugene", "https://elsewhere.test", `{"login":"demo","password":"synthetic password"}`); got.Code != 403 || probe.operation != "" {
+		t.Fatal("cross-origin password change reached directory")
+	}
+	if got := request("PATCH", "eugene", "https://itmap.test", `{"login":"demo","password":"synthetic password","role":"admin"}`); got.Code != 400 || probe.operation != "" {
+		t.Fatal("password change accepted a role")
+	}
+	if got := request("PATCH", "eugene", "https://itmap.test", `{"login":"demo","password":"synthetic password"}`); got.Code != 200 ||
+		probe.operation != "password_set" || probe.actor != "Eugene" || probe.target != "demo" || probe.password != "synthetic password" ||
+		strings.Contains(got.Body.String(), "synthetic password") {
+		t.Fatal("password change contract")
+	}
+
 	if got := request("GET", "eugene", "https://itmap.test", ""); got.Code != 200 ||
 		!strings.Contains(got.Body.String(), `"login":"demo"`) || got.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatal("administrator list unavailable")

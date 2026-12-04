@@ -2397,9 +2397,25 @@
       "dynamicURL": false
     },
     {
+      "id": "acb9e64046ecfc2d",
+      "file": "frontend/features/settings/Users.tsx",
+      "line": 95,
+      "call": "mutate",
+      "method": "PATCH",
+      "methodExpression": "'PATCH'",
+      "urlExpression": "'/api/session/users'",
+      "literalFragments": [
+        "/api/session/users"
+      ],
+      "families": [
+        "session"
+      ],
+      "dynamicURL": false
+    },
+    {
       "id": "ab6bbdecb9dfd841",
       "file": "frontend/features/settings/Users.tsx",
-      "line": 90,
+      "line": 165,
       "call": "mutate",
       "method": "DELETE",
       "methodExpression": "'DELETE'",
@@ -2415,7 +2431,7 @@
     {
       "id": "cd30e69fd6fa3b5f",
       "file": "frontend/features/settings/Users.tsx",
-      "line": 104,
+      "line": 179,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

@@ -76,15 +76,90 @@ function AddUser() {
   );
 }
 
+function SetPassword({
+  login,
+  onCancel,
+  onSaved,
+}: {
+  login: string;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  useDirty(password.length > 0);
+
+  return (
+    <ActionForm
+      lockWhileBusy
+      onSubmit={async () => {
+        await mutate('/api/session/users', 'PATCH', { login, password });
+        onSaved();
+      }}
+    >
+      {(busy) => (
+        <>
+          <Field label="Новый пароль">
+            <input
+              className="settings-input"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={256}
+              required
+            />
+          </Field>
+          <button type="submit" className="settings-button" disabled={busy}>
+            Сохранить пароль
+          </button>
+          <button
+            type="button"
+            className="settings-button secondary"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            Отмена
+          </button>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
 function UserCard({ user, lastAdmin }: { user: DirectoryUser; lastAdmin: boolean }) {
+  const [editingPassword, setEditingPassword] = useState(false);
+  const [message, setMessage] = useState('');
   return (
     <article className="settings-card" aria-label={'Пользователь ' + user.login}>
       <h2>{user.name}</h2>
       <p>
         {user.login} · {user.role === 'admin' ? 'Администратор' : 'Пользователь'}
       </p>
+      {editingPassword ? (
+        <SetPassword
+          login={user.login}
+          onCancel={() => setEditingPassword(false)}
+          onSaved={() => {
+            setEditingPassword(false);
+            setMessage('Пароль сохранён.');
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="settings-button secondary"
+          onClick={() => {
+            setMessage('');
+            setEditingPassword(true);
+          }}
+        >
+          Установить пароль
+        </button>
+      )}
+      {message && <p role="status">{message}</p>}
       <ActionForm
-        disabled={lastAdmin}
+        disabled={lastAdmin || editingPassword}
         onSubmit={async () => {
           if (window.confirm('Закрыть доступ пользователю ' + user.login + '?'))
             await mutate('/api/session/users', 'DELETE', { login: user.login });

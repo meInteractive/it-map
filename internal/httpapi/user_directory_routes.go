@@ -16,6 +16,7 @@ type userDirectory interface {
 	List(context.Context, string) ([]auth.DirectoryUser, error)
 	Create(context.Context, string, string, string, string) error
 	Delete(context.Context, string, string) error
+	SetPassword(context.Context, string, string, string) error
 }
 
 type directoryInput struct {
@@ -51,8 +52,8 @@ func userDirectoryHandler(manager *auth.Manager, directory userDirectory) http.H
 			jsonReply(w, http.StatusOK, map[string]any{"users": users})
 			return
 		}
-		if r.Method != http.MethodPost && r.Method != http.MethodDelete {
-			w.Header().Set("Allow", "GET, POST, DELETE")
+		if r.Method != http.MethodPost && r.Method != http.MethodDelete && r.Method != http.MethodPatch {
+			w.Header().Set("Allow", "GET, POST, PATCH, DELETE")
 			directoryError(w, http.StatusMethodNotAllowed, "Метод не поддерживается.")
 			return
 		}
@@ -75,9 +76,14 @@ func userDirectoryHandler(manager *auth.Manager, directory userDirectory) http.H
 		switch r.Method {
 		case http.MethodPost:
 			err = directory.Create(ctx, user.Name, input.Login, input.Role, input.Password)
+		case http.MethodPatch:
+			if input.Role != "" {
+				replyDirectoryError(w, auth.ErrUserInput)
+				return
+			}
+			err = directory.SetPassword(ctx, user.Name, input.Login, input.Password)
 		case http.MethodDelete:
 			err = directory.Delete(ctx, user.Name, input.Login)
-
 		}
 		if err != nil {
 			replyDirectoryError(w, err)
