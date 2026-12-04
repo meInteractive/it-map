@@ -10,6 +10,7 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
+	"itmap/internal/apifysettings"
 )
 
 func TestMariaDBCatalogScheduleSourcesDisposable(t *testing.T) {
@@ -116,5 +117,58 @@ func TestMariaDBCatalogScheduleSourcesDisposable(t *testing.T) {
 		count("SELECT COUNT(DISTINCT company_id) FROM scheduler_jobs WHERE type='scan_source' AND source_id='getmatch'") != 2 ||
 		count("SELECT COUNT(*) FROM scheduler_jobs") != 3 {
 		t.Fatal("режим всего каталога не добавил второй источник или создал дубликат")
+	}
+}
+
+func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
+	dsn, expected := os.Getenv("ITMAP_TEST_MARIADB_WRITE_DSN"), os.Getenv("ITMAP_TEST_DISPOSABLE_GENERATION")
+	if dsn == "" || expected == "" {
+		t.Fatal("requires disposable MariaDB")
+	}
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	var actual string
+	if err := db.QueryRowContext(ctx, "SELECT generation FROM app_runtime_generation WHERE id=1").Scan(&actual); err != nil || actual != expected {
+		t.Fatal("not the disposable generation")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	start := time.Now().Add(-time.Hour).UnixMilli()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO scheduler_attempts(id,job_id,run_id,type,started_at,status)
+		VALUES('ci-keyword-attempt','ci-role-job','ci-run','scan_source',?,'running')`, start); err != nil {
+		t.Fatal(err)
+	}
+	company := int64(782201)
+	job := Job{ID: "ci-role-job", Generation: expected, CompanyID: &company,
+		Payload: []byte(`{"manual":false,"hhTransport":"rss"}`)}
+	cursor := hhListingCursor{Profile: "rss", ProfessionalRoles: []string{"73"}, Operation: apifysettings.OperationVersion{
+		SourceURL: "https://hh.ru/employer/456", SourceRevision: 7,
+	}}
+	row := settingsRow{raw: []byte(`{"hhKeywordSearch":{"root-it-manager":{"revision":2,"phrases":["AI","LLM"]}}}`)}
+	for _, offset := range []int64{0, 100000} {
+		if err := scheduleHHKeywords(ctx, tx, job, cursor, row, 80, start+3600000+offset); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var created, due int64
+	var count int
+	var raw string
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),MIN(run_after),MIN(created_at),MIN(payload)
+		FROM scheduler_jobs WHERE company_id=? AND generation=?`, company, expected).Scan(&count, &due, &created, &raw); err != nil {
+		t.Fatal(err)
+	}
+	payload := hhScanPayload(Job{Payload: []byte(raw)})
+	if count != 1 || due != start+hhKeywordDelay.Milliseconds() || created != start+3600000 ||
+		payload.Transport != "rss" || payload.SourceRevision != 7 || payload.Keyword == nil ||
+		payload.Keyword.Direction != "root-it-manager" || !payload.Keyword.valid() {
+		t.Fatalf("invalid delayed keyword job: count=%d due=%d payload=%+v", count, due, payload)
 	}
 }

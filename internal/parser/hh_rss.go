@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"itmap/internal/apifysettings"
+	"itmap/internal/integrations/apify"
 )
 
 const hhRSSAgeDays = 3
@@ -41,7 +42,7 @@ type hhRSSItem struct {
 	Published string `xml:"pubDate"`
 }
 
-func hhRSSURL(employer string, roles []string) string {
+func hhRSSURL(employer string, roles []string, keywordText string) string {
 	params := url.Values{
 		"employer_id":       {employer},
 		"area":              {"1"},
@@ -49,16 +50,19 @@ func hhRSSURL(employer string, roles []string) string {
 		"limit":             {strconv.Itoa(hhRSSLimit)},
 		"professional_role": roles,
 	}
+	if keywordText != "" {
+		params.Set("text", keywordText)
+	}
 	return "https://hh.ru/search/vacancy/rss?" + params.Encode()
 }
 
-func (e HHListingExecutor) readHHRSS(ctx context.Context, employer string, roles []string) ([]hhRSSItem, error) {
+func (e HHListingExecutor) readHHRSS(ctx context.Context, employer string, roles []string, keywordText string) ([]hhRSSItem, error) {
 	client := http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	if e.RSSClient != nil {
 		client = *e.RSSClient
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hhRSSURL(employer, roles), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hhRSSURL(employer, roles, keywordText), nil)
 	if err != nil {
 		return nil, errHHRSS
 	}
@@ -104,6 +108,9 @@ func (e HHListingExecutor) hhRSSScope(ctx context.Context, tx *sql.Tx, job Job, 
 	if err != nil {
 		return "", "", nil, err
 	}
+	if keyword := hhScanPayload(job).Keyword; keyword != nil {
+		return name, hash, nil, validateHHKeywordCurrent(ctx, tx, keyword)
+	}
 	managerEnabled := false
 	for _, key := range keys {
 		managerEnabled = managerEnabled || key == "root-it-manager"
@@ -147,6 +154,9 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 		if err == nil && cursor.Version != 0 && (!cursor.Done || !reflect.DeepEqual(cursor.Operation, operation)) {
 			return ErrHHListingChanged
 		}
+		if err == nil && cursor.Version == 0 && hhScanPayload(job).Keyword == nil {
+			return scheduleHHKeywordsOwned(ctx, tx, job, hhListingCursor{Profile: "rss", Operation: operation, ProfessionalRoles: roles})
+		}
 		return err
 	})
 	if err != nil || cursor.Done {
@@ -156,7 +166,16 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 	if employer == "" {
 		return HHListingProgress{}, ErrHHListingChanged
 	}
-	items, err := e.readHHRSS(ctx, employer, roles)
+	keyword := hhScanPayload(job).Keyword
+	var keywordText string
+	if keyword != nil {
+		var ok bool
+		keywordText, ok = apify.HHKeywordText(keyword.Phrases)
+		if !ok {
+			return HHListingProgress{}, ErrHHListingChanged
+		}
+	}
+	items, err := e.readHHRSS(ctx, employer, roles, keywordText)
 	if err != nil {
 		return HHListingProgress{}, err
 	}
@@ -188,7 +207,7 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 		fromText, toText := from.UTC().Format(time.RFC3339), clock.UTC().Format(time.RFC3339)
 		cursor = hhListingCursor{
 			Version: 1, Revision: 1, LineageVersion: 1, Profile: "rss", Operation: operation,
-			SchedulerHash: hash, ProfessionalRoles: roles, VacancyAgeDays: hhRSSAgeDays,
+			SchedulerHash: hash, ProfessionalRoles: roles, Keyword: keyword, VacancyAgeDays: hhRSSAgeDays,
 			MoscowFilter: true, DateFilterApplied: true, DateFrom: &fromText, DateTo: &toText,
 			Done: true,
 		}

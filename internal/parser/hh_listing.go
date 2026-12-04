@@ -68,6 +68,9 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 	if err != nil {
 		return HHListingProgress{}, err
 	}
+	if err := validateHHKeywordSource(job, source.URL, source.Revision); err != nil {
+		return HHListingProgress{}, err
+	}
 	if source.UsesRSS() || isHHRSSJob(job) {
 		if !source.UsesRSS() || !isHHRSSJob(job) || e.ResumePrevious {
 			return HHListingProgress{}, ErrHHListingChanged
@@ -126,6 +129,9 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 			}
 			if hash != cur.SchedulerHash {
 				return ErrHHListingChanged
+			}
+			if requireCurrentRoles && cur.Keyword != nil {
+				return validateHHKeywordCurrent(active, tx, cur.Keyword)
 			}
 			if requireCurrentRoles {
 				roles, roleErr := hhCurrentProfessionalRoles(active, tx)
@@ -189,6 +195,14 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 	if err != nil {
 		return hhListingProgress(cur), err
 	}
+	if cur.Keyword == nil && cur.Page == 0 && !e.ResumePrevious && record.RunID != "" {
+		err := lease.WithinOwned(ctx, func(tx *sql.Tx) error {
+			return scheduleHHKeywordsOwned(ctx, tx, job, cur)
+		})
+		if err != nil {
+			return hhListingProgress(cur), err
+		}
+	}
 	if record.State != "succeeded" && record.State != "failed" {
 		return hhListingProgress(cur), nil
 	}
@@ -237,6 +251,10 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 			prefixValues = append(prefixValues, pair)
 			// Окно запроса и максимальный возраст вакансии проверяются отдельно.
 			include, dateErr := cur.includesPublication(raw)
+			if cur.Keyword != nil && (dateErr != nil || !include) {
+				next.OutsideDateWindow++
+				continue
+			}
 			item, err := parseHHListingVacancy(raw, cur.Operation.SourceURL)
 			code := "invalid_vacancy"
 			if err == nil {

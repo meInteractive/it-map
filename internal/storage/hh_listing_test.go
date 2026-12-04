@@ -127,10 +127,10 @@ func hhScanItem(id int, title string) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"title":%q,"url":"https://hh.ru/vacancy/%d?utm_source=ci","vacancy_id":%d,"employer_id":456,"location":"Москва","date_posted":%q}`, title, id, id, posted))
 }
 func hhScanFixture(t *testing.T, p *hhScanProvider) (apifyRuntimeFixture, *schedulerFixture, *parser.JobLease, parser.HHListingExecutor) {
-	return hhScanFixtureForTransport(t, p, false)
+	return hhScanFixtureForTransport(t, p, false, false)
 }
 
-func hhScanFixtureForTransport(t *testing.T, p *hhScanProvider, rss bool) (apifyRuntimeFixture, *schedulerFixture, *parser.JobLease, parser.HHListingExecutor) {
+func hhScanFixtureForTransport(t *testing.T, p *hhScanProvider, rss, keywords bool) (apifyRuntimeFixture, *schedulerFixture, *parser.JobLease, parser.HHListingExecutor) {
 	t.Helper()
 	f := openApifyRuntimeFixture(t)
 	s := billingFixture(t)
@@ -155,6 +155,10 @@ func hhScanFixtureForTransport(t *testing.T, p *hhScanProvider, rss bool) (apify
 		}
 		payload = `{"hhTransport":"rss","sourceRevision":2,"sourceUrl":"https://hh.ru/employer/456"}`
 	}
+	if keywords {
+		s.exec(`UPDATE firecrawl_settings SET scheduler_json=JSON_SET(scheduler_json,'$.hhKeywordSearch',JSON_EXTRACT('{"root-it-manager":{"revision":1,"phrases":["AI"]}}','$')) WHERE id=1`)
+		payload = `{"manual":false,"hhTransport":"rss","sourceRevision":2,"sourceUrl":"https://hh.ru/employer/456","hhKeyword":{"direction":"root-it-manager","revision":1,"phrases":["AI"]}}`
+	}
 	s.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,payload,priority,run_after,created_at,updated_at) VALUES('CI_HH_SCAN',?,'CI_HH_SCAN','scan_source',991302,'hh',?,90,0,0,0)`, s.repo.Generation, payload)
 	lease := schedulerRequireLease(t, s, run, "CI_HH_SCAN")
 	runtime := apifyruns.Service{Repository: f.repo, NewClient: func(string) (apifyruns.Provider, error) { return p, nil }}
@@ -168,7 +172,7 @@ func (f hhRSSRoundTrip) RoundTrip(req *http.Request) (*http.Response, error) { r
 func TestMariaDBHHListingDisposable(t *testing.T) {
 	t.Run("RSS uses the three day window and skips Apify", func(t *testing.T) {
 		provider := &hhScanProvider{}
-		f, s, lease, listing := hhScanFixtureForTransport(t, provider, true)
+		f, s, lease, listing := hhScanFixtureForTransport(t, provider, true, false)
 		now := time.Now()
 		calls := 0
 		listing.RSSClient = &http.Client{Transport: hhRSSRoundTrip(func(req *http.Request) (*http.Response, error) {
@@ -197,6 +201,27 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 		if s.count("SELECT COUNT(*) FROM parser_candidate_intakes WHERE parser='http' AND source_id='hh'") != 1 ||
 			s.count("SELECT COUNT(*) FROM scheduler_jobs WHERE type='classify_title'") != 1 {
 			t.Fatal("expected one HTTP intake and one downstream job")
+		}
+	})
+	t.Run("RSS keywords use their own query and retain discovery mode", func(t *testing.T) {
+		provider := &hhScanProvider{}
+		f, s, lease, listing := hhScanFixtureForTransport(t, provider, true, true)
+		listing.RSSClient = &http.Client{Transport: hhRSSRoundTrip(func(req *http.Request) (*http.Response, error) {
+			q := req.URL.Query()
+			if q.Has("professional_role") || q.Get("text") != `NAME:("AI") OR DESCRIPTION:("AI")` || q.Get("search_period") != "3" {
+				t.Fatal("unexpected keyword query", q)
+			}
+			feed := fmt.Sprintf("<rss><channel><item><title>CI role</title><link>https://hh.ru/vacancy/31419</link><pubDate>%s</pubDate></item></channel></rss>", time.Now().Add(-time.Hour).Format(time.RFC3339))
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(feed))}, nil
+		})}
+		first, err := listing.Execute(f.ctx, lease)
+		if err != nil || !first.Done || first.Created != 1 || provider.starts != 0 {
+			t.Fatalf("RSS keyword scan result %+v: %v", first, err)
+		}
+		if s.count(`SELECT COUNT(*) FROM scheduler_jobs WHERE type='classify_title'
+			AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.hhDiscoveryMode'))='keywords'
+			AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.hhDiscoveryDirection'))='root-it-manager'`) != 1 {
+			t.Fatal("discovery provenance missing from handoff")
 		}
 	})
 	t.Run("missing or unmapped roles never start an Actor", func(t *testing.T) {

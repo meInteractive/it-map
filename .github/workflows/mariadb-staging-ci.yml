@@ -1402,7 +1402,7 @@ jobs:
           docker exec -i "$db" mariadb -u root -pci_only_disposable_root itmap_catalog_ci < db/testdata/empty-schema.sql
           docker exec "$db" mariadb -u root -pci_only_disposable_root itmap_catalog_ci -e \
             "INSERT INTO app_runtime_generation SELECT * FROM itmap_ci.app_runtime_generation WHERE id=1"
-          go test -race -tags mariadb,catalogsources ./internal/parser -run '^TestMariaDBCatalogScheduleSourcesDisposable$' -count=1 -v
+          go test -race -tags mariadb,catalogsources ./internal/parser -run '^TestMariaDB(CatalogScheduleSources|HHKeywordSchedule)Disposable$' -count=1 -v
       - name: Проверить справедливый выбор worker только в одноразовой CI БД
         env:
           ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'

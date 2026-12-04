@@ -106,6 +106,34 @@ func (h *CandidateHandoff) Enqueue(ctx context.Context, tx *sql.Tx, job Job) err
 			return ErrJobInput
 		}
 	}
+	if next.SourceID == "hh" {
+		var origin struct {
+			Mode      string `json:"hhDiscoveryMode"`
+			Direction string `json:"hhDiscoveryDirection,omitempty"`
+		}
+		if job.Type == "scan_source" {
+			origin.Mode = "roles"
+			if keyword := hhScanPayload(job).Keyword; keyword != nil {
+				origin.Mode, origin.Direction = "keywords", keyword.Direction
+			}
+		} else {
+			_ = json.Unmarshal(job.Payload, &origin)
+		}
+		if origin.Mode == "roles" || origin.Mode == "keywords" {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(payload, &fields) != nil || fields == nil {
+				return ErrJobInput
+			}
+			fields["hhDiscoveryMode"], _ = json.Marshal(origin.Mode)
+			if origin.Direction != "" {
+				fields["hhDiscoveryDirection"], _ = json.Marshal(origin.Direction)
+			}
+			payload, e = json.Marshal(fields)
+			if e != nil {
+				return ErrJobInput
+			}
+		}
+	}
 	id, e := stageToken()
 	if e != nil {
 		return e
@@ -118,7 +146,7 @@ func (h *CandidateHandoff) Enqueue(ctx context.Context, tx *sql.Tx, job Job) err
 	var kind, source string
 	var company, agency, candidate sql.NullInt64
 	var storedPayload []byte
-	e = tx.QueryRowContext(ctx, `SELECT type,company_id,agency_id,candidate_id,source_id,CASE WHEN source_id='hh' THEN JSON_REMOVE(payload,'$.hhPublishedAtMs') WHEN source_id IN ('companySite','getmatch') THEN JSON_REMOVE(payload,'$.firecrawlVersion') ELSE payload END FROM scheduler_jobs WHERE generation=? AND dedupe_key=? FOR UPDATE`, job.Generation, dedupe).Scan(&kind, &company, &agency, &candidate, &source, &storedPayload)
+	e = tx.QueryRowContext(ctx, `SELECT type,company_id,agency_id,candidate_id,source_id,CASE WHEN source_id='hh' THEN JSON_REMOVE(payload,'$.hhPublishedAtMs','$.hhDiscoveryMode','$.hhDiscoveryDirection') WHEN source_id IN ('companySite','getmatch') THEN JSON_REMOVE(payload,'$.firecrawlVersion') ELSE payload END FROM scheduler_jobs WHERE generation=? AND dedupe_key=? FOR UPDATE`, job.Generation, dedupe).Scan(&kind, &company, &agency, &candidate, &source, &storedPayload)
 	if errors.Is(e, sql.ErrNoRows) {
 		return ErrSettingsStorage
 	}
