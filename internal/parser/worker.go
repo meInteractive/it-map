@@ -533,6 +533,9 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 		if errors.Is(executeErr, errHHRSS) {
 			finish = FinishOptions{Status: "failed", Code: "hh_rss_failed", Message: "HH не вернул корректную RSS-ленту."}
 		}
+		if kind == "classify_title" && onlyAdmissionCause(executeErr, errClassificationAdmissionBusy) {
+			finish = FinishOptions{Status: "pending", Code: "classification_busy", Message: "Слоты классификации заняты. Задание ожидает свободного слота.", Delay: 30 * time.Second, Deferred: true}
+		}
 		if errors.Is(executeErr, ErrHHRoleFilter) {
 			finish = FinishOptions{Status: "failed", Code: "hh_roles_missing", Message: "Выберите профессиональные роли HH для каждого активного направления и повторите запуск."}
 		}
