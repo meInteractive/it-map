@@ -57,6 +57,7 @@ func publicSchedulerValue(value *jsonValue) *jsonValue {
 	catalogSpread(out, value)
 	connected := jsonTruthy(value.field("cloudOwnerId"))
 	catalogDelete(out, "cloudOwnerId")
+	catalogDelete(out, "hhKeywordSearch")
 	out.set("cloudConnected", readBool(connected))
 	return catalogOrderedValue(out)
 }
