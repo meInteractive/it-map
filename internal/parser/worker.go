@@ -530,6 +530,10 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 			delay = readBackoff(previous, delay)
 			finish = FinishOptions{Status: "pending", Code: hhReadRetryReason, Delay: spreadDeferredRetry(lease.Job().ID, "hh-public", delay, hhpublic.MaxRetryDelay), Deferred: true}
 		}
+		var rssWait *hhRSSWait
+		if errors.As(executeErr, &rssWait) {
+			finish = FinishOptions{Status: "pending", Code: "hh_rss_wait", Delay: rssWait.delay + time.Second, Deferred: true}
+		}
 		if errors.Is(executeErr, errHHRSS) {
 			finish = FinishOptions{Status: "failed", Code: "hh_rss_failed", Message: "HH не вернул корректную RSS-ленту."}
 		}

@@ -138,7 +138,7 @@ func hhScanFixtureForTransport(t *testing.T, p *hhScanProvider, rss, keywords bo
 	s.exec(`INSERT INTO vacancy_roles(id,name,stable_key,sort_order) VALUES(991303,'CI HH Root','root-it-manager',1)`)
 	s.exec(`INSERT INTO vacancy_role_classification(role_id,markdown,parsing_enabled) VALUES(991303,'CI HH classification',1)`)
 	t.Cleanup(func() {
-		for _, q := range []string{"DELETE FROM scheduler_jobs", "DELETE FROM parser_candidate_intakes WHERE candidate_token IN (SELECT creation_token FROM vacancy_candidates WHERE company_id=991302)", "DELETE FROM vacancy_candidates WHERE company_id=991302", "DELETE FROM vacancy_roles WHERE id=991303", "DELETE FROM vacancy_discovery_runs WHERE company_id=991302"} {
+		for _, q := range []string{"DELETE FROM scheduler_jobs", "DELETE FROM vacancy_detail_leases WHERE lease_key='hh-rss:request'", "DELETE FROM parser_candidate_intakes WHERE candidate_token IN (SELECT creation_token FROM vacancy_candidates WHERE company_id=991302)", "DELETE FROM vacancy_candidates WHERE company_id=991302", "DELETE FROM vacancy_roles WHERE id=991303", "DELETE FROM vacancy_discovery_runs WHERE company_id=991302"} {
 			if _, e := s.db.ExecContext(context.Background(), q); e != nil {
 				t.Error("HH cleanup", e)
 			}
@@ -197,6 +197,7 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 		if _, err := listing.Execute(f.ctx, lease); err == nil {
 			t.Fatal("expected initial RSS failure")
 		}
+		s.exec("UPDATE vacancy_detail_leases SET expires_at=1 WHERE lease_key='hh-rss:request'")
 		first, err := listing.Execute(f.ctx, lease)
 		if err != nil || !first.Done || first.Created != 1 || first.Candidates != 1 || first.OutsideDateWindow != 1 || first.Quarantined != 1 {
 			t.Fatalf("RSS scan result %+v: %v", first, err)
@@ -257,6 +258,44 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 			t.Fatalf("HH search statistics = %s, error %v, want %s", report, err, want)
 		}
 
+	})
+	t.Run("RSS cooldown is shared and counts a failed request", func(t *testing.T) {
+		provider := &hhScanProvider{}
+		f, s, lease, listing := hhScanFixtureForTransport(t, provider, true, false)
+		calls := 0
+		var responseAt int64
+		listing.RSSClient = &http.Client{Transport: hhRSSRoundTrip(func(req *http.Request) (*http.Response, error) {
+			calls++
+			if calls == 1 {
+				other := listing
+				_, err := other.Execute(f.ctx, lease)
+				if err == nil || !strings.Contains(err.Error(), "RSS request slot") {
+					t.Fatalf("concurrent request was not deferred: %v", err)
+				}
+			}
+			if err := s.db.QueryRowContext(s.ctx, "SELECT CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS SIGNED)").Scan(&responseAt); err != nil {
+				t.Fatal(err)
+			}
+			return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+		})}
+		if _, err := listing.Execute(f.ctx, lease); err == nil {
+			t.Fatal("expected a failed HTTP request")
+		}
+		var next int64
+		if err := s.db.QueryRowContext(s.ctx, "SELECT expires_at FROM vacancy_detail_leases WHERE lease_key='hh-rss:request'").Scan(&next); err != nil {
+			t.Fatal(err)
+		}
+		if next < responseAt+10000 {
+			t.Fatalf("cooldown %d ms, want at least 10000", next-responseAt)
+		}
+		restarted := listing
+		if _, err := restarted.Execute(f.ctx, lease); err == nil || !strings.Contains(err.Error(), "RSS request slot") || calls != 1 {
+			t.Fatalf("immediate retry reached HTTP: %d calls, error %v", calls, err)
+		}
+		s.exec("UPDATE vacancy_detail_leases SET expires_at=1 WHERE lease_key='hh-rss:request'")
+		if _, err := restarted.Execute(f.ctx, lease); err == nil || calls != 2 {
+			t.Fatalf("request after cooldown was not sent: %d calls, error %v", calls, err)
+		}
 	})
 	t.Run("missing or unmapped roles never start an Actor", func(t *testing.T) {
 		p := &hhScanProvider{rows: [][]json.RawMessage{{hhScanItem(123, "CI_TITLE")}}}
