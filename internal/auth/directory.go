@@ -159,9 +159,13 @@ func (d *Directory) List(ctx context.Context, actor string) ([]DirectoryUser, er
 	return users, nil
 }
 
+func validDirectoryPassword(password string) bool {
+	return len(password) >= 12 && len(password) <= 256
+}
+
 func (d *Directory) Create(ctx context.Context, actor, login, role, password string) error {
 	login = normalizeLogin(login)
-	if !loginPattern.MatchString(login) || role != "user" && role != "admin" || len(password) < 12 || len(password) > 256 {
+	if !loginPattern.MatchString(login) || role != "user" && role != "admin" || !validDirectoryPassword(password) {
 		return ErrUserInput
 	}
 	hash, err := bcrypt.GenerateFromPassword(passwordInput(password), bcrypt.DefaultCost)
@@ -185,6 +189,37 @@ func (d *Directory) Create(ctx context.Context, actor, login, role, password str
 		return ErrDirectory
 	}
 	return saveAudit(ctx, tx, actor, login, "create")
+}
+
+func (d *Directory) SetPassword(ctx context.Context, actor, login, password string) error {
+	login = normalizeLogin(login)
+	if !loginPattern.MatchString(login) || !validDirectoryPassword(password) {
+		return ErrUserInput
+	}
+	hash, err := bcrypt.GenerateFromPassword(passwordInput(password), bcrypt.DefaultCost)
+	if err != nil {
+		return ErrDirectory
+	}
+	tx, _, err := d.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = adminRole(ctx, tx, actor); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, "UPDATE auth_users SET password_hash=? WHERE login=? AND active=TRUE", hash, login)
+	if err != nil {
+		return ErrDirectory
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return ErrDirectory
+	}
+	if updated == 0 {
+		return ErrUserMissing
+	}
+	return saveAudit(ctx, tx, actor, login, "password_set")
 }
 
 func (d *Directory) Delete(ctx context.Context, actor, login string) error {
