@@ -57,7 +57,17 @@ type hhQuarantine struct {
 	Page, Offset int64
 	Code         string
 }
+type hhSearchObservation struct {
+	HHID        string
+	CandidateID int64
+	ObservedAt  int64
+	First       bool `json:",omitempty"`
+}
+
 type hhListingCursor struct {
+	SearchMode         string                `json:",omitempty"`
+	SearchObservations []hhSearchObservation `json:",omitempty"`
+
 	Version                          int
 	Revision                         int64
 	Operation                        apifysettings.OperationVersion
@@ -211,4 +221,20 @@ func advanceHHListingCursor(c hhListingCursor, slice apifyruns.DatasetSlice, cou
 		c.PartialCode = "apify_partial_data"
 	}
 	return c, nil
+}
+
+func (c *hhListingCursor) setSearchMode() {
+	switch {
+	case c.Keyword != nil:
+		c.SearchMode = "keywords"
+	case c.TitleQuery == nil && len(c.ProfessionalRoles) > 0:
+		c.SearchMode = "roles"
+	default:
+		c.SearchMode = "unknown"
+	}
+}
+
+func (c *hhListingCursor) observeSearchResult(hhID string, candidateID, at int64, first bool) {
+	// Позиция курсора и наблюдения сохраняются одной транзакцией.
+	c.SearchObservations = append(c.SearchObservations, hhSearchObservation{hhID, candidateID, at, first})
 }

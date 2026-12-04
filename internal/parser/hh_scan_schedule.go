@@ -55,19 +55,20 @@ type HHFavoriteCoverage struct {
 }
 
 type HHScanScheduleReport struct {
-	CheckedAt                int64                 `json:"checkedAt"`
-	SourceID                 string                `json:"sourceId"`
-	Enabled                  bool                  `json:"enabled"`
-	SourceSelected           bool                  `json:"sourceSelected"`
-	FavoritesOnly            bool                  `json:"favoritesOnly"`
-	IntervalDays             int                   `json:"intervalDays"`
-	VacancyAgeDays           int                   `json:"vacancyAgeDays"`
-	FavoriteCoverage         *HHFavoriteCoverage   `json:"favoriteCoverage,omitempty"`
-	Summary                  HHScanScheduleSummary `json:"summary"`
-	PendingHHScans           int64                 `json:"pendingHHScans"`
-	RunningHHScans           int64                 `json:"runningHHScans"`
-	PendingBreakdown         HHPendingBreakdown    `json:"pendingBreakdown"`
-	FinalEligibilityVerified bool                  `json:"finalEligibilityVerified"`
+	KeywordSchedule          hhKeywordScheduleSummary `json:"keywordSchedule"`
+	CheckedAt                int64                    `json:"checkedAt"`
+	SourceID                 string                   `json:"sourceId"`
+	Enabled                  bool                     `json:"enabled"`
+	SourceSelected           bool                     `json:"sourceSelected"`
+	FavoritesOnly            bool                     `json:"favoritesOnly"`
+	IntervalDays             int                      `json:"intervalDays"`
+	VacancyAgeDays           int                      `json:"vacancyAgeDays"`
+	FavoriteCoverage         *HHFavoriteCoverage      `json:"favoriteCoverage,omitempty"`
+	Summary                  HHScanScheduleSummary    `json:"summary"`
+	PendingHHScans           int64                    `json:"pendingHHScans"`
+	RunningHHScans           int64                    `json:"runningHHScans"`
+	PendingBreakdown         HHPendingBreakdown       `json:"pendingBreakdown"`
+	FinalEligibilityVerified bool                     `json:"finalEligibilityVerified"`
 }
 
 // Mirrors the interval-change recalculation in scheduleHH without modifying
@@ -223,7 +224,8 @@ func (r HHScanScheduleRepository) ReadHHScanSchedule(ctx context.Context) (json.
 	rows, err := tx.QueryContext(ctx, `SELECT s.enabled,COALESCE(s.next_run_at,0),s.interval_days,s.last_success_at,s.last_result,
 		EXISTS(SELECT 1 FROM company_user_state u WHERE u.company_name=c.company_name AND u.user_name=? AND u.favorite=1),
 		EXISTS(SELECT 1 FROM scheduler_jobs j WHERE j.generation=? AND j.company_id=s.company_id
-			AND j.source_id='hh' AND j.type='scan_source' AND j.status IN ('pending','running'))
+			AND j.source_id='hh' AND j.type='scan_source' AND j.status IN ('pending','running')
+			AND COALESCE(JSON_TYPE(JSON_EXTRACT(j.payload,'$.hhKeyword')),'') <> 'OBJECT')
 		FROM vacancy_source_parsing s JOIN company_identity c ON c.id=s.company_id
 		WHERE s.source_id='hh'`, settings.OwnerName, generation)
 	if err != nil {
@@ -278,6 +280,10 @@ func (r HHScanScheduleRepository) ReadHHScanSchedule(ctx context.Context) (json.
 	}
 	report.PendingBreakdown, err = readHHPendingBreakdown(ctx, tx, generation, now.UnixMilli(), settings)
 	if err != nil || report.PendingBreakdown.Pending != report.PendingHHScans {
+		return nil, ErrHHScanScheduleStorage
+	}
+	report.KeywordSchedule, err = readHHKeywordSchedule(ctx, tx, generation)
+	if err != nil {
 		return nil, ErrHHScanScheduleStorage
 	}
 	if err = tx.Commit(); err != nil {

@@ -177,6 +177,9 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 		calls := 0
 		listing.RSSClient = &http.Client{Transport: hhRSSRoundTrip(func(req *http.Request) (*http.Response, error) {
 			calls++
+			if calls == 1 {
+				return nil, errors.New("CI simulated temporary RSS error")
+			}
 			q := req.URL.Query()
 			if req.Method != "GET" || req.URL.Host != "hh.ru" || req.URL.Path != "/search/vacancy/rss" ||
 				q.Get("employer_id") != "456" || q.Get("area") != "1" || q.Get("search_period") != "3" ||
@@ -191,11 +194,14 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 				item(31417, "invalid") + item(31415, now.Add(-time.Hour).Format(time.RFC3339Nano)) + "</channel></rss>"
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(feed))}, nil
 		})}
+		if _, err := listing.Execute(f.ctx, lease); err == nil {
+			t.Fatal("expected initial RSS failure")
+		}
 		first, err := listing.Execute(f.ctx, lease)
 		if err != nil || !first.Done || first.Created != 1 || first.Candidates != 1 || first.OutsideDateWindow != 1 || first.Quarantined != 1 {
 			t.Fatalf("RSS scan result %+v: %v", first, err)
 		}
-		if _, err := listing.Execute(f.ctx, lease); err != nil || calls != 1 || provider.starts != 0 || provider.accounts != 0 {
+		if _, err := listing.Execute(f.ctx, lease); err != nil || calls != 2 || provider.starts != 0 || provider.accounts != 0 {
 			t.Fatal("saved RSS scan repeated network work or called Apify", err)
 		}
 		if s.count("SELECT COUNT(*) FROM parser_candidate_intakes WHERE parser='http' AND source_id='hh'") != 1 ||
@@ -223,6 +229,34 @@ func TestMariaDBHHListingDisposable(t *testing.T) {
 			AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.hhDiscoveryDirection'))='root-it-manager'`) != 1 {
 			t.Fatal("discovery provenance missing from handoff")
 		}
+		now := time.Now().UTC()
+		var candidate int64
+		if err := s.db.QueryRowContext(s.ctx, "SELECT id FROM vacancy_candidates WHERE company_id=991302 AND external_job_id='31419'").Scan(&candidate); err != nil {
+			t.Fatal(err)
+		}
+		// Вторая выдача повторно находит опубликованную по фразам вакансию.
+		roleObservation := fmt.Sprintf(`{"SearchMode":"roles","SearchObservations":[{"HHID":"31419","CandidateID":%d,"ObservedAt":%d},{"HHID":"31419","CandidateID":%d,"ObservedAt":%d}]}`, candidate, now.UnixMilli(), candidate, now.UnixMilli())
+		s.exec(`INSERT INTO vacancy_discovery_runs(id,user_name,generation,company_id,source_id,source_url,source_revision,settings_revision,result_json,created_at,expires_at)
+			VALUES('go399:CI_HH_SECOND','CI_OWNER',?,991302,'hh','https://hh.ru/employer/456',2,1,?,?,?)`, s.repo.Generation, roleObservation, now.UnixMilli(), now.Add(time.Hour).UnixMilli())
+		// Старый кандидат без подтверждённого способа поиска.
+		s.exec(`INSERT INTO vacancy_candidates(id,creation_token,company_id,title_raw,title_hash,source_id,acquisition_method,first_seen_at,last_seen_at,created_at,updated_at)
+			VALUES(991348,'CI old candidate',991302,'CI old title',REPEAT('0',64),'hh','site',?,?,?,?)`, now.Format(time.RFC3339), now.Format(time.RFC3339), now.Format(time.RFC3339), now.Format(time.RFC3339))
+		s.exec("INSERT INTO company_crm(company_name) VALUES('CI GO484')")
+		t.Cleanup(func() { s.exec("DELETE FROM company_crm WHERE company_name='CI GO484'") })
+		s.exec("INSERT INTO company_vacancies(id,company_name,url,title) VALUES(991346,'CI GO484','https://hh.ru/vacancy/31419','CI new'),(991347,'CI GO484','https://hh.ru/vacancy/31418','CI old')")
+		s.exec(`INSERT INTO vacancy_import_operations(id,candidate_id,vacancy_id,action,status,processed_at,changes_json)
+			VALUES('CI go484 publish',?,991346,'create','success',?,'{}'),('CI go484 update',?,991346,'update','success',?,'{}'),
+			  ('CI go484 historical',991348,991347,'create','success',?,'{}')`, candidate, now.Format(time.RFC3339Nano), candidate, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano))
+		t.Cleanup(func() {
+			s.exec("DELETE FROM vacancy_import_operations WHERE id LIKE 'CI go484 %'")
+		})
+		repo := parser.HHScanScheduleRepository{DB: s.db, Now: func() time.Time { return now.Add(time.Minute) }}
+		report, err := repo.ReadHHSearchStatistics(s.ctx, 1)
+		want := `{"roles":{"runs":1,"found":1,"published":0},"keywords":{"runs":1,"found":1,"published":1},"unknown":{"runs":0,"found":0,"published":1},"overlap":1}`
+		if err != nil || string(report) != want {
+			t.Fatalf("HH search statistics = %s, error %v, want %s", report, err, want)
+		}
+
 	})
 	t.Run("missing or unmapped roles never start an Actor", func(t *testing.T) {
 		p := &hhScanProvider{rows: [][]json.RawMessage{{hhScanItem(123, "CI_TITLE")}}}

@@ -151,13 +151,29 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 			return err
 		}
 		cursor, _, err = readHHListingCursor(ctx, tx, cursorID, e.Owner, job)
-		if err == nil && cursor.Version != 0 && (!cursor.Done || !reflect.DeepEqual(cursor.Operation, operation)) {
-			return ErrHHListingChanged
+		if err != nil {
+			return err
 		}
-		if err == nil && cursor.Version == 0 && hhScanPayload(job).Keyword == nil {
-			return scheduleHHKeywordsOwned(ctx, tx, job, hhListingCursor{Profile: "rss", Operation: operation, ProfessionalRoles: roles})
+		if cursor.Version != 0 {
+			if !reflect.DeepEqual(cursor.Operation, operation) {
+				return ErrHHListingChanged
+			}
+			return nil
 		}
-		return err
+		keyword := hhScanPayload(job).Keyword
+		from, to := hhKeywordWindow(time.Now())
+		cursor = hhListingCursor{
+			Version: 1, Revision: 1, LineageVersion: 1, Profile: "rss", Operation: operation,
+			SchedulerHash: hash, ProfessionalRoles: roles, Keyword: keyword, VacancyAgeDays: hhRSSAgeDays,
+			MoscowFilter: true, DateFilterApplied: true, DateFrom: from, DateTo: to,
+		}
+		cursor.setSearchMode()
+		if keyword == nil {
+			if err := scheduleHHKeywordsOwned(ctx, tx, job, cursor); err != nil {
+				return err
+			}
+		}
+		return persistHHListingCursor(ctx, tx, cursorID, e.Owner, job, cursor, true)
 	})
 	if err != nil || cursor.Done {
 		return hhListingProgress(cursor), err
@@ -191,13 +207,10 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 		if err != nil {
 			return err
 		}
-		if exists {
-			if !saved.Done || !reflect.DeepEqual(saved.Operation, operation) {
-				return ErrHHListingChanged
-			}
-			cursor = saved
-			return nil
+		if !exists || !reflect.DeepEqual(saved.Operation, operation) || saved.Revision != cursor.Revision || saved.Done {
+			return ErrHHListingChanged
 		}
+		cursor = saved
 		now, err := runClock(ctx, tx)
 		if err != nil {
 			return err
@@ -205,12 +218,10 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 		clock := time.UnixMilli(now)
 		from := clock.Add(-hhRSSAgeDays * 24 * time.Hour)
 		fromText, toText := from.UTC().Format(time.RFC3339), clock.UTC().Format(time.RFC3339)
-		cursor = hhListingCursor{
-			Version: 1, Revision: 1, LineageVersion: 1, Profile: "rss", Operation: operation,
-			SchedulerHash: hash, ProfessionalRoles: roles, Keyword: keyword, VacancyAgeDays: hhRSSAgeDays,
-			MoscowFilter: true, DateFilterApplied: true, DateFrom: &fromText, DateTo: &toText,
-			Done: true,
-		}
+		cursor.DateFrom, cursor.DateTo = &fromText, &toText
+		cursor.SchedulerHash, cursor.ProfessionalRoles = hash, roles
+		cursor.Done = true
+		cursor.Revision++
 		if len(items) == hhRSSLimit {
 			cursor.PartialCode = "hh_rss_limit"
 		}
@@ -259,6 +270,7 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 			if err := cursor.rememberCandidate(id); err != nil {
 				return err
 			}
+			cursor.observeSearchResult(item.ExternalID, id, now, created)
 			cursor.Candidates++
 			if created {
 				cursor.Created++
@@ -271,7 +283,7 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 				}
 			}
 		}
-		return persistHHListingCursor(ctx, tx, cursorID, e.Owner, job, cursor, true)
+		return persistHHListingCursor(ctx, tx, cursorID, e.Owner, job, cursor, false)
 	})
 	return hhListingProgress(cursor), err
 }

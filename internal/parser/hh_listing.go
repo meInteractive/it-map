@@ -233,6 +233,8 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		}
 		next = cur
 		next.CandidateIDs = append([]int64(nil), cur.CandidateIDs...)
+		next.SearchObservations = append([]hhSearchObservation(nil), cur.SearchObservations...)
+		next.setSearchMode()
 		handoff := e.Handoff
 		if handoff == nil {
 			handoff = &CandidateHandoff{Planner: SQLCandidateHandoffPlanner{Owner: e.Owner}}
@@ -284,6 +286,7 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 					if err = next.rememberCandidate(id); err != nil {
 						return err
 					}
+					next.observeSearchResult(item.ExternalID, id, checkedAt.UnixMilli(), created)
 					next.Candidates++
 					if created {
 						next.Created++
