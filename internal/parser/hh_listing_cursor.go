@@ -64,6 +64,7 @@ type hhListingCursor struct {
 	PreviousOperation                *apifysettings.OperationVersion `json:",omitempty"`
 	SchedulerHash                    string
 	Profile                          string
+	Keyword                          *hhKeywordScan `json:",omitempty"`
 	TitleQuery                       *string
 	ProfessionalRoles                []string `json:",omitempty"`
 	DateFrom, DateTo                 *string  `json:",omitempty"`
@@ -130,7 +131,11 @@ func (c *hhListingCursor) rememberCandidate(id int64) error {
 
 func (c hhListingCursor) options() apify.HHOptions {
 	order := "publication_time"
-	return apify.HHOptions{Page: c.Page, OrderBy: &order, TitleQuery: c.TitleQuery, ProfessionalRoles: c.ProfessionalRoles, DateFrom: c.DateFrom, DateTo: c.DateTo, DateFilterApplied: c.DateFilterApplied, MoscowFilter: c.MoscowFilter}
+	var phrases []string
+	if c.Keyword != nil {
+		phrases = c.Keyword.Phrases
+	}
+	return apify.HHOptions{Page: c.Page, OrderBy: &order, TitleQuery: c.TitleQuery, KeywordPhrases: phrases, ProfessionalRoles: c.ProfessionalRoles, DateFrom: c.DateFrom, DateTo: c.DateTo, DateFilterApplied: c.DateFilterApplied, MoscowFilter: c.MoscowFilter}
 }
 
 func hhDateWindow(now time.Time, days int) (*string, *string) {

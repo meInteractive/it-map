@@ -18,9 +18,16 @@ func hhVerifiedLineage(raw []byte, generation string, company int64, source stri
 	return ids
 }
 
+func hhCurrentScanFilter(c hhListingCursor) bool {
+	if c.Keyword != nil {
+		return c.Keyword.valid() && len(c.ProfessionalRoles) == 0 && c.VacancyAgeDays == hhRSSAgeDays
+	}
+	return len(c.ProfessionalRoles) > 0
+}
+
 func hhCursorProof(raw []byte, generation string, company int64, source string, revision int64) ([]int64, bool) {
 	var c hhListingCursor
-	if json.Unmarshal(raw, &c) != nil || c.Version != 1 || c.LineageVersion != 1 || !c.validLineage() || !c.MoscowFilter || !c.DateFilterApplied || c.TitleQuery != nil || len(c.ProfessionalRoles) == 0 || c.Operation.Generation != generation || c.Operation.CompanyID != company || c.Operation.SourceURL != source || c.Operation.SourceRevision != revision {
+	if json.Unmarshal(raw, &c) != nil || c.Version != 1 || c.LineageVersion != 1 || !c.validLineage() || !c.MoscowFilter || !c.DateFilterApplied || c.TitleQuery != nil || !hhCurrentScanFilter(c) || c.Operation.Generation != generation || c.Operation.CompanyID != company || c.Operation.SourceURL != source || c.Operation.SourceRevision != revision {
 		return nil, false
 	}
 	if c.VacancyAgeDays != 0 && c.VacancyAgeDays != 3 && c.VacancyAgeDays != 7 && c.VacancyAgeDays != 14 {
@@ -43,23 +50,24 @@ func readVerifiedHHLineage(ctx context.Context, tx *sql.Tx, generation string) (
 }
 
 const (
-	hhBlockedSourceChanged = "source_changed"
-	hhBlockedLegacyFilters = "legacy_filters"
+	hhBlockedSourceChanged   = "source_changed"
+	hhBlockedLegacyFilters   = "legacy_filters"
 	hhBlockedMalformedCursor = "malformed_cursor"
-	hhBlockedOtherProof = "other_proof"
+	hhBlockedOtherProof      = "other_proof"
 )
 
 // hhLegacyFactors перечисляет пересекающиеся нарушения только для диагностики.
 // Не изменяет proof/claim и никогда не разрешает POST к Actor.
 type hhLegacyFactors struct {
-    Version, Lineage, Moscow, Date, Title, Roles bool
+	Version, Lineage, Moscow, Date, Title, Roles bool
 }
+
 func legacyFactors(c hhListingCursor) hhLegacyFactors {
-    return hhLegacyFactors{c.Version != 1,c.LineageVersion != 1,!c.MoscowFilter,
-        !c.DateFilterApplied,c.TitleQuery != nil,len(c.ProfessionalRoles)==0}
+	return hhLegacyFactors{c.Version != 1, c.LineageVersion != 1, !c.MoscowFilter,
+		!c.DateFilterApplied, c.TitleQuery != nil, !hhCurrentScanFilter(c)}
 }
 func (f hhLegacyFactors) any() bool {
-    return f.Version || f.Lineage || f.Moscow || f.Date || f.Title || f.Roles
+	return f.Version || f.Lineage || f.Moscow || f.Date || f.Title || f.Roles
 }
 
 // hhLegacyPaidEvidence фиксирует только наличие данных, без самих ID/metadata.
@@ -70,9 +78,9 @@ type hhLegacyPaidEvidence struct {
 
 func savedHHLegacyPaidEvidence(c hhListingCursor) hhLegacyPaidEvidence {
 	return hhLegacyPaidEvidence{
-		SavedRunID: c.RunID != "",
+		SavedRunID:     c.RunID != "",
 		SavedDatasetID: c.DatasetID != "",
-		SavedMetadata: c.Metadata != nil,
+		SavedMetadata:  c.Metadata != nil,
 	}
 }
 
@@ -119,13 +127,13 @@ func readVerifiedHHLineageReasons(ctx context.Context, tx *sql.Tx, generation st
 				scanID := strings.TrimPrefix(id, "go399:")
 				blockedScans[scanID] = true
 				blockedReasons[scanID] = hhBlockedLineageReason(raw, current)
-                if blockedReasons[scanID] == hhBlockedLegacyFilters {
-                    var cursor hhListingCursor
-                    if json.Unmarshal(raw, &cursor) == nil {
-                        legacy[scanID] = legacyFactors(cursor)
-                        paidEvidence[scanID] = savedHHLegacyPaidEvidence(cursor)
-                    }
-                }
+				if blockedReasons[scanID] == hhBlockedLegacyFilters {
+					var cursor hhListingCursor
+					if json.Unmarshal(raw, &cursor) == nil {
+						legacy[scanID] = legacyFactors(cursor)
+						paidEvidence[scanID] = savedHHLegacyPaidEvidence(cursor)
+					}
+				}
 			}
 			continue
 		}

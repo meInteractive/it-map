@@ -131,6 +131,7 @@ func persistHHListingCursor(ctx context.Context, tx *sql.Tx, id, owner string, j
 	return nil
 }
 func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job Job, v apifysettings.OperationVersion) (hhListingPlan, error) {
+	keyword := hhScanPayload(job).Keyword
 	plan := hhListingPlan{ID: "go399:" + job.ID}
 	cur, exists, err := readHHListingCursor(ctx, tx, plan.ID, e.Owner, job)
 	if err != nil {
@@ -158,8 +159,12 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 	if settings.VacancyAgeDays != 0 && settings.VacancyAgeDays != 3 && settings.VacancyAgeDays != 7 && settings.VacancyAgeDays != 14 {
 		return plan, ErrSettingsStorage
 	}
+	ageDays := settings.VacancyAgeDays
+	if keyword != nil {
+		ageDays = hhRSSAgeDays
+	}
 	if exists {
-		if cur.VacancyAgeDays != settings.VacancyAgeDays {
+		if !reflect.DeepEqual(cur.Keyword, keyword) || cur.VacancyAgeDays != ageDays {
 			return plan, ErrHHListingChanged
 		}
 		if !e.ResumePrevious && cur.SchedulerHash == hash && cur.Operation.SettingsRevision < v.SettingsRevision {
@@ -191,7 +196,9 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 		if !reflect.DeepEqual(cur.Operation, v) || cur.SchedulerHash != hash {
 			old := cur.Operation
 			filterUnchanged := false
-			if cur.ProfessionalRoles == nil {
+			if keyword != nil {
+				filterUnchanged = cur.TitleQuery == nil && cur.ProfessionalRoles == nil
+			} else if cur.ProfessionalRoles == nil {
 				filterUnchanged = reflect.DeepEqual(cur.TitleQuery, hhTitleQuery(keys))
 			} else {
 				roles, roleErr := hhCurrentProfessionalRoles(ctx, tx)
@@ -224,12 +231,22 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 		if e.ResumePrevious {
 			return plan, ErrHHListingChanged
 		}
-		roles, roleErr := hhCurrentProfessionalRoles(ctx, tx)
-		if roleErr != nil {
-			return plan, roleErr
+		var roles []string
+		now := time.Now()
+		from, to := hhDateWindow(now, ageDays)
+		if keyword != nil {
+			if err := validateHHKeywordCurrent(ctx, tx, keyword); err != nil {
+				return plan, err
+			}
+			from, to = hhKeywordWindow(now)
+		} else {
+			var roleErr error
+			roles, roleErr = hhCurrentProfessionalRoles(ctx, tx)
+			if roleErr != nil {
+				return plan, roleErr
+			}
 		}
-		from, to := hhDateWindow(time.Now(), settings.VacancyAgeDays)
-		cur = hhListingCursor{Version: 1, Revision: 1, Operation: v, SchedulerHash: hash, Profile: v.Profile, ProfessionalRoles: roles, DateFrom: from, DateTo: to, DateFilterApplied: true, MoscowFilter: true, VacancyAgeDays: settings.VacancyAgeDays, LineageVersion: 1}
+		cur = hhListingCursor{Version: 1, Revision: 1, Operation: v, SchedulerHash: hash, Profile: v.Profile, ProfessionalRoles: roles, Keyword: keyword, DateFrom: from, DateTo: to, DateFilterApplied: true, MoscowFilter: true, VacancyAgeDays: ageDays, LineageVersion: 1}
 		if err = persistHHListingCursor(ctx, tx, plan.ID, e.Owner, job, cur, true); err != nil {
 			return plan, err
 		}
