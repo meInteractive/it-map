@@ -17,7 +17,7 @@ const base={
 assert.equal(isHHScanScheduleReport(base),true);
 const html=render(HHScanScheduleView,{report:base});
 for(const text of ['Срок проверки наступил','раз в 1 дн.','Ожидают срока','МСК',
- 'только избранные','уже есть HH-задание','на основе последней успешной проверки']){
+ 'только избранные','есть задание по ролям','на основе последней успешной проверки']){
  assert.match(html,new RegExp(text,'i'));
 }
 for(const bad of [
@@ -86,6 +86,11 @@ let root,mode='ok',calls=0,opened=0;
 globalThis.window={addEventListener(){},removeEventListener(){}};
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 globalThis.fetch=async(url,options={})=>{
+ if(url==='/api/scheduler/hh-search-statistics?days=7')return Response.json({
+  roles:{runs:2,found:5,published:3},keywords:{runs:1,found:2,published:1},
+  unknown:{runs:0,found:0,published:1},overlap:1
+ });
+ if(url==='/api/scheduler/hh-search-statistics?days=30')return Response.json({invalid:true});
  assert.equal(url,'/api/scheduler/hh-schedule');
  assert.ok(!options.method||options.method==='GET');
  calls++;
@@ -93,7 +98,7 @@ globalThis.fetch=async(url,options={})=>{
  if(mode==='broken')return Response.json({...base,summary:null});
  if(mode==='full')return Response.json({...withBreakdown,favoriteCoverage:withFavorites.favoriteCoverage,summary:{...withBreakdown.summary,
   successfulLast24h:2,successfulLast48h:4,successDateUnknown:1},
-  companyName:'CI_PRIVATE_COMPANY',accessToken:'CI_PRIVATE_TOKEN'});
+  keywordSchedule:{pending:3,running:1,nextAt:now+day},companyName:'CI_PRIVATE_COMPANY',accessToken:'CI_PRIVATE_TOKEN'});
  return Response.json(base);
 };
 const flush=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));});
@@ -101,6 +106,9 @@ const view=()=>JSON.stringify(root.toJSON());
 try {
  await act(async()=>{root=create(h(ParserHHScanSchedule,{isAuthorized:()=>authorized,onOpenServices:()=>opened++}));});await flush();await flush();
  assert.equal(calls,1);
+ assert.match(view(),/Найдено обоими способами за период/);
+ await act(async()=>root.root.findByType('select').props.onChange({target:{value:'30'}}));await flush();
+ assert.match(view(),/Некорректный ответ статистики поиска HH/);
  assert.match(view(),/Срок проверки наступил/);
  const refresh=()=>root.root.findAllByType('button').find(b=>b.props.children==='Обновить');
  mode='broken';await act(async()=>refresh().props.onClick());await flush();await flush();
@@ -121,6 +129,7 @@ try {
  assert.equal(writes.length,1);
  assert.equal(writes[0].section,'parser_hh_schedule');
  assert.equal(writes[0].summary.successfulLast24h,2);
+ assert.deepEqual(writes[0].summary.keywordSchedule,{pending:3,running:1,nextAt:new Date(now+day).toISOString()});
  assert.equal(writes[0].summary.successfulLast48h,4);
  assert.equal(writes[0].summary.pendingBreakdown.pending,6);
  assert.equal(writes[0].summary.pendingBreakdown.unverifiedCursor,1);
