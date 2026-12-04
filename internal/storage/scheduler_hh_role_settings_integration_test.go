@@ -4,6 +4,7 @@ package storage
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -72,10 +73,18 @@ func TestMariaDBSchedulerSettingsHHKeywordsDisposable(t *testing.T) {
 	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, []string{"AI", "ai"}); !errors.Is(err, parser.ErrSettingsInput) {
 		t.Fatalf("duplicates accepted: %v", err)
 	}
-	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, make([]string, 11)); !errors.Is(err, parser.ErrSettingsInput) {
+	limit := make([]string, 30)
+	for i := range limit {
+		limit[i] = fmt.Sprintf("Фраза %02d", i)
+	}
+	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, append(limit, "лишняя")); !errors.Is(err, parser.ErrSettingsInput) {
 		t.Fatalf("over limit accepted: %v", err)
 	}
-	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, []string{}); err != nil {
+	boundary, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 1, limit)
+	if err != nil || boundary.Revision != 2 || !reflect.DeepEqual(boundary.Phrases, limit) {
+		t.Fatalf("thirty phrases not accepted: %+v %v", boundary, err)
+	}
+	if _, err := repo.SaveHHKeywords(f.ctx, initial.Generation, "root-it-manager", 2, []string{}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := repo.ReadHHKeywords(f.ctx)

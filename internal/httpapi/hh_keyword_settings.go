@@ -40,7 +40,7 @@ func hhKeywordSettingsHandler(manager *auth.Manager, store parser.SettingsReposi
 				Revision   *int64   `json:"revision"`
 				Phrases    []string `json:"phrases"`
 			}
-			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768))
 			dec.DisallowUnknownFields()
 			if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF || input.Revision == nil {
 				hhKeywordError(w, 400, "Некорректный запрос.")
@@ -51,7 +51,7 @@ func hhKeywordSettingsHandler(manager *auth.Manager, store parser.SettingsReposi
 			case err == nil:
 				jsonReply(w, 200, result)
 			case errors.Is(err, parser.ErrSettingsInput):
-				hhKeywordError(w, 400, "Укажите до 10 разных фраз длиной до 120 символов.")
+				hhKeywordError(w, 400, "Укажите до 30 разных фраз длиной до 120 символов.")
 			case errors.Is(err, parser.ErrSettingsChanged), errors.Is(err, parser.ErrSettingsGeneration):
 				hhKeywordError(w, 409, "Настройки изменились. Обновите страницу.")
 			default:

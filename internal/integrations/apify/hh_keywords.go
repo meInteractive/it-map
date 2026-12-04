@@ -6,9 +6,11 @@ import (
 	"unicode/utf8"
 )
 
+const HHKeywordLimit = 30
+
 // HHKeywordText builds a disjunction limited to the vacancy title and description.
 func HHKeywordText(phrases []string) (string, bool) {
-	if len(phrases) == 0 || len(phrases) > 10 {
+	if len(phrases) == 0 || len(phrases) > HHKeywordLimit {
 		return "", false
 	}
 	quoted := make([]string, 0, len(phrases))
