@@ -1381,7 +1381,7 @@
     {
       "id": "b8c6b2c6a4773563",
       "file": "frontend/features/settings/HHKeywordSettings.tsx",
-      "line": 44,
+      "line": 47,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1397,7 +1397,7 @@
     {
       "id": "208cf5c94a041bc0",
       "file": "frontend/features/settings/HHKeywordSettings.tsx",
-      "line": 83,
+      "line": 90,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-)
 
-const HHKeywordLimit = 10
+	"itmap/internal/integrations/apify"
+)
 
 type HHKeywordSelection struct {
 	Revision int64    `json:"revision"`
@@ -22,7 +22,7 @@ type HHKeywordSettingsView struct {
 }
 
 func normalizeHHKeywords(phrases []string) ([]string, error) {
-	if phrases == nil || len(phrases) > HHKeywordLimit {
+	if phrases == nil || len(phrases) > apify.HHKeywordLimit {
 		return nil, ErrSettingsInput
 	}
 	out := make([]string, 0, len(phrases))

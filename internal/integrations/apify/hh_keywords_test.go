@@ -1,6 +1,7 @@
 package apify
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -27,5 +28,24 @@ func TestHHKeywordInputReplacesRoleAndTextFilters(t *testing.T) {
 	query, ok := HHKeywordText([]string{`a" OR b`})
 	if !ok || !strings.Contains(query, `"a\" OR b"`) {
 		t.Fatal("quotes inside a phrase must be escaped")
+	}
+}
+
+func TestHHKeywordQueryUsesAllThirtyPhrases(t *testing.T) {
+	phrases := make([]string, HHKeywordLimit)
+	for i := range phrases {
+		phrases[i] = fmt.Sprintf("Фраза %02d", i)
+	}
+	query, ok := HHKeywordText(phrases)
+	if !ok {
+		t.Fatal("thirty phrases rejected")
+	}
+	for _, phrase := range phrases {
+		if strings.Count(query, `"`+phrase+`"`) != 2 {
+			t.Fatalf("phrase missing from title or description: %s", phrase)
+		}
+	}
+	if _, ok := HHKeywordText(append(phrases, "лишняя")); ok {
+		t.Fatal("31 phrases accepted")
 	}
 }

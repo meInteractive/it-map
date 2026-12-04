@@ -3,6 +3,8 @@ import { mutate, useApi } from '../../api/client';
 import { ActionForm, Field, State } from '../../components/Common';
 import { useDirty } from '../../hooks/useDirty';
 
+const keywordLimit = 30;
+
 const directions = [
   ['root-it-manager', 'IT Manager'],
   ['root-journalist', 'Журналист'],
@@ -31,7 +33,8 @@ function KeywordForm({
     .split(/\r?\n/)
     .map((phrase) => phrase.trim())
     .filter(Boolean);
-  const invalid = phrases.length > 10 || phrases.some((phrase) => [...phrase].length > 120);
+  const invalid =
+    phrases.length > keywordLimit || phrases.some((phrase) => [...phrase].length > 120);
   useDirty(dirty);
 
   return (
@@ -66,8 +69,12 @@ function KeywordForm({
                 }}
               />
             </Field>
-            <p>{phrases.length} из 10 фраз</p>
-            {invalid && <p role="alert">Допускается до 10 фраз длиной до 120 символов.</p>}
+            <p>
+              {phrases.length} из {keywordLimit} фраз
+            </p>
+            {invalid && (
+              <p role="alert">Допускается до {keywordLimit} фраз длиной до 120 символов.</p>
+            )}
             <button type="submit" className="settings-button" disabled={busy || !dirty || invalid}>
               Сохранить фразы
             </button>
