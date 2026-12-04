@@ -238,6 +238,8 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		rules, _ := opts.ProfileSettings.(relevanceRulesStore)
 		mux.HandleFunc("/api/profile/prompts/relevance-weights", relevanceRulesHandler(opts.Auth, rules))
 		mux.HandleFunc("/api/profile/resume", ProfileResumeHandler(opts.Auth, opts.Resumes))
+		direction, _ := opts.Resumes.(vacancyDirectionStore)
+		mux.HandleFunc("/api/profile/vacancy-direction", vacancyDirectionHandler(opts.Auth, direction))
 		preferences, _ := opts.Resumes.(vacancyPreferenceStore)
 		mux.HandleFunc("/api/profile/vacancy-preferences", vacancyPreferencesHandler(opts.Auth, preferences, false))
 		mux.HandleFunc("/api/profile/vacancy-preferences/history", vacancyPreferencesHandler(opts.Auth, preferences, true))

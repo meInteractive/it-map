@@ -1,13 +1,13 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 85,
+  "files": 86,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
       "id": "be54e9adfe9f6137",
       "file": "frontend/Application.tsx",
-      "line": 86,
+      "line": 92,
       "call": "form",
       "method": "POST",
       "methodExpression": "POST",
@@ -21,9 +21,51 @@
       "dynamicURL": false
     },
     {
+      "id": "8593bf30f2abb9bd",
+      "file": "frontend/Application.tsx",
+      "line": 164,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "section === 'vacancies' ? vacancyDirectionPath : null",
+      "literalFragments": [],
+      "families": [
+        "dynamic"
+      ],
+      "dynamicURL": true
+    },
+    {
+      "id": "27a3f40b7f73a5ac",
+      "file": "frontend/Application.tsx",
+      "line": 181,
+      "call": "mutate",
+      "method": "PUT",
+      "methodExpression": "'PUT'",
+      "urlExpression": "vacancyDirectionPath",
+      "literalFragments": [],
+      "families": [
+        "dynamic"
+      ],
+      "dynamicURL": true
+    },
+    {
+      "id": "29cc51652ede6383",
+      "file": "frontend/Application.tsx",
+      "line": 182,
+      "call": "load",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "vacancyDirectionPath",
+      "literalFragments": [],
+      "families": [
+        "dynamic"
+      ],
+      "dynamicURL": true
+    },
+    {
       "id": "073edb066dcc58ad",
       "file": "frontend/Application.tsx",
-      "line": 604,
+      "line": 657,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2783,7 +2825,7 @@
     {
       "id": "1743cf9de612aaa5",
       "file": "frontend/features/vacancies/RoleTree.tsx",
-      "line": 72,
+      "line": 75,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2799,7 +2841,7 @@
     {
       "id": "1743cf9de612aaa5-2",
       "file": "frontend/features/vacancies/RoleTree.tsx",
-      "line": 86,
+      "line": 97,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2815,7 +2857,7 @@
     {
       "id": "78a531860c76d49f",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 84,
+      "line": 90,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -2831,7 +2873,7 @@
     {
       "id": "ad62ed67af333723",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 111,
+      "line": 117,
       "call": "mutate",
       "method": "DYNAMIC",
       "methodExpression": "method",
@@ -2845,7 +2887,7 @@
     {
       "id": "4d43454e8fdaf721",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 418,
+      "line": 424,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2861,7 +2903,7 @@
     {
       "id": "7f670cfffe2968c2",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 441,
+      "line": 447,
       "call": "load",
       "method": "GET",
       "methodExpression": "GET",
@@ -2877,7 +2919,7 @@
     {
       "id": "79a374e05b348366",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 531,
+      "line": 539,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

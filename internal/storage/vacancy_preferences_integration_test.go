@@ -30,13 +30,28 @@ func TestVacancyPreferencesDisposable(t *testing.T) {
 			"DELETE FROM company_vacancy_user_state WHERE user_name IN ('CIAuditA','CIAuditB')",
 			"DELETE FROM company_vacancies WHERE id BETWEEN 992001 AND 992015",
 			"DELETE FROM company_crm WHERE company_name LIKE 'CI GO120 %'",
-			"DELETE FROM user_profiles WHERE user_name IN ('vacancy-preferences:CIAuditA','CIAuditA')",
+			"DELETE FROM user_profiles WHERE user_name IN ('vacancy-preferences:CIAuditA','vacancy-direction:CIAuditA','CIAuditA')",
 		} {
 			if _, err := db.ExecContext(context.Background(), query); err != nil {
 				t.Error(err)
 			}
 		}
 	})
+	if direction, err := repo.VacancyDirection(ctx, "CIAuditA"); err != nil || direction != profiles.DefaultVacancyDirection {
+		t.Fatal("default direction", direction, err)
+	}
+	if err := repo.SaveVacancyDirection(ctx, "CIAuditA", "root-journalist"); err != nil {
+		t.Fatal(err)
+	}
+	if direction, err := repo.VacancyDirection(ctx, "CIAuditA"); err != nil || direction != "root-journalist" {
+		t.Fatal("saved direction", direction, err)
+	}
+	if direction, err := repo.VacancyDirection(ctx, "CIAuditB"); err != nil || direction != profiles.DefaultVacancyDirection {
+		t.Fatal("direction leaked between accounts", direction, err)
+	}
+	if err := repo.SaveVacancyDirection(ctx, "CIAuditA", profiles.DefaultVacancyDirection); err != nil {
+		t.Fatal("could not update a saved direction", err)
+	}
 	value := strings.Repeat("🧑", 10000)
 	saved, err := repo.SaveVacancyPreferences(ctx, "CIAuditA", gen, profiles.VacancyPreferenceInput{Markdown: value})
 	if err != nil || saved.Revision != 1 || saved.Markdown != value {

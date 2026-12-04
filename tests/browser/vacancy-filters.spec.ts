@@ -50,12 +50,29 @@ const design = {
   usageCount: 1, childCount: 0, isLeaf: true, path: 'IT → Дизайн',
   descendantIds: [],
 };
-const roleTree = [engineering, backend, design];
+const itManager = {
+  ...engineering, id: 1, stableKey: 'root-it-manager', name: 'IT Manager',
+  childCount: 2, descendantIds: [10, 11, 20],
+};
+const journalism = {
+  ...engineering, id: 30, stableKey: 'root-journalist', name: 'Журналист',
+  sortOrder: 2, descendantIds: [31],
+};
+const reporter = {
+  ...backend, id: 31, stableKey: 'reporter', name: 'Репортёр',
+  parentId: 30, path: 'Журналист → Репортёр',
+};
+const engineeringChild = {...engineering, parentId: 1};
+const designChild = {...design, parentId: 1};
+const roleTree = [itManager, engineeringChild, backend, designChild, journalism, reporter];
 const roleCatalog = {
   roles: roleTree,
-  tree: [{ ...engineering, children: [backend] }, design],
-  roots: [engineering, design],
-  leaves: [backend, design],
+  tree: [
+    {...itManager, children: [{ ...engineeringChild, children: [backend] }, designChild]},
+    {...journalism, children: [reporter]},
+  ],
+  roots: [itManager, journalism],
+  leaves: [backend, designChild, reporter],
 };
 const company = {
   id: 1, name: 'CI работодатель', entityType: 'company',
@@ -87,6 +104,7 @@ async function respond(route: Route, body: unknown, status = 200) {
   });
 }
 async function fixture(page: Page, resolver: Resolver) {
+  let direction = 'root-it-manager';
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -99,6 +117,10 @@ async function fixture(page: Page, resolver: Resolver) {
       return;
     }
     if (path === '/api/session') return respond(route, { name: 'CI Demo', isAdmin: false });
+    if (path === '/api/profile/vacancy-direction') {
+      if (request.method() === 'PUT') direction = request.postDataJSON().direction;
+      return respond(route, { direction });
+    }
     if (path === '/api/vacancy-roles') return respond(route, roleCatalog);
     if (path === '/api/vacancies/list') {
       const answer = await resolver(url.searchParams.get('period') || '');
@@ -218,4 +240,25 @@ test('S11-B04-09/10: ошибка сохраняет фильтры, повто�
   await expect(page.locator('.vacancy-search input')).toHaveValue('восстановленная');
   await expect(page.getByRole('combobox', { name: 'Дата публикации вакансии' })).toHaveValue('week');
   expect(periods).toEqual(['week', 'week']);
+});
+
+test('направление переключает вакансии и доступные роли, выбор переживает перезагрузку', async ({ page }) => {
+  await fixture(page, () => ({body: list(
+    vacancy(601, 'CI IT Manager vacancy'),
+    vacancy(602, 'CI journalist vacancy', company, reporter),
+  )}));
+  const direction = page.getByRole('combobox', {name: 'Направление'});
+  await expect(direction).toHaveValue('root-it-manager');
+  await expect(page.getByRole('button', {name: 'CI IT Manager vacancy', exact: true})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toHaveCount(0);
+  await direction.selectOption('root-journalist');
+  await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'CI IT Manager vacancy', exact: true})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Роль · Все'}).click();
+  await expect(page.getByRole('checkbox', {name: 'Репортёр'})).toBeVisible();
+  await expect(page.getByRole('checkbox', {name: 'Бэкенд'})).toHaveCount(0);
+  await page.reload();
+  await page.addScriptTag({ content: script });
+  await expect(direction).toHaveValue('root-journalist');
+  await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toBeVisible();
 });

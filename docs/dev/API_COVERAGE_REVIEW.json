@@ -230,7 +230,7 @@
     {
       "id": "profile",
       "implementation": "partial",
-      "level": "Source settings/resume + required SQL/HTTP CAS",
+      "level": "Source settings/resume + required SQL/HTTP CAS; персональное направление вакансий с выбором из двух значений",
       "gap": "Provider catalog/keys/backend wiring отдельно; общий golden всех методов ещё не принят.",
       "evidence": [
         {
@@ -248,6 +248,10 @@
           "file": "internal/storage/profile_resume_integration_test.go",
           "symbol": "TestMariaDBProfileResumeDisposable",
           "required": true
+        },
+        {
+          "file": "internal/httpapi/vacancy_direction_routes_test.go",
+          "symbol": "TestVacancyDirectionUsesSignedUser"
         }
       ]
     },
@@ -905,7 +909,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "026299b6f797f027583baa73000ba1fd26473a5e6230f1527342915c8f14084b",
+    "internal/httpapi/handler.go": "01dc9968b447f6987d7767c25774e18d88a8777ca47fd8a790b4f7975f0c9771",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
