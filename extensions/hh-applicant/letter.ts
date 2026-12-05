@@ -22,7 +22,7 @@ export function fillLetter(id: string, text: string, expand = false): LetterFill
     const controls = Array.from(document.querySelectorAll<HTMLButtonElement>(
       '[data-qa="vacancy-response-popup-form"] button[type="button"], ' +
       '[data-qa="vacancy-response-popup"] button[type="button"], ' +
-      '[role="dialog"] button[type="button"]',
+      '[role="dialog"] button[type="button"], dialog[open] button[type="button"]',
     )).filter((button) => visible(button) && !button.matches(':disabled,[aria-disabled="true"]') &&
       button.textContent?.trim().replace(/\s+/g, ' ') === 'Добавить сопроводительное письмо');
     if (controls.length !== 1) return 'waiting';

@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const extension = resolve(process.argv[2] ?? 'dist/hh-applicant');
+const profile = await mkdtemp(join(tmpdir(), 'itmap-hh-browser-'));
+const dev = 'https://m-dev.startmobile.us';
+const commandID = 'a'.repeat(32);
+const letter = 'Первый абзац\n\nВторой абзац';
+const vacancyURL = (id) => 'https://hh.ru/vacancy/' + id;
+const launchOptions = {
+  channel: 'chromium',
+  ignoreDefaultArgs: ['--disable-extensions'],
+  args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
+};
+let context;
+try {
+  context = await chromium.launchPersistentContext(profile, launchOptions);
+  if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker', { timeout: 10000 });
+  const claims = [];
+  await context.route('**/*', (route) => route.abort());
+  await context.route(dev + '/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/hh-application-commands/' + commandID + '/claim') {
+      assert.equal(route.request().method(), 'POST');
+      const id = url.searchParams.get('hhVacancyId');
+      claims.push(id);
+      await route.fulfill({ status: id === '101' ? 204 : 409 });
+      return;
+    }
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
+  });
+  await context.route('https://hh.ru/vacancy/**', async (route) => {
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
+      <main>
+        <a data-qa="mainmenu_applicantProfile">Профиль</a>
+        <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
+        <output id="clicks">0</output>
+        <dialog>
+          <button type="button" id="expand">Добавить сопроводительное письмо</button>
+          <button type="button" id="submit">Отправить</button>
+          <output id="sent">0</output>
+        </dialog>
+      </main>
+      <script>
+        document.querySelector('#apply').onclick = () => {
+          document.querySelector('#clicks').textContent = Number(document.querySelector('#clicks').textContent) + 1;
+          document.querySelector('dialog').showModal();
+        };
+        document.querySelector('#expand').onclick = () => {
+          const field = document.createElement('textarea');
+          field.setAttribute('data-qa', 'vacancy-response-popup-form-letter-input');
+          document.querySelector('#expand').replaceWith(field);
+        };
+        document.querySelector('#submit').onclick = () => document.querySelector('#sent').textContent = '1';
+      </script>` });
+  });
+  const [page] = context.pages();
+  await page.goto(dev);
+  async function request(type, input) {
+    return page.evaluate(({ type, input }) => new Promise((resolve, reject) => {
+      const nonce = crypto.randomUUID();
+      function receive(event) {
+        if (event.source !== window || event.origin !== location.origin || event.data?.nonce !== nonce ||
+            !['itmap:hh-extension:pong', 'itmap:hh-extension:vacancy-opened'].includes(event.data.type)) return;
+        clearTimeout(timeout);
+        window.removeEventListener('message', receive);
+        resolve(event.data);
+      }
+      const timeout = setTimeout(() => reject(new Error('Extension timed out: ' + type)), 10000);
+      window.addEventListener('message', receive);
+      window.postMessage({ type, nonce, ...input }, location.origin);
+    }), { type, input });
+  }
+
+  assert.equal((await request('itmap:hh-extension:ping')).protocol, 1);
+  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '999', commandID })).opened, false);
+  assert.equal(context.pages().length, 1);
+
+  const basicPage = context.waitForEvent('page');
+  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '101', commandID })).opened, true);
+  const basic = await basicPage;
+  await basic.waitForURL(vacancyURL('101'));
+  await basic.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
+  assert.equal(await basic.locator('#sent').textContent(), '0');
+  assert.deepEqual(claims, ['999', '101']);
+
+  const letterPage = context.waitForEvent('page');
+  assert.equal((await request('itmap:hh-extension:open-with-letter', { vacancyID: '202', letter })).opened, true);
+  const withLetter = await letterPage;
+  await withLetter.waitForURL(vacancyURL('202'));
+  assert.equal(await withLetter.locator('#clicks').textContent(), '0');
+  await withLetter.locator('#apply').click();
+  await withLetter.waitForFunction((text) => document.querySelector('textarea')?.value === text, letter);
+  assert.equal(await withLetter.locator('#expand').count(), 0);
+  assert.equal(await withLetter.locator('#sent').textContent(), '0');
+  console.log('Chromium: connection, denied claim, single basic click and automatic letter fill passed');
+} finally {
+  await context?.close();
+  await rm(profile, { recursive: true, force: true });
+}
