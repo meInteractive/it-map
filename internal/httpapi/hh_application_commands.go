@@ -1,0 +1,60 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"strconv"
+	"time"
+
+	"itmap/internal/auth"
+	"itmap/internal/hhapplication"
+)
+
+func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		fail := func(status int, message string) {
+			jsonReply(w, status, map[string]string{"error": message})
+		}
+		user, ok := sessionFromRequest(manager, r)
+		if !ok {
+			fail(401, "Требуется авторизация.")
+			return
+		}
+		if !writeSameOrigin(r) {
+			fail(403, "Недопустимый источник запроса.")
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || id < 1 || id > 9007199254740991 || mediaErr != nil || mediaType != "application/json" {
+			fail(400, "Некорректная команда отклика.")
+			return
+		}
+		var input struct {
+			Confirmed bool `json:"confirmed"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF || !input.Confirmed {
+			fail(400, "Подтвердите конкретный отклик.")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		command, err := (hhapplication.Repository{DB: db}).Prepare(ctx, user.Name, id)
+		switch {
+		case errors.Is(err, hhapplication.ErrVacancy):
+			fail(404, "Доступная вакансия HH не найдена.")
+		case err != nil:
+			fail(503, "Не удалось сохранить команду отклика.")
+		default:
+			jsonReply(w, 200, command)
+		}
+	}
+}

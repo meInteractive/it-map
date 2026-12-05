@@ -1,0 +1,71 @@
+package hhapplication
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"time"
+
+	"itmap/internal/integrations/hhpublic"
+)
+
+var ErrVacancy = errors.New("active HH vacancy unavailable")
+
+type Repository struct{ DB *sql.DB }
+
+type Command struct {
+	ID          string    `json:"id"`
+	VacancyID   int64     `json:"vacancyId"`
+	HHVacancyID string    `json:"hhVacancyId"`
+	Status      string    `json:"status"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+}
+
+func (r Repository) Prepare(ctx context.Context, user string, vacancy int64) (Command, error) {
+	if r.DB == nil || user == "" {
+		return Command{}, errors.New("HH command storage unavailable")
+	}
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Command{}, err
+	}
+	defer tx.Rollback()
+	var link string
+	err = tx.QueryRowContext(ctx, "SELECT url FROM company_vacancies WHERE id=? AND archived=0 FOR UPDATE", vacancy).Scan(&link)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Command{}, ErrVacancy
+	}
+	if err != nil {
+		return Command{}, err
+	}
+	_, hhID, valid := hhpublic.CanonicalURL(link)
+	if !valid {
+		return Command{}, ErrVacancy
+	}
+	var random [16]byte
+	if _, err = rand.Read(random[:]); err != nil {
+		return Command{}, err
+	}
+	// Повтор из другой вкладки возвращает ту же команду. Только
+	// неподхваченное подтверждение можно обновить после истечения срока.
+	_, err = tx.ExecContext(ctx, `INSERT INTO hh_application_commands
+		(id,user_name,vacancy_id,hh_vacancy_id,confirmed_at,expires_at)
+		VALUES(?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE)
+		ON DUPLICATE KEY UPDATE
+		confirmed_at=IF(status='prepared' AND expires_at<=UTC_TIMESTAMP(3),VALUES(confirmed_at),confirmed_at),
+		expires_at=IF(status='prepared' AND expires_at<=UTC_TIMESTAMP(3),VALUES(expires_at),expires_at)`,
+		hex.EncodeToString(random[:]), user, vacancy, hhID)
+	if err != nil {
+		return Command{}, err
+	}
+	var command Command
+	err = tx.QueryRowContext(ctx, `SELECT id,vacancy_id,hh_vacancy_id,status,expires_at
+		FROM hh_application_commands WHERE user_name=? AND hh_vacancy_id=?`, user, hhID).
+		Scan(&command.ID, &command.VacancyID, &command.HHVacancyID, &command.Status, &command.ExpiresAt)
+	if err != nil {
+		return Command{}, err
+	}
+	return command, tx.Commit()
+}
