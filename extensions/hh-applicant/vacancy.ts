@@ -1,4 +1,4 @@
-export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'button_found' | 'no_button' | 'unverified' | 'applicant_session' | 'session_unverified';
+export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'button_found' | 'no_button' | 'unverified' | 'applicant_session' | 'history_visible' | 'session_unverified';
 
 export function vacancyID(value: string) {
   try {
@@ -37,7 +37,14 @@ export function inspectVacancy(id: string | null, focus: boolean): VacancyState 
   if (hasVisible('input[autocomplete="one-time-code"], input[autocomplete="current-password"], a[data-qa~="mainmenu_loginButton"][href^="/account/login"]')) return 'login';
 
   const signedIn = hasVisible('[data-qa="mainmenu_applicantProfile"]');
-  if (history) return signedIn ? 'applicant_session' : 'session_unverified';
+  if (history) {
+    if (signedIn) return 'applicant_session';
+    const headings = document.querySelectorAll('h1, [role="heading"][aria-level="1"]');
+    const historyVisible = Array.from(headings).some((heading) =>
+      visible(heading) && /^(?:мои )?отклики$/iu.test(heading.textContent?.trim().replace(/\s+/g, ' ') ?? ''),
+    );
+    return historyVisible ? 'history_visible' : 'session_unverified';
+  }
   // HH может показывать несколько экземпляров одной кнопки. Берём первый доступный.
   const action = Array.from(document.querySelectorAll<HTMLElement>('[data-qa~="vacancy-response-link-top"]'))
     .find((element) => visible(element) && !element.matches(':disabled,[aria-disabled="true"]'));
