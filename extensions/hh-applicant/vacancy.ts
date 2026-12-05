@@ -1,4 +1,4 @@
-export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'button_found' | 'no_button' | 'unverified';
+export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'button_found' | 'no_button' | 'unverified' | 'applicant_session' | 'session_unverified';
 
 export function vacancyID(value: string) {
   try {
@@ -10,11 +10,25 @@ export function vacancyID(value: string) {
   }
 }
 
+export function isNegotiationsPage(value: string) {
+  try {
+    const url = new URL(value);
+    return url.origin === 'https://hh.ru' && !url.username && !url.password &&
+      /^\/applicant\/negotiations\/?$/.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 // Функция выполняется в изолированном контексте открытой вкладки.
-export function inspectVacancy(id: string, focus: boolean): VacancyState {
+export function inspectVacancy(id: string | null, focus: boolean): VacancyState {
+  const history = id === null;
+  const validPath = history
+    ? /^\/applicant\/negotiations\/?$/.test(location.pathname)
+    : location.pathname === '/vacancy/' + id || location.pathname === '/vacancy/' + id + '/';
   if (
     location.origin !== 'https://hh.ru' ||
-    (location.pathname !== '/vacancy/' + id && location.pathname !== '/vacancy/' + id + '/')
+    !validPath
   ) return 'wrong_page';
 
   const visible = (element: Element) => element.getClientRects().length > 0;
@@ -22,7 +36,8 @@ export function inspectVacancy(id: string, focus: boolean): VacancyState {
   if (hasVisible('[data-qa*="captcha"], input[name="captcha"]')) return 'challenge';
   if (hasVisible('input[autocomplete="one-time-code"], input[autocomplete="current-password"], a[data-qa~="mainmenu_loginButton"][href^="/account/login"]')) return 'login';
 
-  const signedIn = hasVisible('a[href="/account/logout"], form[action="/account/logout"], [data-qa="mainmenu_applicantProfile"]');
+  const signedIn = hasVisible('[data-qa="mainmenu_applicantProfile"]');
+  if (history) return signedIn ? 'applicant_session' : 'session_unverified';
   // HH может показывать несколько экземпляров одной кнопки. Берём первый доступный.
   const action = Array.from(document.querySelectorAll<HTMLElement>('[data-qa~="vacancy-response-link-top"]'))
     .find((element) => visible(element) && !element.matches(':disabled,[aria-disabled="true"]'));
