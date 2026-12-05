@@ -22,12 +22,13 @@ const element = {
   focus: () => focused++,
   scrollIntoView: () => {},
 };
-function fixture({ challenge, login, signedIn, signedOutLink, actions = [] }) {
+function fixture({ challenge, login, signedIn, signedOutLink, headings = [], actions = [] }) {
   globalThis.document = {
     querySelectorAll: (selector) => {
       if (selector.includes('captcha')) return challenge ? [element] : [];
       if (selector.includes('one-time-code')) return login ? [element] : [];
       if (selector.includes('applicantProfile')) return signedIn ? [element] : [];
+      if (selector.startsWith('h1,')) return headings;
       if (selector.includes('logout')) return signedOutLink ? [element] : [];
       return actions;
     },
@@ -61,6 +62,14 @@ assert.equal(inspectVacancy(null, true), 'applicant_session');
 assert.equal(focused, 1);
 fixture({ signedOutLink: true });
 assert.equal(inspectVacancy(null, false), 'session_unverified');
+const historyHeading = { ...element, textContent: 'Мои  отклики' };
+fixture({ headings: [historyHeading] });
+assert.equal(inspectVacancy(null, false), 'history_visible');
+fixture({ headings: [{ ...historyHeading, getClientRects: () => [] }] });
+assert.equal(inspectVacancy(null, false), 'session_unverified');
+fixture({ headings: [historyHeading], login: true });
+assert.equal(inspectVacancy(null, false), 'login');
+
 fixture({ challenge: true, signedIn: true });
 assert.equal(inspectVacancy(null, false), 'challenge');
 fixture({ login: true, signedIn: true });
