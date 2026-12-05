@@ -15,6 +15,7 @@ import Tasks from '../tasks/Tasks';
 import { VacancyActions } from './Vacancies';
 import { vacancyContext, vacancySalary, publicationLabel, vacancyDateLabel } from './model';
 import CoverLetter from './CoverLetter';
+import { HHApplicationPilot } from './HHApplicationPilot';
 import RelevancePreview from './RelevancePreview';
 import { vacancyRoleText } from './RoleTree';
 import { canonicalHHVacancyLink, vacancySourceLinks } from './sources';
@@ -236,6 +237,9 @@ export default function VacancyDrawer({
                       Откройте вакансию на HH, войдите в свой аккаунт и выберите резюме на HH. После
                       отправки можно отметить отклик в CRM.
                     </p>
+                  )}
+                  {hhSource && !v.archived && (
+                    <HHApplicationPilot key={v.id} id={v.id} href={hhSource.href} />
                   )}
                   <CompanyApplications
                     key={v.id}

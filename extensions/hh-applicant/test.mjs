@@ -86,3 +86,44 @@ assert.equal(JSON.stringify(replies), JSON.stringify([
   { data: { type: 'itmap:hh-extension:pong', nonce, protocol: 1 }, target: origin },
 ]));
 console.log('HH pilot: dev handshake and origin/frame checks passed');
+
+const background = await build({
+  entryPoints: [new URL('./background.ts', import.meta.url).pathname],
+  write: false,
+  bundle: true,
+});
+let handle;
+const tabs = [];
+const outcomes = [];
+vm.runInNewContext(background.outputFiles[0].text, {
+  chrome: {
+    runtime: { onMessage: { addListener(listener) { handle = listener; } } },
+    tabs: { async create({ url }) { tabs.push(url); } },
+  },
+});
+const sender = { origin, frameId: 0, tab: { id: 1 } };
+const open = { type: 'itmap:hh-extension:open-vacancy', vacancyID: '123' };
+const respond = (value) => outcomes.push(value);
+for (const invalid of [
+  { origin: 'https://elsewhere.test' }, { frameId: 1 }, { tab: undefined },
+]) {
+  assert.equal(handle(open, { ...sender, ...invalid }, respond), undefined);
+}
+assert.equal(handle({ ...open, vacancyID: '123/other' }, sender, respond), undefined);
+assert.equal(handle(open, sender, respond), true);
+await Promise.resolve();
+assert.deepEqual(tabs, ['https://hh.ru/vacancy/123']);
+assert.deepEqual(outcomes, [true]);
+
+const relayed = [];
+vm.runInNewContext(bridge.outputFiles[0].text, {
+  window: page,
+  location: { origin },
+  chrome: { runtime: { async sendMessage(message) { relayed.push(message); return true; } } },
+});
+receive({ origin, source: page, data: { ...open, nonce, commandID: 'ignored' } });
+await Promise.resolve();
+assert.equal(JSON.stringify(relayed), JSON.stringify([open]));
+assert.equal(replies.at(-1).data.type, 'itmap:hh-extension:vacancy-opened');
+assert.equal(replies.at(-1).data.opened, true);
+console.log('HH pilot: vacancy handoff, background sender checks and canonical URL passed');

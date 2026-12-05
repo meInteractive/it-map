@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 88,
+  "files": 89,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -2837,6 +2837,22 @@
       "dynamicURL": true
     },
     {
+      "id": "9484e93a1e681e23",
+      "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
+      "line": 45,
+      "call": "mutate",
+      "method": "POST",
+      "methodExpression": "'POST'",
+      "urlExpression": "'/api/vacancies/' + id + '/hh-command'",
+      "literalFragments": [
+        "/api/vacancies/"
+      ],
+      "families": [
+        "vacancies"
+      ],
+      "dynamicURL": true
+    },
+    {
       "id": "9ae6c19a2d9c0cb6",
       "file": "frontend/features/vacancies/Relevance.tsx",
       "line": 31,
@@ -2997,7 +3013,7 @@
     {
       "id": "9aeba4c3b3b1f639",
       "file": "frontend/features/vacancies/VacancyDrawer.tsx",
-      "line": 108,
+      "line": 109,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

@@ -4,11 +4,11 @@ GO-314 — воспроизводимый аудит вызовов, не при
 
 | Инвентарь | Количество |
 |---|---|
-| TS/TSX файлов | 88 |
-| Прямых transport/form/link callsites | 195 |
+| TS/TSX файлов | 89 |
+| Прямых transport/form/link callsites | 196 |
 | JSX url bindings | 8 |
 | Download forwarding sites | 1 |
-| Callsites с динамическим URL | 90 |
+| Callsites с динамическим URL | 91 |
 | Callsites с динамическим методом | 4 |
 
 Число callsites не равно числу endpoints или завершённых задач. Nullable useApi может не отправлять запрос; conditional URL/method сохраняются как выражения без выдуманного декартова произведения. Binding и forwarding не считаются дополнительным подтверждённым запросом. Полные выражения и места находятся в [API_CALLSITES.json](API_CALLSITES.json).
