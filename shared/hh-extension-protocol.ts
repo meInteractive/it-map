@@ -13,3 +13,10 @@ export const hhExtensionVacancyOpened = 'itmap:hh-extension:vacancy-opened';
 export function isHHVacancyID(value: unknown): value is string {
   return typeof value === 'string' && /^[1-9][0-9]{0,11}$/.test(value);
 }
+
+export const hhExtensionOpenWithLetter = 'itmap:hh-extension:open-with-letter';
+export const hhExtensionTakeLetter = 'itmap:hh-extension:take-letter';
+
+export function isHHExtensionLetter(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 20000 && !!value.trim();
+}

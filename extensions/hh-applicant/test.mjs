@@ -111,10 +111,22 @@ const background = await build({
 let handle;
 const tabs = [];
 const outcomes = [];
+const stored = {};
+const session = {
+  async get(key) { return { [key]: stored[key] }; },
+  async set(values) { Object.assign(stored, values); },
+  async remove(key) { delete stored[key]; },
+};
 vm.runInNewContext(background.outputFiles[0].text, {
+  URL,
   chrome: {
     runtime: { onMessage: { addListener(listener) { handle = listener; } } },
-    tabs: { async create({ url }) { tabs.push(url); } },
+    tabs: {
+      async create({ url }) { tabs.push(url); return { id: 8 }; },
+      async update(id, { url }) { assert.equal(id, 8); tabs.push(url); },
+      onRemoved: { addListener() {} },
+    },
+    storage: { session },
   },
 });
 const sender = { origin, frameId: 0, tab: { id: 1 } };
@@ -143,3 +155,77 @@ assert.equal(JSON.stringify(relayed), JSON.stringify([open]));
 assert.equal(replies.at(-1).data.type, 'itmap:hh-extension:vacancy-opened');
 assert.equal(replies.at(-1).data.opened, true);
 console.log('HH pilot: vacancy handoff, background sender checks and canonical URL passed');
+
+const letterScript = await build({
+  entryPoints: [new URL('./letter.ts', import.meta.url).pathname],
+  write: false,
+  bundle: true,
+  format: 'esm',
+});
+const { fillLetter } = await import(
+  'data:text/javascript;base64,' + Buffer.from(letterScript.outputFiles[0].text).toString('base64')
+);
+class TextArea {
+  #value = '';
+  readOnly = false;
+  maxLength = -1;
+  events = [];
+  get value() { return this.#value; }
+  set value(text) { this.#value = text; }
+  getClientRects() { return [1]; }
+  matches() { return false; }
+  dispatchEvent(event) { this.events.push(event.type); }
+}
+globalThis.HTMLTextAreaElement = TextArea;
+globalThis.location = new URL('https://hh.ru/vacancy/123');
+const field = new TextArea();
+let fields = [field];
+let blockers = [];
+globalThis.document = { querySelectorAll: (selector) => selector.includes('captcha') ? blockers : fields };
+assert.equal(fillLetter('456', 'Письмо'), 'wrong_page');
+assert.equal(fillLetter('123', '  '), 'empty');
+blockers = [field];
+assert.equal(fillLetter('123', 'Письмо'), 'blocked');
+blockers = [];
+fields = [field, new TextArea()];
+assert.equal(fillLetter('123', 'Письмо'), 'field_unavailable');
+fields = [field];
+field.maxLength = 3;
+assert.equal(fillLetter('123', 'Письмо'), 'field_unavailable');
+field.maxLength = -1;
+assert.equal(fillLetter('123', 'Первый абзац\n\nВторой абзац'), 'filled');
+assert.equal(field.value, 'Первый абзац\n\nВторой абзац');
+assert.deepEqual(field.events, ['input']);
+assert.equal(fillLetter('123', 'Другое письмо'), 'field_occupied');
+assert.equal(field.value, 'Первый абзац\n\nВторой абзац');
+console.log('HH pilot: cover letter field, target, blockers and non-overwrite checks passed');
+
+let clicked = 0;
+fields = [];
+const addLetter = {
+  textContent: ' Добавить  сопроводительное письмо ',
+  getClientRects: () => [1],
+  matches: () => false,
+  click: () => { clicked++; },
+};
+globalThis.document.querySelectorAll = (selector) =>
+  selector.includes('captcha') ? [] : selector.includes('button') ? [addLetter] : fields;
+assert.equal(fillLetter('123', 'Текст', true), 'expanded');
+assert.equal(clicked, 1);
+addLetter.textContent = 'Отправить отклик';
+assert.equal(fillLetter('123', 'Текст', true), 'waiting');
+assert.equal(clicked, 1);
+fields = [new TextArea()];
+assert.equal(fillLetter('123', 'Текст', false), 'filled');
+
+const withLetter = { ...open, type: 'itmap:hh-extension:open-with-letter', letter: 'Черновик' };
+assert.equal(await new Promise((resolve) => handle(withLetter, sender, resolve)), true);
+assert.deepEqual(tabs.slice(-2), ['about:blank', 'https://hh.ru/vacancy/123']);
+const take = { type: 'itmap:hh-extension:take-letter' };
+const destination = { origin: 'https://hh.ru', url: tabs.at(-1), frameId: 0, tab: { id: 8 } };
+assert.equal(handle(take, { ...destination, origin }, respond), undefined);
+assert.equal(await new Promise((resolve) => handle(take, { ...destination, tab: { id: 9 } }, resolve)), null);
+const draft = await new Promise((resolve) => handle(take, destination, resolve));
+assert.equal(draft.letter, 'Черновик');
+assert.equal(await new Promise((resolve) => handle(take, destination, resolve)), null);
+console.log('HH pilot: safe expansion and one-time draft handoff passed');

@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react';
 import { mutate } from '../../api/client';
+import { renderedClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
   hhExtensionOpenVacancy,
+  hhExtensionOpenWithLetter,
+  isHHExtensionLetter,
   hhExtensionVacancyOpened,
   isHHVacancyID,
 } from '../../../shared/hh-extension-protocol';
 
-function openVacancy(vacancyID: string): Promise<boolean> {
+function openVacancy(vacancyID: string, letter?: string): Promise<boolean> {
   const nonce = crypto.randomUUID();
   return new Promise((resolve) => {
     function finish(opened: boolean) {
@@ -26,22 +29,43 @@ function openVacancy(vacancyID: string): Promise<boolean> {
     }
     const timeout = window.setTimeout(() => finish(false), 2500);
     window.addEventListener('message', receive);
-    window.postMessage({ type: hhExtensionOpenVacancy, nonce, vacancyID }, hhExtensionDevOrigin);
+    window.postMessage(
+      letter
+        ? { type: hhExtensionOpenWithLetter, nonce, vacancyID, letter }
+        : { type: hhExtensionOpenVacancy, nonce, vacancyID },
+      hhExtensionDevOrigin,
+    );
   });
 }
 
-export function HHApplicationPilot({ id, href }: { id: number; href: string }) {
+export function HHApplicationPilot({
+  id,
+  href,
+  letter,
+  disabled = false,
+}: {
+  id: number;
+  href: string;
+  letter?: () => HTMLElement | null;
+  disabled?: boolean;
+}) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   if (typeof location === 'undefined' || location.origin !== hhExtensionDevOrigin) return null;
 
   async function prepare() {
-    if (pending.current) return;
+    if (disabled || pending.current) return;
     pending.current = true;
     setBusy(true);
     setMessage('');
     try {
+      const element = letter?.();
+      const plain = element ? renderedClipboard(element).plain : undefined;
+      if (letter && !isHHExtensionLetter(plain)) {
+        setMessage('Подготовьте письмо длиной до 20 000 символов.');
+        return;
+      }
       const command = await mutate<{ hhVacancyId: string; status: string }>(
         '/api/vacancies/' + id + '/hh-command',
         'POST',
@@ -57,9 +81,11 @@ export function HHApplicationPilot({ id, href }: { id: number; href: string }) {
         return;
       }
       setMessage(
-        (await openVacancy(remoteID))
-          ? 'Вакансия открыта. Проверьте аккаунт и завершите отклик на HH.'
-          : 'Расширение не подтвердило открытие вкладки. Проверьте вкладки или откройте вакансию на HH вручную.',
+        (await openVacancy(remoteID, plain))
+          ? plain
+            ? 'Вакансия открыта. Откройте форму отклика на HH: расширение добавит письмо, когда форма станет доступна.'
+            : 'Вакансия открыта. Проверьте аккаунт и завершите отклик на HH.'
+          : 'Расширение не подтвердило открытие. Проверьте вкладки и версию расширения.',
       );
     } catch {
       setMessage('Не удалось подготовить команду отклика.');
@@ -74,10 +100,10 @@ export function HHApplicationPilot({ id, href }: { id: number; href: string }) {
       <button
         type="button"
         className="vacancy-source-button"
-        disabled={busy}
+        disabled={disabled || busy}
         onClick={() => void prepare()}
       >
-        Подготовить отклик через расширение
+        {letter ? 'Открыть HH с письмом' : 'Подготовить отклик через расширение'}
       </button>
       {message && (
         <p className="vacancy-editor-hint" role="status">

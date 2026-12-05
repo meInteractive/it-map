@@ -1,6 +1,8 @@
 import {
   hhExtensionDevOrigin,
   hhExtensionOpenVacancy,
+  hhExtensionOpenWithLetter,
+  isHHExtensionLetter,
   hhExtensionPing,
   hhExtensionPong,
   hhExtensionProtocol,
@@ -20,11 +22,17 @@ window.addEventListener('message', (event) => {
     !isHHExtensionNonce(event.data?.nonce)
   ) return;
 
-  if (event.data.type === hhExtensionOpenVacancy && isHHVacancyID(event.data.vacancyID)) {
+  const { type, vacancyID, letter } = event.data;
+  if (
+    isHHVacancyID(vacancyID) &&
+    (type === hhExtensionOpenVacancy ||
+      (type === hhExtensionOpenWithLetter && isHHExtensionLetter(letter)))
+  ) {
     const nonce = event.data.nonce;
     void chrome.runtime.sendMessage({
-      type: hhExtensionOpenVacancy,
-      vacancyID: event.data.vacancyID,
+      type,
+      vacancyID,
+      ...(type === hhExtensionOpenWithLetter ? { letter } : {}),
     }).then(
       (opened) => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin),
       () => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin),
