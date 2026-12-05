@@ -1,4 +1,4 @@
-import { hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
+import { hhExtensionApplicationResult, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { fillLetter } from './letter';
 import { inspectVacancy, vacancyID } from './vacancy';
 
@@ -15,7 +15,11 @@ async function observeLetterForm() {
   const draft = await chrome.runtime.sendMessage({ type: hhExtensionTakeLetter });
   if (!draft || draft.vacancyID !== id || !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
   if (draft.apply === true) {
-    inspectVacancy(id, false, true);
+    const observed = inspectVacancy(id, false, true);
+    await chrome.runtime.sendMessage({
+      type: hhExtensionApplicationResult,
+      result: observed === 'clicked' ? 'clicked' : 'blocked',
+    });
     return;
   }
   if (!isHHExtensionLetter(draft.letter)) return;

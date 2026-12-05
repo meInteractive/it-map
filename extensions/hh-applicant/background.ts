@@ -1,5 +1,8 @@
 import {
   hhExtensionDevOrigin,
+  hhExtensionApplicationResult,
+  isHHCommandID,
+  isHHBrowserResult,
   hhExtensionOpenVacancy,
   hhExtensionOpenWithLetter,
   hhExtensionTakeLetter,
@@ -10,25 +13,28 @@ import {
 import { vacancyID } from './vacancy';
 
 type Draft = { vacancyID: string; letter?: string; apply?: true; expiresAt: number };
+type Receipt = { vacancyID: string; commandID: string; source: number; expiresAt: number };
+type Stored = Draft | Receipt;
 
 declare const chrome: {
   tabs: {
     create(options: { url: string; active?: boolean }): Promise<{ id?: number }>;
     update(id: number, options: { url: string; active: boolean }): Promise<unknown>;
+    sendMessage(id: number, message: unknown, options: { frameId: number }): Promise<unknown>;
     remove(id: number): Promise<void>;
     onRemoved: { addListener(listener: (id: number) => void): void };
   };
   storage: {
     session: {
-      get(key: string): Promise<Record<string, Draft | undefined>>;
-      set(value: Record<string, Draft>): Promise<void>;
+      get(key: string): Promise<Record<string, Stored | undefined>>;
+      set(value: Record<string, Stored>): Promise<void>;
       remove(key: string): Promise<void>;
     };
   };
   runtime: {
     onMessage: {
       addListener(listener: (
-        message: { type?: unknown; vacancyID?: unknown; letter?: unknown } | null,
+        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown } | null,
         sender: { origin?: string; url?: string; frameId?: number; tab?: { id?: number } },
         respond: (result: boolean | Draft | null) => void,
       ) => true | undefined): void;
@@ -39,19 +45,26 @@ declare const chrome: {
 // Держим письмо только в памяти расширения. При перезапуске service worker
 // оно остаётся доступно через storage.session, но не сохраняется на диск.
 const keyForTab = (id: number) => 'hh-letter:' + id;
+const receiptKey = (id: number) => 'hh-receipt:' + id;
 const pendingReads = new Set<number>();
-chrome.tabs.onRemoved.addListener((id) => void chrome.storage.session.remove(keyForTab(id)).catch(() => {}));
+chrome.tabs.onRemoved.addListener((id) => {
+  void Promise.allSettled([chrome.storage.session.remove(keyForTab(id)), chrome.storage.session.remove(receiptKey(id))]);
+});
 
-async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply'>) {
+async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply'>, receipt?: Pick<Receipt, 'commandID' | 'source'>) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
   if (tab.id == null) return false;
   const key = keyForTab(tab.id);
   try {
-    await chrome.storage.session.set({ [key]: { vacancyID: id, ...draft, expiresAt: Date.now() + 5 * 60_000 } });
+    const expiresAt = Date.now() + 5 * 60_000;
+    await chrome.storage.session.set({
+      [key]: { vacancyID: id, ...draft, expiresAt },
+      ...(receipt ? { [receiptKey(tab.id)]: { vacancyID: id, ...receipt, expiresAt } } : {}),
+    });
     await chrome.tabs.update(tab.id, { url: 'https://hh.ru/vacancy/' + id, active: true });
     return true;
   } catch {
-    await Promise.allSettled([chrome.storage.session.remove(key), chrome.tabs.remove(tab.id)]);
+    await Promise.allSettled([chrome.storage.session.remove(key), chrome.storage.session.remove(receiptKey(tab.id)), chrome.tabs.remove(tab.id)]);
     return false;
   }
 }
@@ -62,7 +75,7 @@ async function takeLetter(tabID: number, id: string) {
   try {
     const key = keyForTab(tabID);
     const draft = (await chrome.storage.session.get(key))[key];
-    if (!draft) return null;
+    if (!draft || 'commandID' in draft) return null;
     await chrome.storage.session.remove(key);
     return draft.vacancyID === id && draft.expiresAt > Date.now() ? draft : null;
   } finally {
@@ -70,8 +83,28 @@ async function takeLetter(tabID: number, id: string) {
   }
 }
 
+async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 'blocked') {
+  const key = receiptKey(tabID);
+  const receipt = (await chrome.storage.session.get(key))[key];
+  if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== vacancy || receipt.expiresAt <= Date.now()) return false;
+  const saved = await chrome.tabs.sendMessage(receipt.source, {
+    type: hhExtensionApplicationResult,
+    vacancyID: vacancy,
+    commandID: receipt.commandID,
+    result,
+  }, { frameId: 0 });
+  await chrome.storage.session.remove(key);
+  return saved === true;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
+  if (message?.type === hhExtensionApplicationResult && isHHBrowserResult(message.result)) {
+    const id = vacancyID(sender.url ?? '');
+    if (sender.origin !== 'https://hh.ru' || id === null) return;
+    void reportResult(sender.tab.id, id, message.result).then(respond, () => respond(false));
+    return true;
+  }
   if (message?.type === hhExtensionTakeLetter) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;
@@ -84,8 +117,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     void openWithDraft(message.vacancyID, { letter: message.letter }).then(respond, () => respond(false));
     return true;
   }
-  if (message.type === hhExtensionStartApplication) {
-    void openWithDraft(message.vacancyID, { apply: true }).then(respond, () => respond(false));
+  if (message.type === hhExtensionStartApplication && isHHCommandID(message.commandID)) {
+    void openWithDraft(message.vacancyID, { apply: true }, { commandID: message.commandID, source: sender.tab.id }).then(respond, () => respond(false));
     return true;
   }
   if (message.type === hhExtensionOpenVacancy) {

@@ -20,6 +20,7 @@ try {
   context = await chromium.launchPersistentContext(profile, launchOptions);
   if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker', { timeout: 10000 });
   const claims = [];
+  const observed = [];
   await context.route('**/*', (route) => route.abort());
   await context.route(dev + '/**', async (route) => {
     const url = new URL(route.request().url());
@@ -28,6 +29,12 @@ try {
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
       await route.fulfill({ status: id === '101' ? 204 : 409 });
+      return;
+    }
+    if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
+      assert.equal(route.request().method(), 'POST');
+      observed.push([url.searchParams.get('hhVacancyId'), url.searchParams.get('result')]);
+      await route.fulfill({ status: 204 });
       return;
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
@@ -79,6 +86,9 @@ try {
   assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '999', commandID })).opened, false);
   assert.equal(context.pages().length, 1);
 
+  const clickReceipt = context.waitForEvent('response', {
+    predicate: (response) => response.url().includes('/browser-result?'),
+  });
   const basicPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '101', commandID })).opened, true);
   const basic = await basicPage;
@@ -86,6 +96,8 @@ try {
   await basic.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
   assert.equal(await basic.locator('#sent').textContent(), '0');
   assert.deepEqual(claims, ['999', '101']);
+  assert.equal((await clickReceipt).status(), 204);
+  assert.deepEqual(observed, [['101', 'clicked']]);
 
   const letterPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:open-with-letter', { vacancyID: '202', letter })).opened, true);

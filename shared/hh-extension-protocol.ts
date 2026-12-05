@@ -26,3 +26,9 @@ export const hhExtensionStartApplication = 'itmap:hh-extension:start-application
 export function isHHCommandID(value: unknown): value is string {
   return typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 }
+
+export const hhExtensionApplicationResult = 'itmap:hh-extension:application-result';
+
+export function isHHBrowserResult(value: unknown): value is 'clicked' | 'blocked' {
+  return value === 'clicked' || value === 'blocked';
+}

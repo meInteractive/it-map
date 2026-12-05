@@ -94,3 +94,23 @@ func (r Repository) Claim(ctx context.Context, user, id, hhVacancyID string) err
 	}
 	return nil
 }
+
+// RecordBrowserResult records only a local action. It does not attest delivery
+// or create an application in CRM.
+func (r Repository) RecordBrowserResult(ctx context.Context, user, id, hhVacancyID, result string) error {
+	var status string
+	switch result {
+	case "clicked":
+		status = "awaiting_hh"
+	case "blocked":
+		status = "action_blocked"
+	default:
+		return ErrClaimUnavailable
+	}
+	if r.DB == nil || user == "" {
+		return errors.New("HH command storage unavailable")
+	}
+	_, err := r.DB.ExecContext(ctx, `UPDATE hh_application_commands SET status=?
+		WHERE id=? AND user_name=? AND hh_vacancy_id=? AND status='started'`, status, id, user, hhVacancyID)
+	return err
+}

@@ -60,7 +60,7 @@ func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.Handler
 	}
 }
 
-func hhApplicationClaimHandler(manager *auth.Manager, db *sql.DB) http.HandlerFunc {
+func hhApplicationActionHandler(manager *auth.Manager, db *sql.DB, recordResult bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		fail := func(status int, message string) {
@@ -88,7 +88,19 @@ func hhApplicationClaimHandler(manager *auth.Manager, db *sql.DB) http.HandlerFu
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		switch err := (hhapplication.Repository{DB: db}).Claim(ctx, user.Name, id, hhID); {
+		repo := hhapplication.Repository{DB: db}
+		var err error
+		if recordResult {
+			result := r.URL.Query().Get("result")
+			if result != "clicked" && result != "blocked" {
+				fail(400, "Некорректный результат действия на HH.")
+				return
+			}
+			err = repo.RecordBrowserResult(ctx, user.Name, id, hhID, result)
+		} else {
+			err = repo.Claim(ctx, user.Name, id, hhID)
+		}
+		switch {
 		case errors.Is(err, hhapplication.ErrClaimUnavailable):
 			fail(409, "Команда уже использована или недоступна. Проверьте состояние отклика.")
 		case err != nil:

@@ -1,5 +1,7 @@
 import {
   hhExtensionDevOrigin,
+  hhExtensionApplicationResult,
+  isHHBrowserResult,
   hhExtensionOpenVacancy,
   hhExtensionStartApplication,
   isHHCommandID,
@@ -13,7 +15,27 @@ import {
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
 
-declare const chrome: { runtime: { sendMessage(message: unknown): Promise<unknown> } };
+declare const chrome: {
+  runtime: {
+    sendMessage(message: unknown): Promise<unknown>;
+    onMessage: {
+      addListener(listener: (message: Record<string, unknown>, sender: { id?: string },
+        respond: (result: boolean) => void) => true | undefined): void;
+    };
+    id: string;
+  };
+};
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || message?.type !== hhExtensionApplicationResult ||
+      !isHHCommandID(message.commandID) || !isHHVacancyID(message.vacancyID) || !isHHBrowserResult(message.result)) return;
+  const { commandID, vacancyID, result } = message;
+  void fetch('/api/hh-application-commands/' + commandID + '/browser-result?hhVacancyId=' + vacancyID + '&result=' + result, {
+    method: 'POST',
+    credentials: 'same-origin',
+  }).then((response) => respond(response.status === 204), () => respond(false));
+  return true;
+});
 
 window.addEventListener('message', (event) => {
   if (
@@ -32,7 +54,7 @@ window.addEventListener('message', (event) => {
       credentials: 'same-origin',
     }).then((response) => {
       if (response.status !== 204) return false;
-      return chrome.runtime.sendMessage({ type, vacancyID });
+      return chrome.runtime.sendMessage({ type, vacancyID, commandID });
     }).then(
       (opened) => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin),
       () => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin),
