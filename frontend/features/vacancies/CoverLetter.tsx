@@ -4,6 +4,7 @@ import { ErrorText, Icon } from '../../components/Common';
 import { Markdown } from '../../components/Markdown';
 import { renderedClipboard, writeRichClipboard } from '../../lib/clipboard';
 import { useResumeSelection } from '../settings/ResumeSelect';
+import { HHApplicationPilot } from './HHApplicationPilot';
 import { generateLetter, useCoverLetter } from './cover-letter';
 import { createQuickApplyIntent, quickApply, type QuickApplyIntent } from './quick-apply';
 
@@ -64,11 +65,13 @@ export default function CoverLetter({
   admin,
   ready = true,
   sourceAction,
+  hhHref,
 }: {
   v: VacancyDetail;
   admin: boolean;
   ready?: boolean;
   sourceAction?: ReactNode;
+  hhHref?: string;
 }) {
   const state = useCoverLetter(v.id);
   const resume = useResumeSelection();
@@ -139,6 +142,14 @@ export default function CoverLetter({
       )}
       <div className="cover-letter-actions">
         {sourceAction}
+        {hhHref && !v.archived && !!letter.coverLetterMd?.trim() && (
+          <HHApplicationPilot
+            id={v.id}
+            href={hhHref}
+            letter={() => text.current}
+            disabled={!ready || state.running}
+          />
+        )}
         <button
           className="vacancy-source-button"
           type="button"
