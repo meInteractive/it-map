@@ -909,7 +909,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "c5c21640b843bba5cfc0fb476d0419702a402e9b5120db0d298503b1a9757c8b",
+    "internal/httpapi/handler.go": "f8d2938121aef8cd649e53c49cee610eff08264c332c27bd703b54aa090fa85d",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [
