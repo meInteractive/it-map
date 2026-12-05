@@ -3,12 +3,13 @@ import {
   hhExtensionOpenVacancy,
   hhExtensionOpenWithLetter,
   hhExtensionTakeLetter,
+  hhExtensionStartApplication,
   isHHExtensionLetter,
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
 import { vacancyID } from './vacancy';
 
-type Draft = { vacancyID: string; letter: string; expiresAt: number };
+type Draft = { vacancyID: string; letter?: string; apply?: true; expiresAt: number };
 
 declare const chrome: {
   tabs: {
@@ -41,12 +42,12 @@ const keyForTab = (id: number) => 'hh-letter:' + id;
 const pendingReads = new Set<number>();
 chrome.tabs.onRemoved.addListener((id) => void chrome.storage.session.remove(keyForTab(id)).catch(() => {}));
 
-async function openWithLetter(id: string, letter: string) {
+async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply'>) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
   if (tab.id == null) return false;
   const key = keyForTab(tab.id);
   try {
-    await chrome.storage.session.set({ [key]: { vacancyID: id, letter, expiresAt: Date.now() + 5 * 60_000 } });
+    await chrome.storage.session.set({ [key]: { vacancyID: id, ...draft, expiresAt: Date.now() + 5 * 60_000 } });
     await chrome.tabs.update(tab.id, { url: 'https://hh.ru/vacancy/' + id, active: true });
     return true;
   } catch {
@@ -80,7 +81,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 
   if (sender.origin !== hhExtensionDevOrigin || !isHHVacancyID(message?.vacancyID)) return;
   if (message.type === hhExtensionOpenWithLetter && isHHExtensionLetter(message.letter)) {
-    void openWithLetter(message.vacancyID, message.letter).then(respond, () => respond(false));
+    void openWithDraft(message.vacancyID, { letter: message.letter }).then(respond, () => respond(false));
+    return true;
+  }
+  if (message.type === hhExtensionStartApplication) {
+    void openWithDraft(message.vacancyID, { apply: true }).then(respond, () => respond(false));
     return true;
   }
   if (message.type === hhExtensionOpenVacancy) {

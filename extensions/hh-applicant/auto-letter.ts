@@ -1,10 +1,10 @@
 import { hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { fillLetter } from './letter';
-import { vacancyID } from './vacancy';
+import { inspectVacancy, vacancyID } from './vacancy';
 
 declare const chrome: {
   runtime: {
-    sendMessage(message: unknown): Promise<{ vacancyID: string; letter: string; expiresAt: number } | null>;
+    sendMessage(message: unknown): Promise<{ vacancyID: string; letter?: string; apply?: boolean; expiresAt: number } | null>;
   };
 };
 
@@ -13,8 +13,12 @@ async function observeLetterForm() {
   if (!vacancy) return;
   const id: string = vacancy;
   const draft = await chrome.runtime.sendMessage({ type: hhExtensionTakeLetter });
-  if (!draft || draft.vacancyID !== id || !isHHExtensionLetter(draft.letter) ||
-      !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
+  if (!draft || draft.vacancyID !== id || !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
+  if (draft.apply === true) {
+    inspectVacancy(id, false, true);
+    return;
+  }
+  if (!isHHExtensionLetter(draft.letter)) return;
 
   const { letter, expiresAt } = draft;
   let expanded = false;

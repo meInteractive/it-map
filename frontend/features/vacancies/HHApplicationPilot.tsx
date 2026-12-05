@@ -3,14 +3,15 @@ import { mutate } from '../../api/client';
 import { renderedClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
-  hhExtensionOpenVacancy,
+  hhExtensionStartApplication,
   hhExtensionOpenWithLetter,
   isHHExtensionLetter,
+  isHHCommandID,
   hhExtensionVacancyOpened,
   isHHVacancyID,
 } from '../../../shared/hh-extension-protocol';
 
-function openVacancy(vacancyID: string, letter?: string): Promise<boolean> {
+function openVacancy(vacancyID: string, commandID: string, letter?: string): Promise<boolean> {
   const nonce = crypto.randomUUID();
   return new Promise((resolve) => {
     function finish(opened: boolean) {
@@ -27,12 +28,12 @@ function openVacancy(vacancyID: string, letter?: string): Promise<boolean> {
       )
         finish(event.data.opened === true);
     }
-    const timeout = window.setTimeout(() => finish(false), 2500);
+    const timeout = window.setTimeout(() => finish(false), 10000);
     window.addEventListener('message', receive);
     window.postMessage(
       letter
         ? { type: hhExtensionOpenWithLetter, nonce, vacancyID, letter }
-        : { type: hhExtensionOpenVacancy, nonce, vacancyID },
+        : { type: hhExtensionStartApplication, nonce, vacancyID, commandID },
       hhExtensionDevOrigin,
     );
   });
@@ -56,6 +57,13 @@ export function HHApplicationPilot({
 
   async function prepare() {
     if (disabled || pending.current) return;
+    if (
+      !letter &&
+      !window.confirm(
+        'Отправить отклик без письма из текущего аккаунта HH? HH может отправить его сразу.',
+      )
+    )
+      return;
     pending.current = true;
     setBusy(true);
     setMessage('');
@@ -66,7 +74,7 @@ export function HHApplicationPilot({
         setMessage('Подготовьте письмо длиной до 20 000 символов.');
         return;
       }
-      const command = await mutate<{ hhVacancyId: string; status: string }>(
+      const command = await mutate<{ id: string; hhVacancyId: string; status: string }>(
         '/api/vacancies/' + id + '/hh-command',
         'POST',
         { confirmed: true },
@@ -76,16 +84,20 @@ export function HHApplicationPilot({
         return;
       }
       const remoteID = command.hhVacancyId;
-      if (!isHHVacancyID(remoteID) || href !== 'https://hh.ru/vacancy/' + remoteID) {
+      if (
+        !isHHCommandID(command.id) ||
+        !isHHVacancyID(remoteID) ||
+        href !== 'https://hh.ru/vacancy/' + remoteID
+      ) {
         setMessage('Вакансия в команде не совпала с открытой карточкой.');
         return;
       }
       setMessage(
-        (await openVacancy(remoteID, plain))
+        (await openVacancy(remoteID, command.id, plain))
           ? plain
             ? 'Вакансия открыта. Откройте форму отклика на HH: расширение добавит письмо, когда форма станет доступна.'
-            : 'Вакансия открыта. Проверьте аккаунт и завершите отклик на HH.'
-          : 'Расширение не подтвердило открытие. Проверьте вкладки и версию расширения.',
+            : 'Вакансия открыта. Расширение нажмёт кнопку, если распознает вход соискателя. Проверьте результат на HH.'
+          : 'Расширение не подтвердило открытие. Проверьте результат на HH и версию расширения перед повтором.',
       );
     } catch {
       setMessage('Не удалось подготовить команду отклика.');
@@ -103,7 +115,7 @@ export function HHApplicationPilot({
         disabled={disabled || busy}
         onClick={() => void prepare()}
       >
-        {letter ? 'Открыть HH с письмом' : 'Подготовить отклик через расширение'}
+        {letter ? 'Открыть HH с письмом' : 'Откликнуться на HH без письма'}
       </button>
       {message && (
         <p className="vacancy-editor-hint" role="status">

@@ -1,6 +1,8 @@
 import {
   hhExtensionDevOrigin,
   hhExtensionOpenVacancy,
+  hhExtensionStartApplication,
+  isHHCommandID,
   hhExtensionOpenWithLetter,
   isHHExtensionLetter,
   hhExtensionPing,
@@ -22,7 +24,21 @@ window.addEventListener('message', (event) => {
     !isHHExtensionNonce(event.data?.nonce)
   ) return;
 
-  const { type, vacancyID, letter } = event.data;
+  const { type, vacancyID, letter, commandID } = event.data;
+  if (type === hhExtensionStartApplication && isHHVacancyID(vacancyID) && isHHCommandID(commandID)) {
+    const nonce = event.data.nonce;
+    void fetch('/api/hh-application-commands/' + commandID + '/claim?hhVacancyId=' + vacancyID, {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).then((response) => {
+      if (response.status !== 204) return false;
+      return chrome.runtime.sendMessage({ type, vacancyID });
+    }).then(
+      (opened) => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin),
+      () => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin),
+    );
+    return;
+  }
   if (
     isHHVacancyID(vacancyID) &&
     (type === hhExtensionOpenVacancy ||

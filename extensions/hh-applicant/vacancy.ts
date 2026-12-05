@@ -1,4 +1,4 @@
-export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'button_found' | 'no_button' | 'unverified' | 'applicant_session' | 'history_visible' | 'session_unverified';
+export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'button_found' | 'no_button' | 'unverified' | 'applicant_session' | 'history_visible' | 'session_unverified' | 'clicked';
 
 export function vacancyID(value: string) {
   try {
@@ -21,7 +21,7 @@ export function isNegotiationsPage(value: string) {
 }
 
 // Функция выполняется в изолированном контексте открытой вкладки.
-export function inspectVacancy(id: string | null, focus: boolean): VacancyState {
+export function inspectVacancy(id: string | null, focus: boolean, apply = false): VacancyState {
   const history = id === null;
   const validPath = history
     ? /^\/applicant\/negotiations\/?$/.test(location.pathname)
@@ -49,6 +49,10 @@ export function inspectVacancy(id: string | null, focus: boolean): VacancyState 
   const action = Array.from(document.querySelectorAll<HTMLElement>('[data-qa~="vacancy-response-link-top"]'))
     .find((element) => visible(element) && !element.matches(':disabled,[aria-disabled="true"]'));
   if (!action) return 'no_button';
+  if (apply && signedIn) {
+    action.click();
+    return 'clicked';
+  }
   if (focus) {
     action.scrollIntoView({ block: 'center' });
     action.focus();

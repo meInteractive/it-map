@@ -60,12 +60,15 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	if err != nil || other.ID == a.command.ID || other.Status != "prepared" {
 		t.Fatal("accounts shared a command", err)
 	}
-	if err := repo.Claim(ctx, "CI applicant B", a.command.ID); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+	if err := repo.Claim(ctx, "CI applicant B", a.command.ID, "991122"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
 		t.Fatal("another user could claim the command", err)
+	}
+	if err := repo.Claim(ctx, "CI applicant A", a.command.ID, "991123"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+		t.Fatal("different vacancy could claim the command", err)
 	}
 	claims := make(chan error, 2)
 	for i := 0; i < 2; i++ {
-		go func() { claims <- repo.Claim(ctx, "CI applicant A", a.command.ID) }()
+		go func() { claims <- repo.Claim(ctx, "CI applicant A", a.command.ID, "991122") }()
 	}
 	first, second := <-claims, <-claims
 	if !((first == nil && errors.Is(second, hhapplication.ErrClaimUnavailable)) ||
@@ -73,14 +76,14 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 		t.Fatal("expected exactly one successful claim", first, second)
 	}
 	exec("UPDATE hh_application_commands SET expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE")
-	if err := repo.Claim(ctx, "CI applicant B", other.ID); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+	if err := repo.Claim(ctx, "CI applicant B", other.ID, "991122"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
 		t.Fatal("expired command was claimed", err)
 	}
 	renewed, err := repo.Prepare(ctx, "CI applicant B", 993301)
 	if err != nil || renewed.ID == other.ID || renewed.Status != "prepared" {
 		t.Fatal("renewal must issue a new command ID", err)
 	}
-	if err := repo.Claim(ctx, "CI applicant B", other.ID); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+	if err := repo.Claim(ctx, "CI applicant B", other.ID, "991122"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
 		t.Fatal("renewal revived an old command ID", err)
 	}
 	again, err := repo.Prepare(ctx, "CI applicant A", 993301)

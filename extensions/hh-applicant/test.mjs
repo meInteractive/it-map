@@ -238,3 +238,41 @@ const draft = await new Promise((resolve) => handle(take, destination, resolve))
 assert.equal(draft.letter, 'Черновик');
 assert.equal(await new Promise((resolve) => handle(take, destination, resolve)), null);
 console.log('HH pilot: safe expansion and one-time draft handoff passed');
+
+globalThis.location = new URL('https://hh.ru/vacancy/123');
+let applicationClicks = 0;
+const applyButton = { ...element, click: () => { applicationClicks++; } };
+fixture({ actions: [applyButton] });
+assert.equal(inspectVacancy('123', false, true), 'button_found');
+fixture({ signedIn: true, challenge: true, actions: [applyButton] });
+assert.equal(inspectVacancy('123', false, true), 'challenge');
+fixture({ signedIn: true, actions: [applyButton, applyButton] });
+assert.equal(inspectVacancy('456', false, true), 'wrong_page');
+assert.equal(applicationClicks, 0);
+assert.equal(inspectVacancy('123', false, true), 'clicked');
+assert.equal(applicationClicks, 1);
+
+let claimStatus = 409;
+const claims = [];
+const deliveries = [];
+const start = {
+  ...open, type: 'itmap:hh-extension:start-application', nonce, commandID: 'a'.repeat(32),
+};
+vm.runInNewContext(bridge.outputFiles[0].text, {
+  window: page, location: { origin },
+  fetch: async (url, options) => { claims.push([url, options.method]); return { status: claimStatus }; },
+  chrome: { runtime: { async sendMessage(message) { deliveries.push(message); return true; } } },
+});
+receive({ origin, source: page, data: start });
+await new Promise(setImmediate);
+assert.equal(deliveries.length, 0);
+claimStatus = 204;
+receive({ origin, source: page, data: start });
+await new Promise(setImmediate);
+assert.equal(claims.length, 2);
+assert.deepEqual(claims[0], ['/api/hh-application-commands/' + start.commandID + '/claim?hhVacancyId=123', 'POST']);
+assert.equal(JSON.stringify(deliveries), JSON.stringify([{ type: start.type, vacancyID: '123' }]));
+assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolve)), true);
+assert.equal((await new Promise((resolve) => handle(take, destination, resolve))).apply, true);
+assert.equal(await new Promise((resolve) => handle(take, destination, resolve)), null);
+console.log('HH pilot: confirmed basic application claim and guarded button click passed');
