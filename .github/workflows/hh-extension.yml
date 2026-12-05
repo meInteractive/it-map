@@ -1,0 +1,44 @@
+name: HH Chrome extension
+on:
+  pull_request:
+    branches: ['sprint-02']
+    paths:
+      - 'extensions/hh-applicant/**'
+      - 'shared/hh-extension-protocol.ts'
+      - 'frontend/features/vacancies/HHApplicationPilot.tsx'
+      - 'internal/hhapplication/**'
+      - 'internal/httpapi/hh_application_commands.go'
+      - '.github/workflows/hh-extension.yml'
+  push:
+    branches: ['sprint-02']
+    paths:
+      - 'extensions/hh-applicant/**'
+      - 'shared/hh-extension-protocol.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hh-extension:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps --no-shell chromium
+      - name: Собрать и проверить расширение на тестовых страницах
+        run: |
+          set -euo pipefail
+          node extensions/hh-applicant/test.mjs
+          node extensions/hh-applicant/build.mjs "$RUNNER_TEMP/extension/hh-applicant"
+          node extensions/hh-applicant/browser-test.mjs "$RUNNER_TEMP/extension/hh-applicant"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: itmap-hh-applicant-${{ github.sha }}
+          path: ${{ runner.temp }}/extension/
+          if-no-files-found: error
+          retention-days: 30

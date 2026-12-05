@@ -75,13 +75,13 @@ func (r Repository) Prepare(ctx context.Context, user string, vacancy int64) (Co
 
 // Claim reserves the operation before any browser action. A lost response
 // must leave it started so a retry cannot authorize a second submission.
-func (r Repository) Claim(ctx context.Context, user, id string) error {
+func (r Repository) Claim(ctx context.Context, user, id, hhVacancyID string) error {
 	if r.DB == nil || user == "" {
 		return errors.New("HH command storage unavailable")
 	}
 	result, err := r.DB.ExecContext(ctx, `UPDATE hh_application_commands
 		SET status='started'
-		WHERE id=? AND user_name=? AND status='prepared' AND expires_at>UTC_TIMESTAMP(3)`, id, user)
+		WHERE id=? AND user_name=? AND hh_vacancy_id=? AND status='prepared' AND expires_at>UTC_TIMESTAMP(3)`, id, user, hhVacancyID)
 	if err != nil {
 		return err
 	}

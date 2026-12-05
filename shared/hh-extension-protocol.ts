@@ -20,3 +20,9 @@ export const hhExtensionTakeLetter = 'itmap:hh-extension:take-letter';
 export function isHHExtensionLetter(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 20000 && !!value.trim();
 }
+
+export const hhExtensionStartApplication = 'itmap:hh-extension:start-application';
+
+export function isHHCommandID(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+}

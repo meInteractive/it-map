@@ -29,6 +29,7 @@ const fillLabels: Record<LetterFillResult, string> = {
   empty: 'Вставьте текст письма в поле расширения.',
 };
 const labels: Record<VacancyState, string> = {
+  clicked: 'Действие начато. Проверьте результат на HH.',
   wrong_page: 'Откройте карточку вакансии на hh.ru и снова нажмите на значок расширения.',
   login: 'Завершите вход на HH и откройте расширение заново.',
   challenge: 'HH запросил дополнительную проверку. Завершите её на сайте HH.',
