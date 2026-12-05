@@ -1,0 +1,73 @@
+//go:build mariadb && hhapplicationcommands
+
+package storage
+
+import (
+	"errors"
+	"os"
+	"sync"
+	"testing"
+
+	"itmap/internal/hhapplication"
+)
+
+func TestHHApplicationCommandDisposable(t *testing.T) {
+	ctx, db := openDisposableMariaDB(t)
+	migration, err := os.ReadFile("../../db/migrations/2026-12-05-hh-application-commands.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var existing int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='hh_application_commands'").Scan(&existing); err != nil || existing != 0 {
+		t.Fatal("command fixture requires an unmigrated disposable database", err)
+	}
+	exec(string(migration))
+	defer exec("DROP TABLE hh_application_commands")
+	exec("INSERT INTO company_crm(company_name) VALUES ('CI HH application')")
+	exec(`INSERT INTO company_vacancies(id,company_name,url,title,archived) VALUES
+		(993301,'CI HH application','https://hh.ru/vacancy/991122','CI one',0),
+		(993302,'CI HH application','https://spb.hh.ru/vacancy/991122','CI duplicate',0),
+		(993303,'CI HH application','https://hh.ru.example/vacancy/991122','CI foreign',0),
+		(993304,'CI HH application','https://hh.ru/vacancy/991123','CI archived',1)`)
+	defer exec("DELETE FROM company_crm WHERE company_name='CI HH application'")
+	repo := hhapplication.Repository{DB: db}
+	type result struct {
+		command hhapplication.Command
+		error   error
+	}
+	results := make(chan result, 2)
+	var wg sync.WaitGroup
+	for _, id := range []int64{993301, 993302} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			command, err := repo.Prepare(ctx, "CI applicant A", id)
+			results <- result{command, err}
+		}()
+	}
+	wg.Wait()
+	a, b := <-results, <-results
+	if a.error != nil || b.error != nil || a.command.ID != b.command.ID || a.command.HHVacancyID != "991122" {
+		t.Fatalf("dedupe failed: %v %v", a, b)
+	}
+	other, err := repo.Prepare(ctx, "CI applicant B", 993301)
+	if err != nil || other.ID == a.command.ID || other.Status != "prepared" {
+		t.Fatal("accounts shared a command", err)
+	}
+	exec("UPDATE hh_application_commands SET status='started', expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE WHERE user_name='CI applicant A'")
+	again, err := repo.Prepare(ctx, "CI applicant A", 993301)
+	if err != nil || again.ID != a.command.ID || again.Status != "started" {
+		t.Fatal("started command was reopened", err)
+	}
+	for _, id := range []int64{993303, 993304} {
+		if _, err := repo.Prepare(ctx, "CI applicant A", id); !errors.Is(err, hhapplication.ErrVacancy) {
+			t.Fatal("invalid vacancy was accepted", err)
+		}
+	}
+}
