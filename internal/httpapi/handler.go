@@ -327,7 +327,8 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		}
 		hhCommandDB, _ := opts.DB.(*sql.DB)
 		mux.HandleFunc("POST /api/vacancies/{id}/hh-command", hhApplicationCommandHandler(opts.Auth, hhCommandDB))
-		mux.HandleFunc("POST /api/hh-application-commands/{commandID}/claim", hhApplicationClaimHandler(opts.Auth, hhCommandDB))
+		mux.HandleFunc("POST /api/hh-application-commands/{commandID}/claim", hhApplicationActionHandler(opts.Auth, hhCommandDB, false))
+		mux.HandleFunc("POST /api/hh-application-commands/{commandID}/browser-result", hhApplicationActionHandler(opts.Auth, hhCommandDB, true))
 		mux.HandleFunc("POST /api/vacancies/{id}/relevance", vacancyRelevanceHandler(opts.Auth, opts.VacancyRelevance))
 		mux.HandleFunc("POST /api/vacancies/{id}/cover-letter", VacancyCoverLetterHandler(opts.Auth, opts.VacancyCoverLetters, false))
 		mux.HandleFunc("POST /api/vacancies/{id}/cover-letter/regenerate", VacancyCoverLetterHandler(opts.Auth, opts.VacancyCoverLetters, true))

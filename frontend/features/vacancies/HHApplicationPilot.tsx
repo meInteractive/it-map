@@ -80,7 +80,13 @@ export function HHApplicationPilot({
         { confirmed: true },
       );
       if (command.status !== 'prepared') {
-        setMessage('Команда уже была запущена. Проверьте состояние отклика на HH.');
+        const message =
+          command.status === 'action_blocked'
+            ? 'Расширение не нажало кнопку. Проверьте вход и доступность отклика на HH.'
+            : command.status === 'awaiting_hh'
+              ? 'Расширение нажало кнопку. Проверьте, появился ли отклик на HH.'
+              : 'Команда уже была запущена. Проверьте состояние отклика на HH.';
+        setMessage(message);
         return;
       }
       const remoteID = command.hhVacancyId;

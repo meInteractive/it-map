@@ -97,7 +97,7 @@ const page = {
 page.top = page;
 const nonce = 'f6341541-2df6-4700-be84-3d35718d5436';
 const data = { type: 'itmap:hh-extension:ping', nonce };
-vm.runInNewContext(bridge.outputFiles[0].text, { window: page, location: { origin } });
+vm.runInNewContext(bridge.outputFiles[0].text, { window: page, location: { origin }, chrome: { runtime: { onMessage: { addListener() {} } } } });
 receive({ origin: 'https://elsewhere.test', source: page, data });
 receive({ origin, source: {}, data });
 receive({ origin, source: page, data: { ...data, nonce: '' } });
@@ -156,7 +156,7 @@ const relayed = [];
 vm.runInNewContext(bridge.outputFiles[0].text, {
   window: page,
   location: { origin },
-  chrome: { runtime: { async sendMessage(message) { relayed.push(message); return true; } } },
+  chrome: { runtime: { onMessage: { addListener() {} }, async sendMessage(message) { relayed.push(message); return true; } } },
 });
 receive({ origin, source: page, data: { ...open, nonce, commandID: 'ignored' } });
 await Promise.resolve();
@@ -261,7 +261,7 @@ const start = {
 vm.runInNewContext(bridge.outputFiles[0].text, {
   window: page, location: { origin },
   fetch: async (url, options) => { claims.push([url, options.method]); return { status: claimStatus }; },
-  chrome: { runtime: { async sendMessage(message) { deliveries.push(message); return true; } } },
+  chrome: { runtime: { onMessage: { addListener() {} }, async sendMessage(message) { deliveries.push(message); return true; } } },
 });
 receive({ origin, source: page, data: start });
 await new Promise(setImmediate);
@@ -271,7 +271,7 @@ receive({ origin, source: page, data: start });
 await new Promise(setImmediate);
 assert.equal(claims.length, 2);
 assert.deepEqual(claims[0], ['/api/hh-application-commands/' + start.commandID + '/claim?hhVacancyId=123', 'POST']);
-assert.equal(JSON.stringify(deliveries), JSON.stringify([{ type: start.type, vacancyID: '123' }]));
+assert.equal(JSON.stringify(deliveries), JSON.stringify([{ type: start.type, vacancyID: '123', commandID: start.commandID }]));
 assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolve)), true);
 assert.equal((await new Promise((resolve) => handle(take, destination, resolve))).apply, true);
 assert.equal(await new Promise((resolve) => handle(take, destination, resolve)), null);

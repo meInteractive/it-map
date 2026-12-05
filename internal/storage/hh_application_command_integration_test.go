@@ -90,6 +90,19 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	if err != nil || again.ID != a.command.ID || again.Status != "started" {
 		t.Fatal("started command was reopened", err)
 	}
+	if err := repo.RecordBrowserResult(ctx, "CI applicant B", a.command.ID, "991122", "blocked"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordBrowserResult(ctx, "CI applicant A", a.command.ID, "991122", "clicked"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordBrowserResult(ctx, "CI applicant A", a.command.ID, "991122", "blocked"); err != nil {
+		t.Fatal(err)
+	}
+	observed, err := repo.Prepare(ctx, "CI applicant A", 993301)
+	if err != nil || observed.Status != "awaiting_hh" {
+		t.Fatal("browser click was not recorded once", observed.Status, err)
+	}
 	for _, id := range []int64{993303, 993304} {
 		if _, err := repo.Prepare(ctx, "CI applicant A", id); !errors.Is(err, hhapplication.ErrVacancy) {
 			t.Fatal("invalid vacancy was accepted", err)
