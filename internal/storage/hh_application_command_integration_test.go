@@ -60,7 +60,29 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	if err != nil || other.ID == a.command.ID || other.Status != "prepared" {
 		t.Fatal("accounts shared a command", err)
 	}
-	exec("UPDATE hh_application_commands SET status='started', expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE WHERE user_name='CI applicant A'")
+	if err := repo.Claim(ctx, "CI applicant B", a.command.ID); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+		t.Fatal("another user could claim the command", err)
+	}
+	claims := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { claims <- repo.Claim(ctx, "CI applicant A", a.command.ID) }()
+	}
+	first, second := <-claims, <-claims
+	if !((first == nil && errors.Is(second, hhapplication.ErrClaimUnavailable)) ||
+		(second == nil && errors.Is(first, hhapplication.ErrClaimUnavailable))) {
+		t.Fatal("expected exactly one successful claim", first, second)
+	}
+	exec("UPDATE hh_application_commands SET expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE")
+	if err := repo.Claim(ctx, "CI applicant B", other.ID); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+		t.Fatal("expired command was claimed", err)
+	}
+	renewed, err := repo.Prepare(ctx, "CI applicant B", 993301)
+	if err != nil || renewed.ID == other.ID || renewed.Status != "prepared" {
+		t.Fatal("renewal must issue a new command ID", err)
+	}
+	if err := repo.Claim(ctx, "CI applicant B", other.ID); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+		t.Fatal("renewal revived an old command ID", err)
+	}
 	again, err := repo.Prepare(ctx, "CI applicant A", 993301)
 	if err != nil || again.ID != a.command.ID || again.Status != "started" {
 		t.Fatal("started command was reopened", err)

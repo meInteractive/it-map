@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -55,6 +56,39 @@ func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.Handler
 			fail(503, "Не удалось сохранить команду отклика.")
 		default:
 			jsonReply(w, 200, command)
+		}
+	}
+}
+
+func hhApplicationClaimHandler(manager *auth.Manager, db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		fail := func(status int, message string) {
+			jsonReply(w, status, map[string]string{"error": message})
+		}
+		user, ok := sessionFromRequest(manager, r)
+		if !ok {
+			fail(401, "Требуется авторизация.")
+			return
+		}
+		if !writeSameOrigin(r) {
+			fail(403, "Недопустимый источник запроса.")
+			return
+		}
+		id := r.PathValue("commandID")
+		if _, err := hex.DecodeString(id); len(id) != 32 || err != nil {
+			fail(400, "Некорректная команда отклика.")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		switch err := (hhapplication.Repository{DB: db}).Claim(ctx, user.Name, id); {
+		case errors.Is(err, hhapplication.ErrClaimUnavailable):
+			fail(409, "Команда уже использована или недоступна. Проверьте состояние отклика.")
+		case err != nil:
+			fail(503, "Не удалось начать отклик.")
+		default:
+			w.WriteHeader(http.StatusNoContent)
 		}
 	}
 }
