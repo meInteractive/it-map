@@ -1,7 +1,7 @@
-export type LetterFillResult = 'filled' | 'wrong_page' | 'blocked' | 'field_unavailable' | 'field_occupied' | 'empty';
+export type LetterFillResult = 'filled' | 'wrong_page' | 'blocked' | 'field_unavailable' | 'waiting' | 'expanded' | 'field_occupied' | 'empty';
 
 // Исполняется в изолированном контексте вкладки HH.
-export function fillLetter(id: string, text: string): LetterFillResult {
+export function fillLetter(id: string, text: string, expand = false): LetterFillResult {
   if (
     location.origin !== 'https://hh.ru' ||
     (location.pathname !== '/vacancy/' + id && location.pathname !== '/vacancy/' + id + '/')
@@ -18,7 +18,18 @@ export function fillLetter(id: string, text: string): LetterFillResult {
     'textarea[data-qa="vacancy-response-popup-form-letter-input"], ' +
     '[data-qa="vacancy-response-popup-form"] textarea[name="letter"]',
   )).filter((field) => visible(field) && !field.matches(':disabled,[aria-disabled="true"]') && !field.readOnly);
-  if (fields.length !== 1) return 'field_unavailable';
+  if (fields.length === 0 && expand) {
+    const controls = Array.from(document.querySelectorAll<HTMLButtonElement>(
+      '[data-qa="vacancy-response-popup-form"] button[type="button"], ' +
+      '[data-qa="vacancy-response-popup"] button[type="button"], ' +
+      '[role="dialog"] button[type="button"]',
+    )).filter((button) => visible(button) && !button.matches(':disabled,[aria-disabled="true"]') &&
+      button.textContent?.trim().replace(/\s+/g, ' ') === 'Добавить сопроводительное письмо');
+    if (controls.length !== 1) return 'waiting';
+    controls[0].click();
+    return 'expanded';
+  }
+  if (fields.length !== 1) return fields.length === 0 ? 'waiting' : 'field_unavailable';
   const [field] = fields;
   if (field.value !== '') return 'field_occupied';
   if (field.maxLength >= 0 && text.length > field.maxLength) return 'field_unavailable';

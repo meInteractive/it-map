@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
 import { mutate } from '../../api/client';
-import { renderedClipboard, writeRichClipboard } from '../../lib/clipboard';
+import { renderedClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
   hhExtensionOpenVacancy,
+  hhExtensionOpenWithLetter,
+  isHHExtensionLetter,
   hhExtensionVacancyOpened,
   isHHVacancyID,
 } from '../../../shared/hh-extension-protocol';
 
-function openVacancy(vacancyID: string): Promise<boolean> {
+function openVacancy(vacancyID: string, letter?: string): Promise<boolean> {
   const nonce = crypto.randomUUID();
   return new Promise((resolve) => {
     function finish(opened: boolean) {
@@ -27,7 +29,12 @@ function openVacancy(vacancyID: string): Promise<boolean> {
     }
     const timeout = window.setTimeout(() => finish(false), 2500);
     window.addEventListener('message', receive);
-    window.postMessage({ type: hhExtensionOpenVacancy, nonce, vacancyID }, hhExtensionDevOrigin);
+    window.postMessage(
+      letter
+        ? { type: hhExtensionOpenWithLetter, nonce, vacancyID, letter }
+        : { type: hhExtensionOpenVacancy, nonce, vacancyID },
+      hhExtensionDevOrigin,
+    );
   });
 }
 
@@ -52,22 +59,12 @@ export function HHApplicationPilot({
     pending.current = true;
     setBusy(true);
     setMessage('');
-    let copied = false;
     try {
-      if (letter) {
-        const element = letter();
-        const plain = element && renderedClipboard(element).plain;
-        if (!plain) {
-          setMessage('Подготовьте текст сопроводительного письма.');
-          return;
-        }
-        try {
-          await writeRichClipboard(plain);
-          copied = true;
-        } catch {
-          setMessage('Не удалось скопировать письмо. Проверьте доступ к буферу обмена.');
-          return;
-        }
+      const element = letter?.();
+      const plain = element ? renderedClipboard(element).plain : undefined;
+      if (letter && !isHHExtensionLetter(plain)) {
+        setMessage('Подготовьте письмо длиной до 20 000 символов.');
+        return;
       }
       const command = await mutate<{ hhVacancyId: string; status: string }>(
         '/api/vacancies/' + id + '/hh-command',
@@ -84,17 +81,14 @@ export function HHApplicationPilot({
         return;
       }
       setMessage(
-        (await openVacancy(remoteID))
-          ? copied
-            ? 'Вакансия открыта. Вставьте скопированное письмо в форму HH и проверьте его перед отправкой.'
+        (await openVacancy(remoteID, plain))
+          ? plain
+            ? 'Вакансия открыта. Откройте форму отклика на HH: расширение добавит письмо, когда форма станет доступна.'
             : 'Вакансия открыта. Проверьте аккаунт и завершите отклик на HH.'
-          : (copied ? 'Письмо скопировано. ' : '') +
-              'Расширение не подтвердило открытие вкладки. Проверьте вкладки или откройте вакансию на HH вручную.',
+          : 'Расширение не подтвердило открытие. Проверьте вкладки и версию расширения.',
       );
     } catch {
-      setMessage(
-        (copied ? 'Письмо скопировано. ' : '') + 'Не удалось подготовить команду отклика.',
-      );
+      setMessage('Не удалось подготовить команду отклика.');
     } finally {
       pending.current = false;
       setBusy(false);
@@ -109,7 +103,7 @@ export function HHApplicationPilot({
         disabled={disabled || busy}
         onClick={() => void prepare()}
       >
-        {letter ? 'Скопировать письмо и открыть HH' : 'Подготовить отклик через расширение'}
+        {letter ? 'Открыть HH с письмом' : 'Подготовить отклик через расширение'}
       </button>
       {message && (
         <p className="vacancy-editor-hint" role="status">

@@ -24,6 +24,8 @@ const fillLabels: Record<LetterFillResult, string> = {
   blocked: 'Завершите вход или проверку на HH.',
   field_unavailable: 'Не удалось вставить текст. Откройте форму письма на HH или вставьте текст вручную.',
   field_occupied: 'Поле уже содержит текст. Проверьте его на HH.',
+  waiting: 'Сначала откройте поле сопроводительного письма на HH.',
+  expanded: 'Поле письма открыто. Проверьте форму на HH.',
   empty: 'Вставьте текст письма в поле расширения.',
 };
 const labels: Record<VacancyState, string> = {

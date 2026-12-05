@@ -2839,7 +2839,7 @@
     {
       "id": "9484e93a1e681e23",
       "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
-      "line": 72,
+      "line": 69,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
