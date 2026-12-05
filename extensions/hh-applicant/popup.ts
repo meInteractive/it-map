@@ -1,18 +1,31 @@
+import { fillLetter, type LetterFillResult } from './letter';
 import { inspectVacancy, isNegotiationsPage, vacancyID, type VacancyState } from './vacancy';
 
 declare const chrome: {
   tabs: { query(query: {active: boolean; currentWindow: boolean}): Promise<{id?: number; url?: string}[]> };
   scripting: {
-    executeScript(input: {
+    executeScript<Args extends unknown[], Result>(input: {
       target: {tabId: number};
-      func: typeof inspectVacancy;
-      args: [string | null, boolean];
-    }): Promise<{result?: VacancyState}[]>;
+      func: (...args: Args) => Result;
+      args: Args;
+    }): Promise<{result?: Result}[]>;
   };
 };
 
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const action = document.querySelector<HTMLButtonElement>('#focus-apply')!;
+const form = document.querySelector<HTMLFormElement>('#letter-form')!;
+const letter = document.querySelector<HTMLTextAreaElement>('#letter-text')!;
+const fill = document.querySelector<HTMLButtonElement>('#fill-letter')!;
+let target: { tabId: number; vacancyID: string } | undefined;
+const fillLabels: Record<LetterFillResult, string> = {
+  filled: 'Текст вставлен. Проверьте форму на HH перед отправкой.',
+  wrong_page: 'Вкладка изменилась. Откройте нужную вакансию и снова запустите расширение.',
+  blocked: 'Завершите вход или проверку на HH.',
+  field_unavailable: 'Не удалось вставить текст. Откройте форму письма на HH или вставьте текст вручную.',
+  field_occupied: 'Поле уже содержит текст. Проверьте его на HH.',
+  empty: 'Вставьте текст письма в поле расширения.',
+};
 const labels: Record<VacancyState, string> = {
   wrong_page: 'Откройте карточку вакансии на hh.ru и снова нажмите на значок расширения.',
   login: 'Завершите вход на HH и откройте расширение заново.',
@@ -36,15 +49,39 @@ async function inspect(focus: boolean) {
       : 'wrong_page';
     const result = state ?? 'unverified';
     status.textContent = labels[result];
+    target = tab?.id != null && id && !['wrong_page', 'login', 'challenge', 'unverified'].includes(result)
+      ? { tabId: tab.id, vacancyID: id }
+      : undefined;
+    form.hidden = !target;
     const canFocus = result === 'ready' || result === 'button_found';
     action.hidden = !canFocus;
     if (focus && canFocus) window.close();
   } catch {
     status.textContent = labels.unverified;
     action.hidden = true;
+    form.hidden = true;
+    target = undefined;
   } finally {
     action.disabled = false;
   }
 }
 action.addEventListener('click', () => void inspect(true));
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!target || fill.disabled) return;
+  fill.disabled = true;
+  try {
+    const [{ result } = {}] = await chrome.scripting.executeScript({
+      target: { tabId: target.tabId },
+      func: fillLetter,
+      args: [target.vacancyID, letter.value],
+    });
+    status.textContent = fillLabels[result ?? 'field_unavailable'];
+    if (result === 'filled') letter.value = '';
+  } catch {
+    status.textContent = fillLabels.field_unavailable;
+  } finally {
+    fill.disabled = false;
+  }
+});
 void inspect(false);
