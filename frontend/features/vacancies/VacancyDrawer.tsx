@@ -229,6 +229,7 @@ export default function VacancyDrawer({
                   admin={admin}
                   ready={!q.loading && !q.error}
                   sourceAction={sourceAction}
+                  hhHref={hhSource?.href}
                 />
               ) : tab === 'application' ? (
                 <div className="vacancy-application-form">

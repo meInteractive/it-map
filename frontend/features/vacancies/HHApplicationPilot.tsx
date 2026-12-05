@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { mutate } from '../../api/client';
+import { renderedClipboard, writeRichClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
   hhExtensionOpenVacancy,
@@ -30,18 +31,44 @@ function openVacancy(vacancyID: string): Promise<boolean> {
   });
 }
 
-export function HHApplicationPilot({ id, href }: { id: number; href: string }) {
+export function HHApplicationPilot({
+  id,
+  href,
+  letter,
+  disabled = false,
+}: {
+  id: number;
+  href: string;
+  letter?: () => HTMLElement | null;
+  disabled?: boolean;
+}) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   if (typeof location === 'undefined' || location.origin !== hhExtensionDevOrigin) return null;
 
   async function prepare() {
-    if (pending.current) return;
+    if (disabled || pending.current) return;
     pending.current = true;
     setBusy(true);
     setMessage('');
+    let copied = false;
     try {
+      if (letter) {
+        const element = letter();
+        const plain = element && renderedClipboard(element).plain;
+        if (!plain) {
+          setMessage('Подготовьте текст сопроводительного письма.');
+          return;
+        }
+        try {
+          await writeRichClipboard(plain);
+          copied = true;
+        } catch {
+          setMessage('Не удалось скопировать письмо. Проверьте доступ к буферу обмена.');
+          return;
+        }
+      }
       const command = await mutate<{ hhVacancyId: string; status: string }>(
         '/api/vacancies/' + id + '/hh-command',
         'POST',
@@ -58,11 +85,16 @@ export function HHApplicationPilot({ id, href }: { id: number; href: string }) {
       }
       setMessage(
         (await openVacancy(remoteID))
-          ? 'Вакансия открыта. Проверьте аккаунт и завершите отклик на HH.'
-          : 'Расширение не подтвердило открытие вкладки. Проверьте вкладки или откройте вакансию на HH вручную.',
+          ? copied
+            ? 'Вакансия открыта. Вставьте скопированное письмо в форму HH и проверьте его перед отправкой.'
+            : 'Вакансия открыта. Проверьте аккаунт и завершите отклик на HH.'
+          : (copied ? 'Письмо скопировано. ' : '') +
+              'Расширение не подтвердило открытие вкладки. Проверьте вкладки или откройте вакансию на HH вручную.',
       );
     } catch {
-      setMessage('Не удалось подготовить команду отклика.');
+      setMessage(
+        (copied ? 'Письмо скопировано. ' : '') + 'Не удалось подготовить команду отклика.',
+      );
     } finally {
       pending.current = false;
       setBusy(false);
@@ -74,10 +106,10 @@ export function HHApplicationPilot({ id, href }: { id: number; href: string }) {
       <button
         type="button"
         className="vacancy-source-button"
-        disabled={busy}
+        disabled={disabled || busy}
         onClick={() => void prepare()}
       >
-        Подготовить отклик через расширение
+        {letter ? 'Скопировать письмо и открыть HH' : 'Подготовить отклик через расширение'}
       </button>
       {message && (
         <p className="vacancy-editor-hint" role="status">
