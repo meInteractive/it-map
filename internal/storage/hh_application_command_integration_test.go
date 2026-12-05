@@ -1,4 +1,4 @@
-//go:build mariadb
+//go:build mariadb && hhapplicationcommands
 
 package storage
 
@@ -23,7 +23,12 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var existing int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='hh_application_commands'").Scan(&existing); err != nil || existing != 0 {
+		t.Fatal("command fixture requires an unmigrated disposable database", err)
+	}
 	exec(string(migration))
+	defer exec("DROP TABLE hh_application_commands")
 	exec("INSERT INTO company_crm(company_name) VALUES ('CI HH application')")
 	exec(`INSERT INTO company_vacancies(id,company_name,url,title,archived) VALUES
 		(993301,'CI HH application','https://hh.ru/vacancy/991122','CI one',0),
@@ -31,7 +36,6 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 		(993303,'CI HH application','https://hh.ru.example/vacancy/991122','CI foreign',0),
 		(993304,'CI HH application','https://hh.ru/vacancy/991123','CI archived',1)`)
 	defer exec("DELETE FROM company_crm WHERE company_name='CI HH application'")
-	defer exec("DELETE FROM hh_application_commands WHERE user_name IN ('CI applicant A','CI applicant B')")
 	repo := hhapplication.Repository{DB: db}
 	type result struct {
 		command hhapplication.Command
