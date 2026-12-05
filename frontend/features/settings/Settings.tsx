@@ -1,3 +1,4 @@
+import { HHExtensionCheck } from './HHExtensionCheck';
 import { ParsingSettings } from './Classification';
 import { lazy, Suspense } from 'react';
 import type { Session } from '../../../shared/contracts';
@@ -96,6 +97,7 @@ export default function Settings({
                 <p>Подключения к внешним сервисам для задач и напоминаний.</p>
               </div>
               <CalendarCard />
+              <HHExtensionCheck />
               <article className="settings-card">
                 <h2>Отклики на HH</h2>
                 <p>
