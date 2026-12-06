@@ -108,4 +108,23 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 			t.Fatal("invalid vacancy was accepted", err)
 		}
 	}
+	queueMigration, err := os.ReadFile("../../db/migrations/2026-12-06-hh-application-queue.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(string(queueMigration))
+	defer exec("DROP TABLE hh_application_queue")
+	exec("UPDATE company_vacancies SET cover_letter_md='CI letter' WHERE id IN (993301,993302)")
+	if _, err := repo.Enqueue(ctx, "CI applicant A", 993301, 1, "old letter"); !errors.Is(err, hhapplication.ErrLetterChanged) {
+		t.Fatal("stale letter accepted", err)
+	}
+	queued, err := repo.Enqueue(ctx, "CI applicant A", 993301, 1, "CI letter")
+	if err != nil || queued.Status != "waiting_browser" || queued.HHVacancyID != "991122" {
+		t.Fatal("queue item not stored", queued, err)
+	}
+	duplicate, err := repo.Enqueue(ctx, "CI applicant A", 993302, 1, "CI letter")
+	if err != nil || duplicate.ID != queued.ID {
+		t.Fatal("duplicate external vacancy created a second queue item", duplicate, err)
+	}
+
 }
