@@ -316,6 +316,13 @@ jobs:
           assert not any(e.get('Action')=='skip' for e in events), 'required profile resume test skipped'
           print('PASS: profile resume CAS/owner/rollback SQL/HTTP gates ran with zero skips')
           PYCODE
+      - name: Apply HH question settings migration to disposable MariaDB
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            docker exec -i '${{ job.services.mariadb.id }}' mariadb \
+              -uroot -pci_only_disposable_root itmap_ci < db/migrations/2026-12-06-hh-question-settings.sql
+          done
       - name: Verify shared profile settings CAS ONLY in disposable CI
         env:
           ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
