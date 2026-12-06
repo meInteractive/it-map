@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { build } from 'esbuild';
 
 const extension = resolve(process.argv[2] ?? 'dist/hh-applicant');
 const profile = await mkdtemp(join(tmpdir(), 'itmap-hh-browser-'));
@@ -112,7 +113,7 @@ try {
       : null;
     assert.equal((await request('itmap:hh-extension:start-application', { vacancyID, commandID })).opened, true);
     const tab = await opened;
-    await tab.waitForURL(vacancyURL(vacancyID));
+    await tab.waitForURL(vacancyURL(vacancyID), { waitUntil: 'domcontentloaded' });
     if (denied) assert.equal((await denied).status(), 409);
     assert.equal(await tab.locator('#clicks').textContent(), '0');
     await tab.close();
@@ -124,7 +125,7 @@ try {
   const basicPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '101', commandID })).opened, true);
   const basic = await basicPage;
-  await basic.waitForURL(vacancyURL('101'));
+  await basic.waitForURL(vacancyURL('101'), { waitUntil: 'domcontentloaded' });
   await basic.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
   assert.equal(await basic.locator('#sent').textContent(), '0');
   assert.deepEqual(claims, ['999', '101']);
@@ -134,7 +135,7 @@ try {
   const letterPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:open-with-letter', { vacancyID: '202', letter })).opened, true);
   const withLetter = await letterPage;
-  await withLetter.waitForURL(vacancyURL('202'));
+  await withLetter.waitForURL(vacancyURL('202'), { waitUntil: 'domcontentloaded' });
   assert.equal(await withLetter.locator('#clicks').textContent(), '0');
   await withLetter.locator('#apply').click();
   await withLetter.waitForFunction((text) => document.querySelector('textarea')?.value === text, letter);
@@ -144,7 +145,7 @@ try {
     const tab = context.waitForEvent('page');
     assert.equal((await request('itmap:hh-extension:start-with-letter', { vacancyID: id, commandID, letter })).opened, true);
     const hh = await tab;
-    await hh.waitForURL(vacancyURL(id));
+    await hh.waitForURL(vacancyURL(id), { waitUntil: 'domcontentloaded' });
     await hh.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
     if (id === '303') {
       await hh.waitForFunction(() => document.querySelector('#sent')?.textContent === '1');
@@ -154,7 +155,39 @@ try {
       assert.equal(await hh.locator('#sent').textContent(), '0');
     }
   }
-  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.3'));
+  const bundled = await build({
+    entryPoints: [new URL('./questions.ts', import.meta.url).pathname],
+    write: false,
+    bundle: true,
+    format: 'esm',
+  });
+  const { questionnaire } = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
+  const questionPage = await context.newPage();
+  await questionPage.route(vacancyURL('505'), (route) => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<form><h2>Вопросы работодателя</h2>
+      <label>Ожидания по зарплате <input type="number"></label>
+      <label>Когда готовы начать? <textarea></textarea></label>
+      <label>Город <input value="Москва"></label>
+      <button type="submit">Отправить</button>
+      </form>`,
+  }));
+  await questionPage.goto(vacancyURL('505'));
+  const scan = await questionPage.evaluate(questionnaire, '505');
+  assert.deepEqual(scan.questions, ['Ожидания по зарплате', 'Когда готовы начать?', 'Город']);
+  const fill = await questionPage.evaluate(
+    ({ fn, questions }) => (0, eval)('(' + fn + ')')('505', questions, [
+      { index: 0, answer: '200000', needsReview: false },
+      { index: 1, answer: 'Через неделю', needsReview: true },
+      { index: 2, answer: 'Казань', needsReview: false },
+    ]),
+    { fn: questionnaire.toString(), questions: scan.questions },
+  );
+  assert.equal(fill.filled, 1);
+  assert.equal(await questionPage.locator('input[type="number"]').inputValue(), '200000');
+  assert.equal(await questionPage.locator('textarea').inputValue(), '');
+  assert.equal(await questionPage.locator('input').last().inputValue(), 'Москва');
+  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.4'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);

@@ -406,33 +406,36 @@ export function Prompts() {
           <div className="prompts-grid">
             {Object.entries({
               cover_letter: 'Сопроводительное письмо',
+              hh_questions: 'Вопросы работодателей HH',
               relevance: 'Релевантность',
               vacancy_extraction: 'Структурирование вакансии',
               vacancy_role: 'Определение роли вакансии',
-            }).map(([kind, title]) => (
-              <RevisionEditor
-                key={kind}
-                initial={q.data!.prompts[kind]}
-                url={'/api/profile/prompts/' + kind}
-                field="markdown"
-                defaultValue={q.data!.defaults?.[kind]}
-                limit={q.data!.maxLengths?.[kind] || 5000}
-                title={title}
-                description="Общий системный промт для всех пользователей. Редактирование доступно только администратору."
-              >
-                {settings.error && (
-                  <button className="settings-button secondary" onClick={settings.reload}>
-                    Повторить загрузку настроек модели
-                  </button>
-                )}
-                <State loading={!settings.data && settings.loading} error={settings.error}>
-                  {settings.data?.models?.[kind] && (
-                    <PromptModel initial={settings.data.models[kind]} />
+            })
+              .filter(([kind]) => q.data!.prompts[kind])
+              .map(([kind, title]) => (
+                <RevisionEditor
+                  key={kind}
+                  initial={q.data!.prompts[kind]}
+                  url={'/api/profile/prompts/' + kind}
+                  field="markdown"
+                  defaultValue={q.data!.defaults?.[kind]}
+                  limit={q.data!.maxLengths?.[kind] || 5000}
+                  title={title}
+                  description="Общий системный промт для всех пользователей. Редактирование доступно только администратору."
+                >
+                  {settings.error && (
+                    <button className="settings-button secondary" onClick={settings.reload}>
+                      Повторить загрузку настроек модели
+                    </button>
                   )}
-                </State>
-                {kind === 'relevance' && <RelevanceRules />}
-              </RevisionEditor>
-            ))}
+                  <State loading={!settings.data && settings.loading} error={settings.error}>
+                    {settings.data?.models?.[kind] && (
+                      <PromptModel initial={settings.data.models[kind]} />
+                    )}
+                  </State>
+                  {kind === 'relevance' && <RelevanceRules />}
+                </RevisionEditor>
+              ))}
           </div>
         )}
       </State>

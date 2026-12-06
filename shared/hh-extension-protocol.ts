@@ -52,3 +52,5 @@ const hhTraceStages = [
 export function isHHTraceStage(value: unknown): value is typeof hhTraceStages[number] {
   return typeof value === 'string' && (hhTraceStages as readonly string[]).includes(value);
 }
+
+export const hhExtensionDraftQuestions = 'itmap:hh-extension:draft-questions';

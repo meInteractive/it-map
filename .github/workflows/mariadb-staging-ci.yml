@@ -316,24 +316,6 @@ jobs:
           assert not any(e.get('Action')=='skip' for e in events), 'required profile resume test skipped'
           print('PASS: profile resume CAS/owner/rollback SQL/HTTP gates ran with zero skips')
           PYCODE
-      - name: Verify shared profile settings CAS ONLY in disposable CI
-        env:
-          ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
-          ITMAP_TEST_MARIADB_WRITE_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci?parseTime=true&clientFoundRows=true&collation=utf8mb4_bin'
-        run: |
-          set -euo pipefail
-          result_file="$(mktemp)"
-          trap 'rm -f "$result_file"' EXIT
-          go test -race -tags mariadb,profilewrites ./internal/storage -run '^TestMariaDBProfileSettings(HTTP)?Disposable$' -count=1 -json | tee "$result_file"
-          python3 - "$result_file" <<'PYCODE'
-          import json,sys
-          events=[json.loads(line) for line in open(sys.argv[1],encoding='utf8')]
-          targets=['TestMariaDBProfileSettingsDisposable','TestMariaDBProfileSettingsHTTPDisposable']
-          for target in targets:
-              assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), f'required shared profile settings test did not pass/run: {target}'
-          assert not any(e.get('Action')=='skip' for e in events), 'required shared profile settings test skipped'
-          print('PASS: shared profile settings CAS/admin/independent revisions/rollback SQL/HTTP gates ran with zero skips')
-          PYCODE
       - name: Проверить encrypted AI keys только в disposable CI
         env:
           ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
@@ -507,6 +489,31 @@ jobs:
           ITMAP_TEST_MARIADB_WRITE_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci?parseTime=true&clientFoundRows=true&collation=utf8mb4_bin'
         run: go test -race -count=1 -tags mariadb,hhapplicationcommands ./internal/storage -run '^Test(VacancyPreferences|HHApplicationCommand)Disposable$'
 
+      - name: Apply HH question settings migration to disposable MariaDB
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            docker exec -i '${{ job.services.mariadb.id }}' mariadb \
+              -uroot -pci_only_disposable_root itmap_ci < db/migrations/2026-12-06-hh-question-settings.sql
+          done
+      - name: Verify shared profile settings CAS ONLY in disposable CI
+        env:
+          ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
+          ITMAP_TEST_MARIADB_WRITE_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci?parseTime=true&clientFoundRows=true&collation=utf8mb4_bin'
+        run: |
+          set -euo pipefail
+          result_file="$(mktemp)"
+          trap 'rm -f "$result_file"' EXIT
+          go test -race -tags mariadb,profilewrites ./internal/storage -run '^TestMariaDBProfileSettings(HTTP)?Disposable$' -count=1 -json | tee "$result_file"
+          python3 - "$result_file" <<'PYCODE'
+          import json,sys
+          events=[json.loads(line) for line in open(sys.argv[1],encoding='utf8')]
+          targets=['TestMariaDBProfileSettingsDisposable','TestMariaDBProfileSettingsHTTPDisposable']
+          for target in targets:
+              assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), f'required shared profile settings test did not pass/run: {target}'
+          assert not any(e.get('Action')=='skip' for e in events), 'required shared profile settings test skipped'
+          print('PASS: shared profile settings CAS/admin/independent revisions/rollback SQL/HTTP gates ran with zero skips')
+          PYCODE
 
   restore-counters:
     runs-on: ubuntu-latest

@@ -52,6 +52,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, yandex 
 		openAI := aiproviders.NewOpenAIService(aiKeys)
 		router := aiproviders.NewRouterService(aiKeys)
 		opts.OpenAISettings = openAI
+		opts.HHQuestionModel = aiproviders.NewGenerator(openAI, router)
 		apifySettings := apifysettings.NewRepository(db, os.Getenv("SESSION_SECRET"))
 		opts.ApifySettings = apifySettings
 		opts.ApifyAccountCheck = apifysettings.CheckService{Settings: apifySettings}

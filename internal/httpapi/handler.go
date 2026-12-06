@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"itmap/internal/auth"
+	"itmap/internal/profiles"
 	"itmap/internal/catalog"
 	"itmap/internal/integrations/googlecalendar"
 	"itmap/internal/legacycrypto"
@@ -90,6 +91,7 @@ type Options struct {
 	Resumes                 ResumeStore
 	ProfileSettings         ProfileSettingsStore
 	OpenAISettings          OpenAISettingsService
+	HHQuestionModel         hhQuestionModel
 	FirecrawlSettingsDB     *sql.DB
 	FirecrawlKeyCodec       *legacycrypto.Codec
 	ApifySettings           ApifySettingsService
@@ -249,6 +251,8 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("/api/profile/portfolio", profilePortfolioHandler(opts.Auth, portfolio))
 		faq, _ := opts.Resumes.(faqStore)
 		mux.HandleFunc("/api/profile/faq", profileFAQHandler(opts.Auth, faq))
+		hhProfileDB, _ := opts.DB.(*sql.DB)
+		mux.HandleFunc("POST /api/hh/question-drafts", hhQuestionsHandler(opts.Auth, profiles.Repository{DB: hhProfileDB}, opts.HHQuestionModel))
 		if opts.Catalog != nil {
 			mux.HandleFunc("/api/companies/search", RequireSession(opts.Auth, CompanySearchHandler(opts.Catalog)))
 			// v316 agencies/search is an alias to the company name search.
