@@ -1761,7 +1761,7 @@
     {
       "id": "cbd09ec727fbf65a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 166,
+      "line": 167,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1775,9 +1775,25 @@
       "dynamicURL": false
     },
     {
+      "id": "b99d2c11ffe88d9d",
+      "file": "frontend/features/settings/Profile.tsx",
+      "line": 178,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "'/api/profile/faq'",
+      "literalFragments": [
+        "/api/profile/faq"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
+    },
+    {
       "id": "1f6e9f6e66c877bd",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 177,
+      "line": 196,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1793,7 +1809,7 @@
     {
       "id": "e54fe82cc350b50e",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 205,
+      "line": 224,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1809,7 +1825,7 @@
     {
       "id": "a326c622322121d8",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 267,
+      "line": 286,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1825,7 +1841,7 @@
     {
       "id": "bf4e046f44f9346a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 355,
+      "line": 374,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1841,7 +1857,7 @@
     {
       "id": "34ee6deb8ebf2d2a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 375,
+      "line": 394,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1857,7 +1873,7 @@
     {
       "id": "40a12987fdc5ee54",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 378,
+      "line": 397,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -3125,9 +3141,25 @@
   ],
   "bindings": [
     {
-      "id": "565497983a4125cf",
+      "id": "c36e5a0421d41ced",
       "file": "frontend/features/settings/Profile.tsx",
       "line": 182,
+      "call": "prop:RevisionEditor",
+      "method": "BOUND",
+      "methodExpression": "component transport",
+      "urlExpression": "\"/api/profile/faq\"",
+      "literalFragments": [
+        "/api/profile/faq"
+      ],
+      "families": [
+        "profile"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "565497983a4125cf",
+      "file": "frontend/features/settings/Profile.tsx",
+      "line": 201,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3143,7 +3175,7 @@
     {
       "id": "59adcbdebd8a5015",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 360,
+      "line": 379,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3159,7 +3191,7 @@
     {
       "id": "f3d91c7483ddece9",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 394,
+      "line": 413,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",

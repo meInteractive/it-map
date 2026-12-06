@@ -106,6 +106,7 @@ const resumeTabs = [
   ['resume', 'Резюме', ResumeSettings],
   ['preferences', 'Пожелания к вакансии', VacancyPreferences],
   ['portfolio', 'Портфолио', Portfolio],
+  ['faq', 'FAQ', CandidateFAQ],
 ] as const;
 
 export function Resume() {
@@ -173,6 +174,24 @@ function ResumeSettings() {
     </>
   );
 }
+function CandidateFAQ() {
+  const q = useApi<RevisionText>('/api/profile/faq');
+  return (
+    <State loading={!q.data && q.loading} error={q.error}>
+      {q.data && (
+        <RevisionEditor
+          initial={q.data}
+          url="/api/profile/faq"
+          field="markdown"
+          limit={q.data.maxLength ?? 20000}
+          title="FAQ"
+          description="Запишите свои ответы на типовые вопросы работодателей, например об ожидаемой зарплате."
+        />
+      )}
+    </State>
+  );
+}
+
 function VacancyPreferences() {
   const q = useApi<RevisionText>('/api/profile/vacancy-preferences');
   const [showHistory, setShowHistory] = useState(false);
