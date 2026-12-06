@@ -4,6 +4,7 @@ import {
   isHHBrowserResult,
   hhExtensionOpenVacancy,
   hhExtensionStartApplication,
+  hhExtensionStartWithLetter,
   isHHCommandID,
   hhExtensionOpenWithLetter,
   isHHExtensionLetter,
@@ -47,14 +48,17 @@ window.addEventListener('message', (event) => {
   ) return;
 
   const { type, vacancyID, letter, commandID } = event.data;
-  if (type === hhExtensionStartApplication && isHHVacancyID(vacancyID) && isHHCommandID(commandID)) {
+  if (
+    isHHVacancyID(vacancyID) && isHHCommandID(commandID) &&
+    (type === hhExtensionStartApplication || (type === hhExtensionStartWithLetter && isHHExtensionLetter(letter)))
+  ) {
     const nonce = event.data.nonce;
     void fetch('/api/hh-application-commands/' + commandID + '/claim?hhVacancyId=' + vacancyID, {
       method: 'POST',
       credentials: 'same-origin',
     }).then((response) => {
       if (response.status !== 204) return false;
-      return chrome.runtime.sendMessage({ type, vacancyID, commandID });
+      return chrome.runtime.sendMessage({ type, vacancyID, commandID, ...(type === hhExtensionStartWithLetter ? { letter } : {}) });
     }).then(
       (opened) => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin),
       () => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin),

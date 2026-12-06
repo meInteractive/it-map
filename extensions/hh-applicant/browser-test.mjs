@@ -28,7 +28,7 @@ try {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
-      await route.fulfill({ status: id === '101' ? 204 : 409 });
+      await route.fulfill({ status: ['101', '303', '404'].includes(id) ? 204 : 409 });
       return;
     }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
@@ -40,11 +40,17 @@ try {
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
   });
   await context.route('https://hh.ru/vacancy/**', async (route) => {
+    const automaticLetter = /\/(303|404)$/.test(route.request().url());
+    const showDelivery = route.request().url().endsWith('/303');
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
         <a data-qa="mainmenu_applicantProfile">Профиль</a>
         <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
         <output id="clicks">0</output>
+        <section id="delivery" hidden>
+          <h2>Резюме доставлено</h2>
+          <button type="button" id="attach">Приложить сопроводительное</button>
+        </section>
         <dialog>
           <button type="button" id="expand">Добавить сопроводительное письмо</button>
           <button type="button" id="submit">Отправить</button>
@@ -52,16 +58,26 @@ try {
         </dialog>
       </main>
       <script>
+        const dialog = document.querySelector('dialog');
+        if (${automaticLetter}) {
+          dialog.innerHTML = '<h2>Сопроводительное письмо</h2><textarea></textarea><button type="submit" id="submit">Отправить</button><output id="sent">0</output>';
+          document.querySelector('#attach').onclick = () => dialog.showModal();
+        }
         document.querySelector('#apply').onclick = () => {
           document.querySelector('#clicks').textContent = Number(document.querySelector('#clicks').textContent) + 1;
-          document.querySelector('dialog').showModal();
+          if (${automaticLetter}) {
+            if (${showDelivery}) document.querySelector('#delivery').hidden = false;
+          } else dialog.showModal();
         };
-        document.querySelector('#expand').onclick = () => {
+        if (!${automaticLetter}) document.querySelector('#expand').onclick = () => {
           const field = document.createElement('textarea');
           field.setAttribute('data-qa', 'vacancy-response-popup-form-letter-input');
           document.querySelector('#expand').replaceWith(field);
         };
-        document.querySelector('#submit').onclick = () => document.querySelector('#sent').textContent = '1';
+        document.querySelector('#submit').onclick = () => {
+          const sent = document.querySelector('#sent');
+          sent.textContent = Number(sent.textContent) + 1;
+        };
       </script>` });
   });
   const [page] = context.pages();
@@ -108,6 +124,20 @@ try {
   await withLetter.waitForFunction((text) => document.querySelector('textarea')?.value === text, letter);
   assert.equal(await withLetter.locator('#expand').count(), 0);
   assert.equal(await withLetter.locator('#sent').textContent(), '0');
+  for (const id of ['303', '404']) {
+    const tab = context.waitForEvent('page');
+    assert.equal((await request('itmap:hh-extension:start-with-letter', { vacancyID: id, commandID, letter })).opened, true);
+    const hh = await tab;
+    await hh.waitForURL(vacancyURL(id));
+    await hh.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
+    if (id === '303') {
+      await hh.waitForFunction(() => document.querySelector('#sent')?.textContent === '1');
+      assert.equal(await hh.locator('textarea').inputValue(), letter);
+    } else {
+      assert.equal(await hh.locator('dialog').isVisible(), false);
+      assert.equal(await hh.locator('#sent').textContent(), '0');
+    }
+  }
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
   const popup = await context.newPage();

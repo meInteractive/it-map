@@ -32,3 +32,6 @@ export const hhExtensionApplicationResult = 'itmap:hh-extension:application-resu
 export function isHHBrowserResult(value: unknown): value is 'clicked' | 'blocked' {
   return value === 'clicked' || value === 'blocked';
 }
+
+export const hhExtensionStartWithLetter = 'itmap:hh-extension:start-with-letter';
+export const hhExtensionReserveLetter = 'itmap:hh-extension:reserve-letter';
