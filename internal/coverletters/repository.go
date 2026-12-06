@@ -122,6 +122,14 @@ func (r Repository) Read(ctx context.Context,user string,id int64,resumeIDs ...i
 	return readInput(ctx,r.DB,user,id,resumeSelection(resumeIDs))
 }
 
+// ReadInTransaction resolves the current letter and resume in the caller's snapshot.
+func ReadInTransaction(ctx context.Context, tx *sql.Tx, user string, id int64, resumeID int) (Input, error) {
+	if tx == nil || user == "" || id <= 0 {
+		return Input{}, ErrUnavailable
+	}
+	return readInput(ctx, tx, user, id, resumeID)
+}
+
 func resumeSelection(ids []int) int {
 	if len(ids)==0{return 0}
 	return ids[0]
