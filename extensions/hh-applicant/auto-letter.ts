@@ -1,4 +1,3 @@
-import { verifyApplicantSession } from './session';
 import { hhExtensionTrace } from '../../shared/hh-extension-protocol';
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
@@ -20,28 +19,18 @@ function trace(stage: string) {
 async function waitForApply(id: string, expiresAt: number) {
   const deadline = Math.min(expiresAt, Date.now() + 12_000);
   let active = true;
-  let checkedHistory = false;
-  let applicantVerified = false;
   const stop = () => { active = false; };
   window.addEventListener('pagehide', stop, { once: true });
   try {
     while (active && Date.now() < deadline) {
-      if (deliveredResume()) return { state: 'already_delivered', applicantVerified };
-      const state = inspectVacancy(id, false, false, applicantVerified);
+      if (deliveredResume()) return 'already_delivered';
+      const state = inspectVacancy(id, false);
       if (state === 'ready' || state === 'login' || state === 'challenge' || state === 'wrong_page') {
-        return { state, applicantVerified };
-      }
-      if (state === 'button_found' && !checkedHistory) {
-        checkedHistory = true;
-        applicantVerified = await verifyApplicantSession();
-        continue;
+        return state;
       }
       await new Promise((resolve) => window.setTimeout(resolve, 250));
     }
-    return {
-      state: active ? inspectVacancy(id, false, false, applicantVerified) : 'wrong_page',
-      applicantVerified,
-    };
+    return active ? inspectVacancy(id, false) : 'wrong_page';
   } finally {
     window.removeEventListener('pagehide', stop);
   }
@@ -56,21 +45,20 @@ async function observeLetterForm() {
   if (!draft || draft.vacancyID !== id || !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
   if (draft.apply === true) {
     trace('hh_script_ready');
-    const { state, applicantVerified } = await waitForApply(id, draft.expiresAt);
+    const state = await waitForApply(id, draft.expiresAt);
     if (state === 'already_delivered') {
       trace('already_delivered');
       return;
     }
     if (state !== 'ready' || draft.expiresAt <= Date.now()) {
-      trace(state === 'login' ? 'login_required' : state === 'challenge' ? 'challenge' :
-        state === 'button_found' ? 'profile_unverified' : 'button_missing');
+      trace(state === 'login' ? 'login_required' : state === 'challenge' ? 'challenge' : 'button_missing');
       return;
     }
     trace('ready_to_click');
     const authorized = await chrome.runtime.sendMessage({ type: hhExtensionClaimApplication });
     trace(authorized === true ? 'claim_accepted' : 'claim_denied');
     if (authorized !== true || draft.expiresAt <= Date.now()) return;
-    const observed = deliveredResume() ? 'no_button' : inspectVacancy(id, false, true, applicantVerified);
+    const observed = deliveredResume() ? 'no_button' : inspectVacancy(id, false, true);
     trace(observed === 'clicked' ? 'clicked' : 'action_blocked');
     void chrome.runtime.sendMessage({
       type: hhExtensionApplicationResult,

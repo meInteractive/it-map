@@ -35,7 +35,7 @@ try {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
-      await route.fulfill({ status: ['101', '303', '404', '505'].includes(id) ? 204 : 409 });
+      await route.fulfill({ status: ['101', '303', '404'].includes(id) ? 204 : 409 });
       return;
     }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
@@ -46,23 +46,13 @@ try {
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
   });
-  const historyChecks = [];
-  await context.route('https://hh.ru/applicant/negotiations', async (route) => {
-    const source = route.request().headers().referer ?? '';
-    historyChecks.push(source);
-    const authorized = source.endsWith('/505');
-    await route.fulfill({
-      status: authorized ? 200 : 403,
-      contentType: 'text/html; charset=utf-8',
-      body: authorized ? '<h1>Мои отклики</h1>' : '<h1>Войдите в аккаунт</h1>',
-    });
-  });
   await context.route('https://hh.ru/vacancy/**', async (route) => {
     const automaticLetter = /\/(303|404)$/.test(route.request().url());
     const showDelivery = route.request().url().endsWith('/303');
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
-        ${/\/(998|505)$/.test(route.request().url()) ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
+        ${/\/(998|101)$/.test(route.request().url()) ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
+        ${route.request().url().endsWith('/998') ? '<input autocomplete="current-password">' : ''}
         <button data-qa="vacancy-response-link-top" id="apply" ${route.request().url().endsWith('/303') ? 'hidden' : ''}>Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
@@ -126,11 +116,11 @@ try {
     const opened = context.waitForEvent('page');
     const denied = vacancyID === '999'
       ? context.waitForEvent('response', { predicate: (r) => r.url().endsWith('hhVacancyId=999') })
-      : null;
+      : context.waitForEvent('response', { predicate: (r) => new URL(r.url()).searchParams.get('stage') === 'login_required' });
     assert.equal((await request('itmap:hh-extension:start-application', { vacancyID, commandID })).opened, true);
     const tab = await opened;
     await tab.waitForURL(vacancyURL(vacancyID), { waitUntil: 'domcontentloaded' });
-    if (denied) assert.equal((await denied).status(), 409);
+    assert.equal((await denied).status(), vacancyID === '999' ? 409 : 204);
     assert.equal(await tab.locator('#clicks').textContent(), '0');
     await tab.close();
   }
@@ -152,13 +142,6 @@ try {
   assert.deepEqual(observed, [['101', 'clicked']]);
   assert.equal((await basicDelivery).status(), 204);
   assert.equal(traces.filter(([stage]) => stage === 'resume_delivered').length, 1);
-  const fallbackTab = context.waitForEvent('page');
-  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '505', commandID })).opened, true);
-  const fallback = await fallbackTab;
-  await fallback.waitForURL(vacancyURL('505'), { waitUntil: 'domcontentloaded' });
-  await fallback.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
-  assert.ok(historyChecks.some((source) => source.endsWith('/505')));
-
 
   const letterPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:open-with-letter', { vacancyID: '202', letter })).opened, true);
