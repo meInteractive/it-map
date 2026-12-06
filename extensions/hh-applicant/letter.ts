@@ -16,7 +16,8 @@ export function fillLetter(id: string, text: string, expand = false): LetterFill
 
   const fields = Array.from(document.querySelectorAll<HTMLTextAreaElement>(
     'textarea[data-qa="vacancy-response-popup-form-letter-input"], ' +
-    '[data-qa="vacancy-response-popup-form"] textarea[name="letter"]',
+    '[data-qa="vacancy-response-popup-form"] textarea[name="letter"], ' +
+    'form textarea[name="letter"], form textarea[aria-label="Сопроводительное письмо" i]',
   )).filter((field) => visible(field) && !field.matches(':disabled,[aria-disabled="true"]') && !field.readOnly);
   if (fields.length === 0 && expand) {
     const controls = Array.from(document.querySelectorAll<HTMLButtonElement>(

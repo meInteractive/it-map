@@ -198,6 +198,54 @@ try {
   assert.equal(await questionPage.locator('input[type="number"]').inputValue(), '200000');
   assert.equal(await questionPage.locator('textarea').inputValue(), '');
   assert.equal(await questionPage.locator('input').last().inputValue(), 'Москва');
+  await questionPage.setContent(`<form onsubmit="window.submitted = true; return false">
+    <h1>Отклик на вакансию</h1>
+    <h2>Ответьте на вопросы</h2>
+    <div>
+      <p>Подходит ли вам офисный формат?</p>
+      <div>
+        <label><input type="radio" name="office" value="1"> Да</label>
+        <label><input type="radio" name="office" value="2"> Нет</label>
+      </div>
+    </div>
+    <div>
+      <p>Какие у вас зарплатные ожидания?</p>
+      <textarea placeholder="Писать тут"></textarea>
+    </div>
+    <h2>Резюме для отклика</h2>
+    <label>Сопроводительное письмо <textarea required name="letter"></textarea></label>
+    <button type="submit">Откликнуться</button>
+  </form>`);
+  const mixedScan = await questionPage.evaluate(questionnaire, '506');
+  assert.deepEqual(mixedScan.questions, [
+    'Подходит ли вам офисный формат?\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]',
+    'Какие у вас зарплатные ожидания?',
+  ]);
+  const fillMixed = (answers) => questionPage.evaluate(
+    ({ fn, questions, answers }) => (0, eval)('(' + fn + ')')('506', questions, answers),
+    { fn: questionnaire.toString(), questions: mixedScan.questions, answers },
+  );
+  assert.equal((await fillMixed([{ index: 0, answer: 'Да, подходит', needsReview: false }])).filled, 0);
+  assert.equal((await fillMixed([{ index: 0, answer: 'Нет', needsReview: true }])).filled, 0);
+  assert.equal(await questionPage.locator('input[type="radio"]:checked').count(), 0);
+  const answers = [
+    { index: 0, answer: 'Да', needsReview: false },
+    { index: 1, answer: '200000 до вычета налогов', needsReview: false },
+  ];
+  assert.equal((await fillMixed(answers)).filled, 2);
+  assert.equal(await questionPage.locator('input[value="1"]').isChecked(), true);
+  assert.equal(await questionPage.locator('textarea').first().inputValue(), answers[1].answer);
+  assert.equal((await fillMixed([{ index: 0, answer: 'Нет', needsReview: false }])).filled, 0);
+  assert.equal(await questionPage.locator('input[value="1"]').isChecked(), true);
+  assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), '');
+  const letterBundle = await build({
+    entryPoints: [new URL('./letter.ts', import.meta.url).pathname],
+    bundle: true, write: false, format: 'esm',
+  });
+  const { fillLetter } = await import('data:text/javascript;base64,' + Buffer.from(letterBundle.outputFiles[0].text).toString('base64'));
+  assert.equal(await questionPage.evaluate((fn) => (0, eval)('(' + fn + ')')('506', 'Готовое письмо'), fillLetter.toString()), 'filled');
+  assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), 'Готовое письмо');
+  assert.equal(await questionPage.evaluate(() => Boolean(window.submitted)), false);
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
