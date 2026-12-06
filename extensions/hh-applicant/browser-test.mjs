@@ -62,7 +62,7 @@ try {
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
         ${/\/(998|505)$/.test(route.request().url()) ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
-        <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
+        <button data-qa="vacancy-response-link-top" id="apply" ${route.request().url().endsWith('/303') ? 'hidden' : ''}>Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
           <h2>Резюме доставлено</h2>
@@ -79,6 +79,9 @@ try {
         if (${automaticLetter}) {
           dialog.innerHTML = '<h2>Сопроводительное письмо</h2><textarea></textarea><button type="submit" id="submit">Отправить</button><output id="sent">0</output>';
           document.querySelector('#attach').onclick = () => dialog.showModal();
+        }
+        if (location.pathname.endsWith('/303')) {
+          setTimeout(() => { document.querySelector('#apply').hidden = false; }, 1200);
         }
         document.querySelector('#apply').onclick = () => {
           document.querySelector('#clicks').textContent = Number(document.querySelector('#clicks').textContent) + 1;
@@ -172,7 +175,7 @@ try {
       assert.equal(await hh.locator('#sent').textContent(), '0');
     }
   }
-  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.5'));
+  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.6'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);

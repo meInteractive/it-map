@@ -17,6 +17,36 @@ function trace(stage: string) {
   void chrome.runtime.sendMessage({ type: hhExtensionTrace, stage }).catch(() => {});
 }
 
+async function waitForApply(id: string, expiresAt: number) {
+  const deadline = Math.min(expiresAt, Date.now() + 12_000);
+  let active = true;
+  let checkedHistory = false;
+  let applicantVerified = false;
+  const stop = () => { active = false; };
+  window.addEventListener('pagehide', stop, { once: true });
+  try {
+    while (active && Date.now() < deadline) {
+      if (deliveredResume()) return { state: 'already_delivered', applicantVerified };
+      const state = inspectVacancy(id, false, false, applicantVerified);
+      if (state === 'ready' || state === 'login' || state === 'challenge' || state === 'wrong_page') {
+        return { state, applicantVerified };
+      }
+      if (state === 'button_found' && !checkedHistory) {
+        checkedHistory = true;
+        applicantVerified = await verifyApplicantSession();
+        continue;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    }
+    return {
+      state: active ? inspectVacancy(id, false, false, applicantVerified) : 'wrong_page',
+      applicantVerified,
+    };
+  } finally {
+    window.removeEventListener('pagehide', stop);
+  }
+}
+
 async function observeLetterForm() {
   const vacancy = vacancyID(location.href);
   if (!vacancy) return;
@@ -26,14 +56,12 @@ async function observeLetterForm() {
   if (!draft || draft.vacancyID !== id || !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
   if (draft.apply === true) {
     trace('hh_script_ready');
-    let state = inspectVacancy(id, false);
-    const applicantVerified = state === 'button_found' && await verifyApplicantSession();
-    if (applicantVerified) state = inspectVacancy(id, false, false, true);
-    if (deliveredResume()) {
+    const { state, applicantVerified } = await waitForApply(id, draft.expiresAt);
+    if (state === 'already_delivered') {
       trace('already_delivered');
       return;
     }
-    if (state !== 'ready') {
+    if (state !== 'ready' || draft.expiresAt <= Date.now()) {
       trace(state === 'login' ? 'login_required' : state === 'challenge' ? 'challenge' :
         state === 'button_found' ? 'profile_unverified' : 'button_missing');
       return;
