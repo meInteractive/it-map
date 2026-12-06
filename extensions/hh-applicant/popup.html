@@ -9,9 +9,12 @@
 </head>
 <body>
   <main>
-    <h1>Отклик на HH</h1>
+    <header>
+      <h1>Отклик на HH</h1>
+      <span id="version" class="version"></span>
+    </header>
     <p id="status" role="status">Проверяем открытую вкладку…</p>
-    <button id="focus-apply" type="button" hidden>Перейти к кнопке отклика</button>
+    <p class="hint">Автоматический отклик запускается из IT Map кнопкой «Откликнуться на HH без письма».</p>
     <form id="letter-form" hidden>
       <label for="letter-text">Сопроводительное письмо</label>
       <textarea id="letter-text" rows="4" required placeholder="Вставьте текст из IT Map"></textarea>

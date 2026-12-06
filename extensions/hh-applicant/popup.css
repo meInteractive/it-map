@@ -36,3 +36,14 @@ a { color: #174caf; }
   font: inherit;
   resize: vertical;
 }
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.version, .hint {
+  color: #455873;
+  font-size: 12px;
+}
