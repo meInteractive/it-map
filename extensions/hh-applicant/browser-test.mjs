@@ -44,7 +44,7 @@ try {
     const showDelivery = route.request().url().endsWith('/303');
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
-        <a data-qa="mainmenu_applicantProfile">Профиль</a>
+        <a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>
         <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>

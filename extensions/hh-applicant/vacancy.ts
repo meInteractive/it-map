@@ -36,7 +36,11 @@ export function inspectVacancy(id: string | null, focus: boolean, apply = false)
   if (hasVisible('[data-qa*="captcha"], input[name="captcha"]')) return 'challenge';
   if (hasVisible('input[autocomplete="one-time-code"], input[autocomplete="current-password"], a[data-qa~="mainmenu_loginButton"][href^="/account/login"]')) return 'login';
 
-  const signedIn = hasVisible('[data-qa="mainmenu_applicantProfile"]');
+  const signedIn = hasVisible(
+    '[data-qa="mainmenu_applicantProfile"], ' +
+    'a[data-qa~="mainmenu_profile-link"][href="/applicant/profile"], ' +
+    'a[data-qa~="mainmenu_profile-link"][href="/applicant/resumes"]',
+  );
   if (history) {
     if (signedIn) return 'applicant_session';
     const headings = document.querySelectorAll('h1, [role="heading"][aria-level="1"]');
