@@ -4,7 +4,7 @@ import { renderedClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
   hhExtensionStartApplication,
-  hhExtensionOpenWithLetter,
+  hhExtensionStartWithLetter,
   isHHExtensionLetter,
   isHHCommandID,
   hhExtensionVacancyOpened,
@@ -32,7 +32,7 @@ function openVacancy(vacancyID: string, commandID: string, letter?: string): Pro
     window.addEventListener('message', receive);
     window.postMessage(
       letter
-        ? { type: hhExtensionOpenWithLetter, nonce, vacancyID, letter }
+        ? { type: hhExtensionStartWithLetter, nonce, vacancyID, commandID, letter }
         : { type: hhExtensionStartApplication, nonce, vacancyID, commandID },
       hhExtensionDevOrigin,
     );
@@ -57,13 +57,10 @@ export function HHApplicationPilot({
 
   async function prepare() {
     if (disabled || pending.current) return;
-    if (
-      !letter &&
-      !window.confirm(
-        'Отправить отклик без письма из текущего аккаунта HH? HH может отправить его сразу.',
-      )
-    )
-      return;
+    const confirmation = letter
+      ? 'Отправить отклик и готовое сопроводительное письмо из текущего аккаунта HH?'
+      : 'Отправить отклик без письма из текущего аккаунта HH? HH может отправить его сразу.';
+    if (!window.confirm(confirmation)) return;
     pending.current = true;
     setBusy(true);
     setMessage('');
@@ -101,7 +98,7 @@ export function HHApplicationPilot({
       setMessage(
         (await openVacancy(remoteID, command.id, plain))
           ? plain
-            ? 'Вакансия открыта. Откройте форму отклика на HH: расширение добавит письмо, когда форма станет доступна.'
+            ? 'Вакансия открыта. Расширение попробует откликнуться и приложить письмо после подтверждения HH. Проверьте результат на HH.'
             : 'Вакансия открыта. Расширение нажмёт кнопку, если распознает вход соискателя. Проверьте результат на HH.'
           : 'Расширение не подтвердило открытие. Проверьте результат на HH и версию расширения перед повтором.',
       );
@@ -121,7 +118,7 @@ export function HHApplicationPilot({
         disabled={disabled || busy}
         onClick={() => void prepare()}
       >
-        {letter ? 'Открыть HH с письмом' : 'Откликнуться на HH без письма'}
+        {letter ? 'Откликнуться на HH с письмом' : 'Откликнуться на HH без письма'}
       </button>
       {message && (
         <p className="vacancy-editor-hint" role="status">

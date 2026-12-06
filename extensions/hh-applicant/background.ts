@@ -7,12 +7,14 @@ import {
   hhExtensionOpenWithLetter,
   hhExtensionTakeLetter,
   hhExtensionStartApplication,
+  hhExtensionStartWithLetter,
+  hhExtensionReserveLetter,
   isHHExtensionLetter,
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
 import { vacancyID } from './vacancy';
 
-type Draft = { vacancyID: string; letter?: string; apply?: true; expiresAt: number };
+type Draft = { vacancyID: string; letter?: string; apply?: true; sendLetter?: true; expiresAt: number };
 type Receipt = { vacancyID: string; commandID: string; source: number; expiresAt: number };
 type Stored = Draft | Receipt;
 
@@ -51,7 +53,7 @@ chrome.tabs.onRemoved.addListener((id) => {
   void Promise.allSettled([chrome.storage.session.remove(keyForTab(id)), chrome.storage.session.remove(receiptKey(id))]);
 });
 
-async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply'>, receipt?: Pick<Receipt, 'commandID' | 'source'>) {
+async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply' | 'sendLetter'>, receipt?: Pick<Receipt, 'commandID' | 'source'>) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
   if (tab.id == null) return false;
   const key = keyForTab(tab.id);
@@ -76,8 +78,33 @@ async function takeLetter(tabID: number, id: string) {
     const key = keyForTab(tabID);
     const draft = (await chrome.storage.session.get(key))[key];
     if (!draft || 'commandID' in draft) return null;
+    if (draft.vacancyID !== id || draft.expiresAt <= Date.now()) {
+      await chrome.storage.session.remove(key);
+      return null;
+    }
+    if (draft.sendLetter && draft.apply) {
+      // После перехода или перезагрузки продолжаем только работу с письмом.
+      const { apply: _apply, ...continuation } = draft;
+      await chrome.storage.session.set({ [key]: continuation });
+    } else if (!draft.sendLetter) {
+      await chrome.storage.session.remove(key);
+    }
+    return draft;
+  } finally {
+    pendingReads.delete(tabID);
+  }
+}
+
+async function reserveLetter(tabID: number, vacancy: string) {
+  if (pendingReads.has(tabID)) return false;
+  pendingReads.add(tabID);
+  try {
+    const key = keyForTab(tabID);
+    const draft = (await chrome.storage.session.get(key))[key];
+    if (!draft || 'commandID' in draft || !draft.sendLetter || draft.apply ||
+        draft.vacancyID !== vacancy || draft.expiresAt <= Date.now()) return false;
     await chrome.storage.session.remove(key);
-    return draft.vacancyID === id && draft.expiresAt > Date.now() ? draft : null;
+    return true;
   } finally {
     pendingReads.delete(tabID);
   }
@@ -105,16 +132,22 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     void reportResult(sender.tab.id, id, message.result).then(respond, () => respond(false));
     return true;
   }
-  if (message?.type === hhExtensionTakeLetter) {
+  if (message?.type === hhExtensionTakeLetter || message?.type === hhExtensionReserveLetter) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;
-    void takeLetter(sender.tab.id, id).then(respond, () => respond(null));
+    const read = message.type === hhExtensionReserveLetter ? reserveLetter : takeLetter;
+    void read(sender.tab.id, id).then(respond, () => respond(null));
     return true;
   }
 
   if (sender.origin !== hhExtensionDevOrigin || !isHHVacancyID(message?.vacancyID)) return;
   if (message.type === hhExtensionOpenWithLetter && isHHExtensionLetter(message.letter)) {
     void openWithDraft(message.vacancyID, { letter: message.letter }).then(respond, () => respond(false));
+    return true;
+  }
+  if (message.type === hhExtensionStartWithLetter && isHHCommandID(message.commandID) && isHHExtensionLetter(message.letter)) {
+    void openWithDraft(message.vacancyID, { apply: true, sendLetter: true, letter: message.letter },
+      { commandID: message.commandID, source: sender.tab.id }).then(respond, () => respond(false));
     return true;
   }
   if (message.type === hhExtensionStartApplication && isHHCommandID(message.commandID)) {
