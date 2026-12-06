@@ -21,7 +21,7 @@ try {
   if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker', { timeout: 10000 });
   const claims = [];
   const observed = [];
-  await context.route('**/*', (route) => route.abort());
+  await context.route('**/*', (route) => new URL(route.request().url()).protocol === "chrome-extension:" ? route.continue() : route.abort());
   await context.route(dev + '/**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/claim') {
@@ -112,6 +112,7 @@ try {
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
   const popup = await context.newPage();
   await popup.goto(new URL('popup.html', worker.url()).href);
+  await popup.waitForFunction((expected) => document.querySelector('#version')?.textContent === expected, 'Версия ' + version, { timeout: 5000 });
   assert.equal(await popup.locator('#version').textContent(), 'Версия ' + version);
   assert.equal(await popup.locator('#focus-apply').count(), 0);
   console.log('Chromium: connection, denied claim, single basic click and automatic letter fill passed');
