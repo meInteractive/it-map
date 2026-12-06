@@ -258,8 +258,9 @@ const start = {
   ...open, type: 'itmap:hh-extension:start-application', nonce, commandID: 'a'.repeat(32),
 };
 vm.runInNewContext(bridge.outputFiles[0].text, {
-  window: page, location: { origin },
-  chrome: { runtime: { onMessage: { addListener() {} }, async sendMessage(message) { deliveries.push(message); return true; } } },
+  window: page, location: { origin }, console, URLSearchParams,
+  fetch: async () => ({ status: 204 }),
+  chrome: { runtime: { getManifest: () => ({ version: '0.5.3' }), onMessage: { addListener() {} }, async sendMessage(message) { deliveries.push(message); return true; } } },
 });
 receive({ origin, source: page, data: start });
 await new Promise(setImmediate);

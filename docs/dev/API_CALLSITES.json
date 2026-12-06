@@ -2869,6 +2869,22 @@
       "dynamicURL": true
     },
     {
+      "id": "4bec497e5f819999",
+      "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
+      "line": 84,
+      "call": "mutate",
+      "method": "POST",
+      "methodExpression": "'POST'",
+      "urlExpression": "'/api/hh-application-commands/' + command.id + '/trace?' + query",
+      "literalFragments": [
+        "/api/hh-application-commands/"
+      ],
+      "families": [
+        "hh-application-commands"
+      ],
+      "dynamicURL": true
+    },
+    {
       "id": "9ae6c19a2d9c0cb6",
       "file": "frontend/features/vacancies/Relevance.tsx",
       "line": 31,

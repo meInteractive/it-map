@@ -1,6 +1,8 @@
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import {
   hhExtensionDevOrigin,
+  hhExtensionTrace,
+  isHHTraceStage,
   hhExtensionApplicationResult,
   isHHCommandID,
   isHHBrowserResult,
@@ -37,7 +39,7 @@ declare const chrome: {
   runtime: {
     onMessage: {
       addListener(listener: (
-        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown } | null,
+        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown } | null,
         sender: { origin?: string; url?: string; frameId?: number; tab?: { id?: number } },
         respond: (result: boolean | Draft | null) => void,
       ) => true | undefined): void;
@@ -133,12 +135,25 @@ async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 
     commandID: receipt.commandID,
     result,
   }, { frameId: 0 });
-  await chrome.storage.session.remove(key);
   return saved === true;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
+  if (message?.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
+    const id = vacancyID(sender.url ?? '');
+    if (sender.origin !== 'https://hh.ru' || id === null) return;
+    const tabID = sender.tab.id;
+    const stage = message.stage;
+    void chrome.storage.session.get(receiptKey(tabID)).then((stored) => {
+      const receipt = stored[receiptKey(tabID)];
+      if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== id || receipt.expiresAt <= Date.now()) return false;
+      return chrome.tabs.sendMessage(receipt.source, {
+        type: hhExtensionTrace, vacancyID: id, commandID: receipt.commandID, stage,
+      }, { frameId: 0 });
+    }).then((result) => respond(result === true), () => respond(false));
+    return true;
+  }
   if (message?.type === hhExtensionClaimApplication) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;

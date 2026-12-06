@@ -1,3 +1,4 @@
+import { hhExtensionTrace } from '../../shared/hh-extension-protocol';
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
@@ -10,6 +11,11 @@ declare const chrome: {
   };
 };
 
+function trace(stage: string) {
+  console.info('[IT Map HH]', stage);
+  void chrome.runtime.sendMessage({ type: hhExtensionTrace, stage }).catch(() => {});
+}
+
 async function observeLetterForm() {
   const vacancy = vacancyID(location.href);
   if (!vacancy) return;
@@ -18,10 +24,23 @@ async function observeLetterForm() {
     { vacancyID: string; letter?: string; apply?: boolean; sendLetter?: boolean; expiresAt: number } | null;
   if (!draft || draft.vacancyID !== id || !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
   if (draft.apply === true) {
-    if (inspectVacancy(id, false) !== 'ready' || deliveredResume()) return;
+    trace('hh_script_ready');
+    const state = inspectVacancy(id, false);
+    if (deliveredResume()) {
+      trace('already_delivered');
+      return;
+    }
+    if (state !== 'ready') {
+      trace(state === 'login' ? 'login_required' : state === 'challenge' ? 'challenge' :
+        state === 'button_found' ? 'profile_unverified' : 'button_missing');
+      return;
+    }
+    trace('ready_to_click');
     const authorized = await chrome.runtime.sendMessage({ type: hhExtensionClaimApplication });
+    trace(authorized === true ? 'claim_accepted' : 'claim_denied');
     if (authorized !== true) return;
     const observed = draft.sendLetter && deliveredResume() ? 'no_button' : inspectVacancy(id, false, true);
+    trace(observed === 'clicked' ? 'clicked' : 'action_blocked');
     void chrome.runtime.sendMessage({
       type: hhExtensionApplicationResult,
       result: observed === 'clicked' ? 'clicked' : 'blocked',
@@ -71,10 +90,11 @@ async function observeLetterForm() {
 function sendAfterDelivery(id: string, letter: string, expiresAt: number) {
   let stopped = false;
   let opened = false;
+  let deliverySeen = false;
   let writtenField: HTMLTextAreaElement | undefined;
   const valid = () => vacancyID(location.href) === id && Date.now() < expiresAt && !letterChallenge();
   const observer = new MutationObserver(check);
-  const timeout = window.setTimeout(stop, expiresAt - Date.now());
+  const timeout = window.setTimeout(() => { trace("letter_timeout"); stop(); }, expiresAt - Date.now());
 
   function stop() {
     stopped = true;
@@ -89,20 +109,27 @@ function sendAfterDelivery(id: string, letter: string, expiresAt: number) {
       return;
     }
     if (!deliveredResume()) return;
+    if (!deliverySeen) {
+      deliverySeen = true;
+      trace('resume_delivered');
+    }
     if (!opened) {
       const opener = letterOpener();
       if (!opener) return;
       opened = true;
+      trace('letter_opener_clicked');
       opener.click();
     }
     const form = letterDialog();
     if (!form) return;
     if (!writtenField) {
       if (!writeLetter(form.field, letter)) {
+        trace('letter_stopped');
         stop();
         return;
       }
       writtenField = form.field;
+      trace('letter_filled');
     }
     if (form.field !== writtenField || form.field.value !== letter) {
       stop();
@@ -113,7 +140,12 @@ function sendAfterDelivery(id: string, letter: string, expiresAt: number) {
     void chrome.runtime.sendMessage({ type: hhExtensionReserveLetter }).then((reserved) => {
       const current = letterDialog();
       if (reserved === true && !stopped && valid() && deliveredResume() && current && current.field === writtenField &&
-          current.field.value === letter && canSendLetter(current.send)) current.send.click();
+          current.field.value === letter && canSendLetter(current.send)) {
+        trace('letter_send_clicked');
+        current.send.click();
+      } else if (!stopped) {
+        trace('letter_stopped');
+      }
     }).catch(() => {}).finally(stop);
   }
 
