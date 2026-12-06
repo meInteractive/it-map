@@ -97,7 +97,7 @@ func storageBinding(kind string, model bool) (Binding, error) {
 	if !KnownKind(kind) {
 		return Binding{}, invalid(404, "Промт не найден.")
 	}
-	if kind == "cover_letter" || kind == "relevance" {
+	if kind == "cover_letter" || kind == "relevance" || kind == HHQuestionsKind {
 		table := "system_prompts"
 		if model {
 			table = "prompt_model_settings"

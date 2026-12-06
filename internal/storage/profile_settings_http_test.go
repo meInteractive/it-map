@@ -54,18 +54,19 @@ func TestMariaDBProfileSettingsHTTPDisposable(t *testing.T) {
 			h.error(h.call("eugene", "PUT", surface+"/unknown", `{}`, 404))
 			h.error(h.call("eugene", "PUT", surface+"/vacancy_role", `{}`, 403, http.Header{"Origin": {"https://cross-site.invalid"}}))
 		}
+		wantPrompts, wantModels := expectedProfileDefaultsWithHHQuestions()
 		got := profileJSON[profiles.PromptCollection](t, h.call("eugene", "GET", prompts, nil, 200))
-		if !reflect.DeepEqual(got, profiles.DefaultPrompts()) {
+		if !reflect.DeepEqual(got, wantPrompts) {
 			t.Fatal("HTTP prompt defaults differ from legacy")
 		}
 		gotModels := profileJSON[struct{ Models map[string]profiles.Model }](t, h.call("eugene", "GET", models, nil, 200))
-		if !reflect.DeepEqual(gotModels.Models, profiles.DefaultModels()) {
+		if !reflect.DeepEqual(gotModels.Models, wantModels) {
 			t.Fatal("HTTP model collection wrapper/defaults differ from legacy")
 		}
 		f.assertEmpty()
 	})
-	t.Run("four prompt kinds roundtrip Unicode clear and independent model CAS", func(t *testing.T) {
-		for _, kind := range []string{"cover_letter", "relevance", "vacancy_extraction", "vacancy_role"} {
+	t.Run("prompt kinds roundtrip Unicode clear and independent model CAS", func(t *testing.T) {
+		for _, kind := range []string{"cover_letter", "relevance", "vacancy_extraction", "vacancy_role", profiles.HHQuestionsKind} {
 			t.Run(kind, func(t *testing.T) {
 				f := openProfileSettingsFixture(t)
 				h := openProfileSettingsHTTP(f, f.repo, nil)

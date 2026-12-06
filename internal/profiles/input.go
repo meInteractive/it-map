@@ -49,7 +49,7 @@ type ModelInput struct {
 
 func KnownKind(kind string) bool {
 	switch kind {
-	case "cover_letter", "relevance", "vacancy_extraction", "vacancy_role":
+	case "cover_letter", "relevance", "vacancy_extraction", "vacancy_role", HHQuestionsKind:
 		return true
 	}
 	return false
@@ -58,7 +58,7 @@ func PromptLimit(kind string) int {
 	switch kind {
 	case "cover_letter":
 		return 15000
-	case "relevance", "vacancy_role":
+	case "relevance", "vacancy_role", HHQuestionsKind:
 		return 5000
 	case "vacancy_extraction":
 		return 10000

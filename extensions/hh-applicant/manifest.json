@@ -13,6 +13,7 @@
     "scripting",
     "storage"
   ],
+  "host_permissions": ["https://m-dev.startmobile.us/*"],
   "content_scripts": [
     {
       "matches": [

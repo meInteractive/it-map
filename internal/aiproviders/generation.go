@@ -430,3 +430,8 @@ func truthyRaw(raw json.RawMessage) bool {
 		return true
 	}
 }
+
+// DraftHHAnswers runs one request initiated by a candidate reviewing a form.
+func (g *Generator) DraftHHAnswers(ctx context.Context, messages []Message, model profiles.ModelInput) (AIResult, error) {
+	return g.run(ctx, GenerationRequest{Task: profiles.HHQuestionsKind, Messages: messages, MaxTokens: 4096}, model, nil)
+}
