@@ -7,6 +7,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"itmap/internal/hhapplication"
 )
@@ -125,6 +126,17 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	duplicate, err := repo.Enqueue(ctx, "CI applicant A", 993302, 1, "CI letter")
 	if err != nil || duplicate.ID != queued.ID {
 		t.Fatal("duplicate external vacancy created a second queue item", duplicate, err)
+	}
+
+	now := time.Date(2026, 12, 6, 14, 0, 0, 0, time.UTC)
+	schedule, err := repo.QueueSchedule(ctx, "CI applicant A", now)
+	if err != nil || !schedule.Provisional || len(schedule.Slots) != 1 ||
+		schedule.Slots[0].ID != queued.ID || !schedule.Slots[0].EarliestAt.Equal(now) {
+		t.Fatal("schedule did not reflect waiting queue", schedule, err)
+	}
+	schedule, err = repo.QueueSchedule(ctx, "CI applicant B", now)
+	if err != nil || len(schedule.Slots) != 0 {
+		t.Fatal("schedule exposed another user's queue", schedule, err)
 	}
 
 }

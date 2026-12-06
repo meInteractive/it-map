@@ -22,9 +22,15 @@ try {
   if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker', { timeout: 10000 });
   const claims = [];
   const observed = [];
+  const traces = [];
   await context.route('**/*', (route) => new URL(route.request().url()).protocol === "chrome-extension:" ? route.continue() : route.abort());
   await context.route(dev + '/**', async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/api/hh-application-commands/' + commandID + '/trace') {
+      traces.push([url.searchParams.get('stage'), url.searchParams.get('version')]);
+      await route.fulfill({ status: 204 });
+      return;
+    }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/claim') {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
@@ -45,7 +51,7 @@ try {
     const showDelivery = route.request().url().endsWith('/303');
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
-        <a data-qa="mainmenu_applicantProfile">Профиль</a>
+        ${route.request().url().endsWith('/998') ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
         <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
@@ -100,8 +106,18 @@ try {
   }
 
   assert.equal((await request('itmap:hh-extension:ping')).protocol, 1);
-  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '999', commandID })).opened, false);
-  assert.equal(context.pages().length, 1);
+  for (const vacancyID of ['999', '998']) {
+    const opened = context.waitForEvent('page');
+    const denied = vacancyID === '999'
+      ? context.waitForEvent('response', { predicate: (r) => r.url().endsWith('hhVacancyId=999') })
+      : null;
+    assert.equal((await request('itmap:hh-extension:start-application', { vacancyID, commandID })).opened, true);
+    const tab = await opened;
+    await tab.waitForURL(vacancyURL(vacancyID), { waitUntil: 'domcontentloaded' });
+    if (denied) assert.equal((await denied).status(), 409);
+    assert.equal(await tab.locator('#clicks').textContent(), '0');
+    await tab.close();
+  }
 
   const clickReceipt = context.waitForEvent('response', {
     predicate: (response) => response.url().includes('/browser-result?'),
@@ -109,7 +125,7 @@ try {
   const basicPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '101', commandID })).opened, true);
   const basic = await basicPage;
-  await basic.waitForURL(vacancyURL('101'));
+  await basic.waitForURL(vacancyURL('101'), { waitUntil: 'domcontentloaded' });
   await basic.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
   assert.equal(await basic.locator('#sent').textContent(), '0');
   assert.deepEqual(claims, ['999', '101']);
@@ -119,7 +135,7 @@ try {
   const letterPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:open-with-letter', { vacancyID: '202', letter })).opened, true);
   const withLetter = await letterPage;
-  await withLetter.waitForURL(vacancyURL('202'));
+  await withLetter.waitForURL(vacancyURL('202'), { waitUntil: 'domcontentloaded' });
   assert.equal(await withLetter.locator('#clicks').textContent(), '0');
   await withLetter.locator('#apply').click();
   await withLetter.waitForFunction((text) => document.querySelector('textarea')?.value === text, letter);
@@ -129,7 +145,7 @@ try {
     const tab = context.waitForEvent('page');
     assert.equal((await request('itmap:hh-extension:start-with-letter', { vacancyID: id, commandID, letter })).opened, true);
     const hh = await tab;
-    await hh.waitForURL(vacancyURL(id));
+    await hh.waitForURL(vacancyURL(id), { waitUntil: 'domcontentloaded' });
     await hh.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
     if (id === '303') {
       await hh.waitForFunction(() => document.querySelector('#sent')?.textContent === '1');
@@ -171,6 +187,8 @@ try {
   assert.equal(await questionPage.locator('input[type="number"]').inputValue(), '200000');
   assert.equal(await questionPage.locator('textarea').inputValue(), '');
   assert.equal(await questionPage.locator('input').last().inputValue(), 'Москва');
+  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.4'));
+  assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
   const popup = await context.newPage();

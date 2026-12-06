@@ -36,4 +36,21 @@ export function isHHBrowserResult(value: unknown): value is 'clicked' | 'blocked
 export const hhExtensionStartWithLetter = 'itmap:hh-extension:start-with-letter';
 export const hhExtensionReserveLetter = 'itmap:hh-extension:reserve-letter';
 
+export const hhExtensionClaimApplication = 'itmap:hh-extension:claim-application';
+
+export const hhExtensionTrace = 'itmap:hh-extension:trace';
+
+const hhTraceStages = [
+  'prepared', 'already_reserved', 'handoff_sent', 'handoff_no_ack', 'bridge_received',
+  'tab_opened', 'tab_open_failed', 'hh_script_ready', 'profile_unverified',
+  'login_required', 'challenge', 'button_missing', 'already_delivered', 'ready_to_click',
+  'claim_accepted', 'claim_denied', 'clicked', 'action_blocked', 'resume_delivered',
+  'letter_opener_clicked', 'letter_filled', 'letter_send_clicked', 'letter_timeout',
+  'letter_stopped',
+] as const;
+
+export function isHHTraceStage(value: unknown): value is typeof hhTraceStages[number] {
+  return typeof value === 'string' && (hhTraceStages as readonly string[]).includes(value);
+}
+
 export const hhExtensionDraftQuestions = 'itmap:hh-extension:draft-questions';

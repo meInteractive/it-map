@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"strconv"
@@ -51,8 +52,10 @@ func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.Handler
 		command, err := (hhapplication.Repository{DB: db}).Prepare(ctx, user.Name, id)
 		switch {
 		case errors.Is(err, hhapplication.ErrVacancy):
+			slog.InfoContext(ctx, "hh application prepare", "vacancy_id", id, "result", "vacancy_unavailable")
 			fail(404, "Доступная вакансия HH не найдена.")
 		case err != nil:
+			slog.WarnContext(ctx, "hh application prepare", "vacancy_id", id, "result", "storage_error")
 			fail(503, "Не удалось сохранить команду отклика.")
 		default:
 			jsonReply(w, 200, command)

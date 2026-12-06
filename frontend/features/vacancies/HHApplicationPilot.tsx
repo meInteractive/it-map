@@ -76,13 +76,23 @@ export function HHApplicationPilot({
         'POST',
         { confirmed: true },
       );
+      const trace = (stage: string) => {
+        const query = new URLSearchParams({
+          stage,
+          mode: plain ? 'with_letter' : 'without_letter',
+        });
+        void mutate('/api/hh-application-commands/' + command.id + '/trace?' + query, 'POST').catch(
+          () => {},
+        );
+      };
+      trace(command.status === 'prepared' ? 'prepared' : 'already_reserved');
       if (command.status !== 'prepared') {
         const message =
           command.status === 'action_blocked'
             ? 'Расширение не нажало кнопку. Проверьте вход и доступность отклика на HH.'
             : command.status === 'awaiting_hh'
               ? 'Расширение нажало кнопку. Проверьте, появился ли отклик на HH.'
-              : 'Команда уже была запущена. Проверьте состояние отклика на HH.';
+              : 'Команда уже была зарезервирована, но результат не получен. Сначала проверьте «Мои отклики» на HH.';
         setMessage(message);
         return;
       }
@@ -95,8 +105,11 @@ export function HHApplicationPilot({
         setMessage('Вакансия в команде не совпала с открытой карточкой.');
         return;
       }
+      trace('handoff_sent');
+      const opened = await openVacancy(remoteID, command.id, plain);
+      if (!opened) trace('handoff_no_ack');
       setMessage(
-        (await openVacancy(remoteID, command.id, plain))
+        opened
           ? plain
             ? 'Вакансия открыта. Расширение попробует откликнуться и приложить письмо после подтверждения HH. Проверьте результат на HH.'
             : 'Вакансия открыта. Расширение нажмёт кнопку, если распознает вход соискателя. Проверьте результат на HH.'

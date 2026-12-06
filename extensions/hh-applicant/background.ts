@@ -1,5 +1,8 @@
+import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import {
   hhExtensionDevOrigin,
+  hhExtensionTrace,
+  isHHTraceStage,
   hhExtensionApplicationResult,
   isHHCommandID,
   isHHBrowserResult,
@@ -36,7 +39,7 @@ declare const chrome: {
   runtime: {
     onMessage: {
       addListener(listener: (
-        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown } | null,
+        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown } | null,
         sender: { origin?: string; url?: string; frameId?: number; tab?: { id?: number } },
         respond: (result: boolean | Draft | null) => void,
       ) => true | undefined): void;
@@ -82,13 +85,7 @@ async function takeLetter(tabID: number, id: string) {
       await chrome.storage.session.remove(key);
       return null;
     }
-    if (draft.sendLetter && draft.apply) {
-      // После перехода или перезагрузки продолжаем только работу с письмом.
-      const { apply: _apply, ...continuation } = draft;
-      await chrome.storage.session.set({ [key]: continuation });
-    } else if (!draft.sendLetter) {
-      await chrome.storage.session.remove(key);
-    }
+    if (!draft.sendLetter) await chrome.storage.session.remove(key);
     return draft;
   } finally {
     pendingReads.delete(tabID);
@@ -110,6 +107,24 @@ async function reserveLetter(tabID: number, vacancy: string) {
   }
 }
 
+async function claimApplication(tabID: number, vacancy: string) {
+  const key = receiptKey(tabID);
+  const receipt = (await chrome.storage.session.get(key))[key];
+  if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== vacancy || receipt.expiresAt <= Date.now()) return false;
+  const authorized = await chrome.tabs.sendMessage(receipt.source, {
+    type: hhExtensionClaimApplication,
+    vacancyID: vacancy,
+    commandID: receipt.commandID,
+  }, { frameId: 0 });
+  if (authorized !== true) return false;
+  const draft = (await chrome.storage.session.get(keyForTab(tabID)))[keyForTab(tabID)];
+  if (draft && !('commandID' in draft) && draft.sendLetter && draft.apply) {
+    const { apply: _apply, ...continuation } = draft;
+    await chrome.storage.session.set({ [keyForTab(tabID)]: continuation });
+  }
+  return true;
+}
+
 async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 'blocked') {
   const key = receiptKey(tabID);
   const receipt = (await chrome.storage.session.get(key))[key];
@@ -120,12 +135,31 @@ async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 
     commandID: receipt.commandID,
     result,
   }, { frameId: 0 });
-  await chrome.storage.session.remove(key);
   return saved === true;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
+  if (message?.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
+    const id = vacancyID(sender.url ?? '');
+    if (sender.origin !== 'https://hh.ru' || id === null) return;
+    const tabID = sender.tab.id;
+    const stage = message.stage;
+    void chrome.storage.session.get(receiptKey(tabID)).then((stored) => {
+      const receipt = stored[receiptKey(tabID)];
+      if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== id || receipt.expiresAt <= Date.now()) return false;
+      return chrome.tabs.sendMessage(receipt.source, {
+        type: hhExtensionTrace, vacancyID: id, commandID: receipt.commandID, stage,
+      }, { frameId: 0 });
+    }).then((result) => respond(result === true), () => respond(false));
+    return true;
+  }
+  if (message?.type === hhExtensionClaimApplication) {
+    const id = vacancyID(sender.url ?? '');
+    if (sender.origin !== 'https://hh.ru' || id === null) return;
+    void claimApplication(sender.tab.id, id).then(respond, () => respond(false));
+    return true;
+  }
   if (message?.type === hhExtensionApplicationResult && isHHBrowserResult(message.result)) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;
