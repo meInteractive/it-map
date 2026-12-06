@@ -70,3 +70,22 @@ func hhApplicationQueueHandler(manager *auth.Manager, db *sql.DB) http.HandlerFu
 		}
 	}
 }
+
+func hhApplicationQueueScheduleHandler(manager *auth.Manager, db *sql.DB) http.HandlerFunc {
+	return RequireSession(manager, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		user, ok := sessionFromRequest(manager, r)
+		if !ok {
+			jsonReply(w, http.StatusUnauthorized, map[string]string{"error": "Требуется авторизация."})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		schedule, err := (hhapplication.Repository{DB: db}).QueueSchedule(ctx, user.Name, time.Now())
+		if err != nil {
+			jsonReply(w, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось загрузить план отправки HH."})
+			return
+		}
+		jsonReply(w, http.StatusOK, schedule)
+	})
+}
