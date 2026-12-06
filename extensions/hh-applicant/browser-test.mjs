@@ -35,7 +35,7 @@ try {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
-      await route.fulfill({ status: ['101', '303', '404'].includes(id) ? 204 : 409 });
+      await route.fulfill({ status: ['101', '303', '404', '505'].includes(id) ? 204 : 409 });
       return;
     }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
@@ -46,13 +46,24 @@ try {
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
   });
+  const historyChecks = [];
+  await context.route('https://hh.ru/applicant/negotiations', async (route) => {
+    const source = route.request().headers().referer ?? '';
+    historyChecks.push(source);
+    const authorized = source.endsWith('/505');
+    await route.fulfill({
+      status: authorized ? 200 : 403,
+      contentType: 'text/html; charset=utf-8',
+      body: authorized ? '<h1>Мои отклики</h1>' : '<h1>Войдите в аккаунт</h1>',
+    });
+  });
   await context.route('https://hh.ru/vacancy/**', async (route) => {
     const automaticLetter = /\/(303|404)$/.test(route.request().url());
     const showDelivery = route.request().url().endsWith('/303');
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
-        ${route.request().url().endsWith('/998') ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
-        <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
+        ${/\/(998|505)$/.test(route.request().url()) ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
+        <button data-qa="vacancy-response-link-top" id="apply" ${route.request().url().endsWith('/303') ? 'hidden' : ''}>Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
           <h2>Резюме доставлено</h2>
@@ -69,6 +80,9 @@ try {
         if (${automaticLetter}) {
           dialog.innerHTML = '<h2>Сопроводительное письмо</h2><textarea></textarea><button type="submit" id="submit">Отправить</button><output id="sent">0</output>';
           document.querySelector('#attach').onclick = () => dialog.showModal();
+        }
+        if (location.pathname.endsWith('/303')) {
+          setTimeout(() => { document.querySelector('#apply').hidden = false; }, 1200);
         }
         document.querySelector('#apply').onclick = () => {
           document.querySelector('#clicks').textContent = Number(document.querySelector('#clicks').textContent) + 1;
@@ -131,6 +145,13 @@ try {
   assert.deepEqual(claims, ['999', '101']);
   assert.equal((await clickReceipt).status(), 204);
   assert.deepEqual(observed, [['101', 'clicked']]);
+  const fallbackTab = context.waitForEvent('page');
+  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '505', commandID })).opened, true);
+  const fallback = await fallbackTab;
+  await fallback.waitForURL(vacancyURL('505'), { waitUntil: 'domcontentloaded' });
+  await fallback.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
+  assert.ok(historyChecks.some((source) => source.endsWith('/505')));
+
 
   const letterPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:open-with-letter', { vacancyID: '202', letter })).opened, true);
@@ -163,7 +184,7 @@ try {
   });
   const { questionnaire } = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
   const questionPage = await context.newPage();
-  await questionPage.route(vacancyURL('505'), (route) => route.fulfill({
+  await questionPage.route(vacancyURL('506'), (route) => route.fulfill({
     contentType: 'text/html; charset=utf-8',
     body: `<form><h2>Вопросы работодателя</h2>
       <label>Ожидания по зарплате <input type="number"></label>
@@ -172,11 +193,11 @@ try {
       <button type="submit">Отправить</button>
       </form>`,
   }));
-  await questionPage.goto(vacancyURL('505'));
-  const scan = await questionPage.evaluate(questionnaire, '505');
+  await questionPage.goto(vacancyURL('506'));
+  const scan = await questionPage.evaluate(questionnaire, '506');
   assert.deepEqual(scan.questions, ['Ожидания по зарплате', 'Когда готовы начать?', 'Город']);
   const fill = await questionPage.evaluate(
-    ({ fn, questions }) => (0, eval)('(' + fn + ')')('505', questions, [
+    ({ fn, questions }) => (0, eval)('(' + fn + ')')('506', questions, [
       { index: 0, answer: '200000', needsReview: false },
       { index: 1, answer: 'Через неделю', needsReview: true },
       { index: 2, answer: 'Казань', needsReview: false },
@@ -187,10 +208,10 @@ try {
   assert.equal(await questionPage.locator('input[type="number"]').inputValue(), '200000');
   assert.equal(await questionPage.locator('textarea').inputValue(), '');
   assert.equal(await questionPage.locator('input').last().inputValue(), 'Москва');
-  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.4'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
+  assert.ok(traces.some(([stage, loggedVersion]) => stage === 'bridge_received' && loggedVersion === version));
   const popup = await context.newPage();
   await popup.goto(new URL('popup.html', worker.url()).href);
   await popup.waitForFunction((expected) => document.querySelector('#version')?.textContent === expected, 'Версия ' + version, { timeout: 5000 });
