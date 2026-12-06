@@ -44,7 +44,7 @@ try {
     const showDelivery = route.request().url().endsWith('/303');
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
-        <a data-qa="mainmenu_applicantProfile">Профиль</a>
+        ${route.request().url().endsWith('/998') ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
         <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
@@ -99,8 +99,18 @@ try {
   }
 
   assert.equal((await request('itmap:hh-extension:ping')).protocol, 1);
-  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '999', commandID })).opened, false);
-  assert.equal(context.pages().length, 1);
+  for (const vacancyID of ['999', '998']) {
+    const opened = context.waitForEvent('page');
+    const denied = vacancyID === '999'
+      ? context.waitForEvent('response', { predicate: (r) => r.url().endsWith('hhVacancyId=999') })
+      : null;
+    assert.equal((await request('itmap:hh-extension:start-application', { vacancyID, commandID })).opened, true);
+    const tab = await opened;
+    await tab.waitForURL(vacancyURL(vacancyID));
+    if (denied) assert.equal((await denied).status(), 409);
+    assert.equal(await tab.locator('#clicks').textContent(), '0');
+    await tab.close();
+  }
 
   const clickReceipt = context.waitForEvent('response', {
     predicate: (response) => response.url().includes('/browser-result?'),
