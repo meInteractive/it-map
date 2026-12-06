@@ -1,3 +1,4 @@
+import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import {
   hhExtensionDevOrigin,
   hhExtensionApplicationResult,
@@ -28,10 +29,15 @@ declare const chrome: {
 };
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (sender.id !== chrome.runtime.id || message?.type !== hhExtensionApplicationResult ||
-      !isHHCommandID(message.commandID) || !isHHVacancyID(message.vacancyID) || !isHHBrowserResult(message.result)) return;
+  if (sender.id !== chrome.runtime.id || !isHHCommandID(message?.commandID) || !isHHVacancyID(message.vacancyID)) return;
   const { commandID, vacancyID, result } = message;
-  void fetch('/api/hh-application-commands/' + commandID + '/browser-result?hhVacancyId=' + vacancyID + '&result=' + result, {
+  const path = message.type === hhExtensionClaimApplication
+    ? '/claim?hhVacancyId=' + vacancyID
+    : message.type === hhExtensionApplicationResult && isHHBrowserResult(result)
+      ? '/browser-result?hhVacancyId=' + vacancyID + '&result=' + result
+      : null;
+  if (!path) return;
+  void fetch('/api/hh-application-commands/' + commandID + path, {
     method: 'POST',
     credentials: 'same-origin',
   }).then((response) => respond(response.status === 204), () => respond(false));
@@ -53,13 +59,7 @@ window.addEventListener('message', (event) => {
     (type === hhExtensionStartApplication || (type === hhExtensionStartWithLetter && isHHExtensionLetter(letter)))
   ) {
     const nonce = event.data.nonce;
-    void fetch('/api/hh-application-commands/' + commandID + '/claim?hhVacancyId=' + vacancyID, {
-      method: 'POST',
-      credentials: 'same-origin',
-    }).then((response) => {
-      if (response.status !== 204) return false;
-      return chrome.runtime.sendMessage({ type, vacancyID, commandID, ...(type === hhExtensionStartWithLetter ? { letter } : {}) });
-    }).then(
+    void chrome.runtime.sendMessage({ type, vacancyID, commandID, ...(type === hhExtensionStartWithLetter ? { letter } : {}) }).then(
       (opened) => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin),
       () => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin),
     );

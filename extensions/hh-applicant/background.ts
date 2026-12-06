@@ -1,3 +1,4 @@
+import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import {
   hhExtensionDevOrigin,
   hhExtensionApplicationResult,
@@ -82,13 +83,7 @@ async function takeLetter(tabID: number, id: string) {
       await chrome.storage.session.remove(key);
       return null;
     }
-    if (draft.sendLetter && draft.apply) {
-      // После перехода или перезагрузки продолжаем только работу с письмом.
-      const { apply: _apply, ...continuation } = draft;
-      await chrome.storage.session.set({ [key]: continuation });
-    } else if (!draft.sendLetter) {
-      await chrome.storage.session.remove(key);
-    }
+    if (!draft.sendLetter) await chrome.storage.session.remove(key);
     return draft;
   } finally {
     pendingReads.delete(tabID);
@@ -110,6 +105,24 @@ async function reserveLetter(tabID: number, vacancy: string) {
   }
 }
 
+async function claimApplication(tabID: number, vacancy: string) {
+  const key = receiptKey(tabID);
+  const receipt = (await chrome.storage.session.get(key))[key];
+  if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== vacancy || receipt.expiresAt <= Date.now()) return false;
+  const authorized = await chrome.tabs.sendMessage(receipt.source, {
+    type: hhExtensionClaimApplication,
+    vacancyID: vacancy,
+    commandID: receipt.commandID,
+  }, { frameId: 0 });
+  if (authorized !== true) return false;
+  const draft = (await chrome.storage.session.get(keyForTab(tabID)))[keyForTab(tabID)];
+  if (draft && !('commandID' in draft) && draft.sendLetter && draft.apply) {
+    const { apply: _apply, ...continuation } = draft;
+    await chrome.storage.session.set({ [keyForTab(tabID)]: continuation });
+  }
+  return true;
+}
+
 async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 'blocked') {
   const key = receiptKey(tabID);
   const receipt = (await chrome.storage.session.get(key))[key];
@@ -126,6 +139,12 @@ async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
+  if (message?.type === hhExtensionClaimApplication) {
+    const id = vacancyID(sender.url ?? '');
+    if (sender.origin !== 'https://hh.ru' || id === null) return;
+    void claimApplication(sender.tab.id, id).then(respond, () => respond(false));
+    return true;
+  }
   if (message?.type === hhExtensionApplicationResult && isHHBrowserResult(message.result)) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;

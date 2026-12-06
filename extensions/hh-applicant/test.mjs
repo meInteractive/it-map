@@ -133,6 +133,7 @@ vm.runInNewContext(background.outputFiles[0].text, {
     tabs: {
       async create({ url }) { tabs.push(url); return { id: 8 }; },
       async update(id, { url }) { assert.equal(id, 8); tabs.push(url); },
+      async sendMessage() { return true; },
       onRemoved: { addListener() {} },
     },
     storage: { session },
@@ -252,25 +253,16 @@ assert.equal(applicationClicks, 0);
 assert.equal(inspectVacancy('123', false, true), 'clicked');
 assert.equal(applicationClicks, 1);
 
-let claimStatus = 409;
-const claims = [];
 const deliveries = [];
 const start = {
   ...open, type: 'itmap:hh-extension:start-application', nonce, commandID: 'a'.repeat(32),
 };
 vm.runInNewContext(bridge.outputFiles[0].text, {
   window: page, location: { origin },
-  fetch: async (url, options) => { claims.push([url, options.method]); return { status: claimStatus }; },
   chrome: { runtime: { onMessage: { addListener() {} }, async sendMessage(message) { deliveries.push(message); return true; } } },
 });
 receive({ origin, source: page, data: start });
 await new Promise(setImmediate);
-assert.equal(deliveries.length, 0);
-claimStatus = 204;
-receive({ origin, source: page, data: start });
-await new Promise(setImmediate);
-assert.equal(claims.length, 2);
-assert.deepEqual(claims[0], ['/api/hh-application-commands/' + start.commandID + '/claim?hhVacancyId=123', 'POST']);
 assert.equal(JSON.stringify(deliveries), JSON.stringify([{ type: start.type, vacancyID: '123', commandID: start.commandID }]));
 assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolve)), true);
 assert.equal((await new Promise((resolve) => handle(take, destination, resolve))).apply, true);

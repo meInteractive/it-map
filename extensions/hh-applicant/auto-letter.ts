@@ -1,3 +1,4 @@
+import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
 import { fillLetter } from './letter';
@@ -17,6 +18,9 @@ async function observeLetterForm() {
     { vacancyID: string; letter?: string; apply?: boolean; sendLetter?: boolean; expiresAt: number } | null;
   if (!draft || draft.vacancyID !== id || !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
   if (draft.apply === true) {
+    if (inspectVacancy(id, false) !== 'ready' || deliveredResume()) return;
+    const authorized = await chrome.runtime.sendMessage({ type: hhExtensionClaimApplication });
+    if (authorized !== true) return;
     const observed = draft.sendLetter && deliveredResume() ? 'no_button' : inspectVacancy(id, false, true);
     void chrome.runtime.sendMessage({
       type: hhExtensionApplicationResult,
