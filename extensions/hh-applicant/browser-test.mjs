@@ -108,6 +108,12 @@ try {
   await withLetter.waitForFunction((text) => document.querySelector('textarea')?.value === text, letter);
   assert.equal(await withLetter.locator('#expand').count(), 0);
   assert.equal(await withLetter.locator('#sent').textContent(), '0');
+  const [worker] = context.serviceWorkers();
+  const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
+  const popup = await context.newPage();
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  assert.equal(await popup.locator('#version').textContent(), 'Версия ' + version);
+  assert.equal(await popup.locator('#focus-apply').count(), 0);
   console.log('Chromium: connection, denied claim, single basic click and automatic letter fill passed');
 } finally {
   await context?.close();

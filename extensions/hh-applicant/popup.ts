@@ -2,6 +2,7 @@ import { fillLetter, type LetterFillResult } from './letter';
 import { inspectVacancy, isNegotiationsPage, vacancyID, type VacancyState } from './vacancy';
 
 declare const chrome: {
+  runtime: { getManifest(): { version: string } };
   tabs: { query(query: {active: boolean; currentWindow: boolean}): Promise<{id?: number; url?: string}[]> };
   scripting: {
     executeScript<Args extends unknown[], Result>(input: {
@@ -13,7 +14,7 @@ declare const chrome: {
 };
 
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
-const action = document.querySelector<HTMLButtonElement>('#focus-apply')!;
+document.querySelector<HTMLSpanElement>('#version')!.textContent = 'Версия ' + chrome.runtime.getManifest().version;
 const form = document.querySelector<HTMLFormElement>('#letter-form')!;
 const letter = document.querySelector<HTMLTextAreaElement>('#letter-text')!;
 const fill = document.querySelector<HTMLButtonElement>('#fill-letter')!;
@@ -33,8 +34,8 @@ const labels: Record<VacancyState, string> = {
   wrong_page: 'Откройте карточку вакансии на hh.ru и снова нажмите на значок расширения.',
   login: 'Завершите вход на HH и откройте расширение заново.',
   challenge: 'HH запросил дополнительную проверку. Завершите её на сайте HH.',
-  ready: 'Виден профиль соискателя и кнопка отклика. Перед нажатием проверьте аккаунт и резюме: HH может отправить отклик сразу.',
-  button_found: 'Кнопка найдена. Перед нажатием проверьте вход, аккаунт и резюме: HH может отправить отклик сразу.',
+  ready: 'Виден профиль соискателя и кнопка отклика. Проверьте, что открыт нужный аккаунт HH.',
+  button_found: 'Кнопка найдена. Вход соискателя не удалось распознать.',
   no_button: 'На открытой вакансии не найдена доступная кнопка отклика.',
   applicant_session: 'На странице откликов виден профиль соискателя. Проверьте в меню HH, что открыт нужный аккаунт.',
   history_visible: 'Страница «Мои отклики» открыта. Проверьте в меню HH, что это нужный аккаунт.',
@@ -42,14 +43,13 @@ const labels: Record<VacancyState, string> = {
   unverified: 'Не удалось проверить открытую вкладку. Обновите вакансию и откройте расширение снова.',
 };
 
-async function inspect(focus: boolean) {
-  action.disabled = true;
+async function inspect() {
   try {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
     const id = vacancyID(tab?.url ?? '');
     const history = isNegotiationsPage(tab?.url ?? '');
     const state = tab?.id != null && (id !== null || history)
-      ? (await chrome.scripting.executeScript({target: {tabId: tab.id}, func: inspectVacancy, args: [id, focus]}))[0]?.result
+      ? (await chrome.scripting.executeScript({target: {tabId: tab.id}, func: inspectVacancy, args: [id, false]}))[0]?.result
       : 'wrong_page';
     const result = state ?? 'unverified';
     status.textContent = labels[result];
@@ -57,19 +57,13 @@ async function inspect(focus: boolean) {
       ? { tabId: tab.id, vacancyID: id }
       : undefined;
     form.hidden = !target;
-    const canFocus = result === 'ready' || result === 'button_found';
-    action.hidden = !canFocus;
-    if (focus && canFocus) window.close();
   } catch {
     status.textContent = labels.unverified;
-    action.hidden = true;
     form.hidden = true;
     target = undefined;
-  } finally {
-    action.disabled = false;
+
   }
 }
-action.addEventListener('click', () => void inspect(true));
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!target || fill.disabled) return;
@@ -88,4 +82,4 @@ form.addEventListener('submit', async (event) => {
     fill.disabled = false;
   }
 });
-void inspect(false);
+void inspect();
