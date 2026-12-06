@@ -1,15 +1,20 @@
+import { hhExtensionDevOrigin, hhExtensionDraftQuestions } from '../../shared/hh-extension-protocol';
+import { questionnaire, type QuestionDraft } from './questions';
 import { fillLetter, type LetterFillResult } from './letter';
 import { inspectVacancy, isNegotiationsPage, vacancyID, type VacancyState } from './vacancy';
 
 declare const chrome: {
   runtime: { getManifest(): { version: string } };
-  tabs: { query(query: {active: boolean; currentWindow: boolean}): Promise<{id?: number; url?: string}[]> };
+  tabs: {
+    query(query: {active?: boolean; currentWindow?: boolean; url?: string}): Promise<{id?: number; url?: string}[]>;
+    sendMessage(id: number, message: unknown, options: { frameId: number }): Promise<{ answers?: QuestionDraft[] } | null>;
+  };
   scripting: {
     executeScript<Args extends unknown[], Result>(input: {
-      target: {tabId: number};
+      target: {tabId: number; documentIds?: string[]};
       func: (...args: Args) => Result;
       args: Args;
-    }): Promise<{result?: Result}[]>;
+    }): Promise<{result?: Result; documentId?: string}[]>;
   };
 };
 
@@ -18,6 +23,7 @@ document.querySelector<HTMLSpanElement>('#version')!.textContent = 'Версия
 const form = document.querySelector<HTMLFormElement>('#letter-form')!;
 const letter = document.querySelector<HTMLTextAreaElement>('#letter-text')!;
 const fill = document.querySelector<HTMLButtonElement>('#fill-letter')!;
+const questionsAction = document.querySelector<HTMLButtonElement>('#draft-questions')!;
 let target: { tabId: number; vacancyID: string } | undefined;
 const fillLabels: Record<LetterFillResult, string> = {
   filled: 'Текст вставлен. Проверьте форму на HH перед отправкой.',
@@ -57,6 +63,7 @@ async function inspect() {
       ? { tabId: tab.id, vacancyID: id }
       : undefined;
     form.hidden = !target;
+    questionsAction.hidden = !target;
   } catch {
     status.textContent = labels.unverified;
     form.hidden = true;
@@ -80,6 +87,42 @@ form.addEventListener('submit', async (event) => {
     status.textContent = fillLabels.field_unavailable;
   } finally {
     fill.disabled = false;
+  }
+});
+questionsAction.addEventListener('click', async () => {
+  const current = target;
+  if (!current || questionsAction.disabled) return;
+  questionsAction.disabled = true;
+  try {
+    const [scan] = await chrome.scripting.executeScript({
+      target: { tabId: current.tabId },
+      func: questionnaire,
+      args: [current.vacancyID],
+    });
+    if (!scan?.documentId || !scan.result?.questions.length) {
+      status.textContent = 'Откройте анкету с вопросами работодателя на HH.';
+      return;
+    }
+    const [itmap] = await chrome.tabs.query({ url: hhExtensionDevOrigin + '/*' });
+    if (itmap?.id == null) {
+      status.textContent = 'Откройте IT Map на dev и войдите в свой аккаунт.';
+      return;
+    }
+    status.textContent = 'Готовим ответы… Оставьте окно расширения открытым.';
+    const questions = scan.result.questions;
+    const reply = await chrome.tabs.sendMessage(itmap.id, { type: hhExtensionDraftQuestions, questions }, { frameId: 0 });
+    if (!Array.isArray(reply?.answers)) throw new Error('draft unavailable');
+    const [fillResult] = await chrome.scripting.executeScript({
+      target: { tabId: current.tabId, documentIds: [scan.documentId] },
+      func: questionnaire,
+      args: [current.vacancyID, questions, reply.answers],
+    });
+    const count = fillResult?.result?.filled ?? 0;
+    status.textContent = 'Заполнено ' + count + ' из ' + questions.length + '. Проверьте анкету и допишите оставшиеся ответы.';
+  } catch {
+    status.textContent = 'Не удалось подготовить или вставить ответы. Проверьте вход в IT Map и настройки модели.';
+  } finally {
+    questionsAction.disabled = false;
   }
 });
 void inspect();

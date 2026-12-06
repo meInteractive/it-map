@@ -1,5 +1,6 @@
 import {
   hhExtensionDevOrigin,
+  hhExtensionDraftQuestions,
   hhExtensionApplicationResult,
   isHHBrowserResult,
   hhExtensionOpenVacancy,
@@ -21,13 +22,28 @@ declare const chrome: {
     sendMessage(message: unknown): Promise<unknown>;
     onMessage: {
       addListener(listener: (message: Record<string, unknown>, sender: { id?: string },
-        respond: (result: boolean) => void) => true | undefined): void;
+        respond: (result: unknown) => void) => true | undefined): void;
     };
     id: string;
   };
 };
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id === chrome.runtime.id && message?.type === hhExtensionDraftQuestions) {
+    if (!Array.isArray(message.questions) || message.questions.length < 1 || message.questions.length > 20 ||
+        message.questions.some((question) => typeof question !== 'string' || question.length > 1200)) return;
+    void fetch('/api/hh/question-drafts', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ questions: message.questions }),
+      signal: AbortSignal.timeout(55000),
+    }).then(async (response) => {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(respond, () => respond(null));
+    return true;
+  }
   if (sender.id !== chrome.runtime.id || message?.type !== hhExtensionApplicationResult ||
       !isHHCommandID(message.commandID) || !isHHVacancyID(message.vacancyID) || !isHHBrowserResult(message.result)) return;
   const { commandID, vacancyID, result } = message;

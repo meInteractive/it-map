@@ -3191,7 +3191,7 @@
     {
       "id": "f3d91c7483ddece9",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 413,
+      "line": 416,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",

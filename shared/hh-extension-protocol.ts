@@ -35,3 +35,5 @@ export function isHHBrowserResult(value: unknown): value is 'clicked' | 'blocked
 
 export const hhExtensionStartWithLetter = 'itmap:hh-extension:start-with-letter';
 export const hhExtensionReserveLetter = 'itmap:hh-extension:reserve-letter';
+
+export const hhExtensionDraftQuestions = 'itmap:hh-extension:draft-questions';

@@ -8,7 +8,7 @@ import (
 )
 
 func settingKinds() []string {
-	return []string{"cover_letter", "relevance", "vacancy_extraction", "vacancy_role"}
+	return []string{"cover_letter", "relevance", "vacancy_extraction", "vacancy_role", HHQuestionsKind}
 }
 func updatedPointer(value sql.NullString) *string {
 	if !value.Valid {
@@ -62,6 +62,9 @@ func (r Repository) ReadPrompts(ctx context.Context) (PromptCollection, error) {
 	}
 	defer tx.Rollback()
 	result := DefaultPrompts()
+	result.Prompts[HHQuestionsKind] = Prompt{Kind: HHQuestionsKind, Markdown: HHQuestionsPrompt}
+	result.Defaults[HHQuestionsKind] = HHQuestionsPrompt
+	result.MaxLengths[HHQuestionsKind] = PromptLimit(HHQuestionsKind)
 	for _, kind := range settingKinds() {
 		row, e := readPromptRow(ctx, tx, kind)
 		if errors.Is(e, sql.ErrNoRows) {
@@ -87,6 +90,7 @@ func (r Repository) ReadModels(ctx context.Context) (map[string]Model, error) {
 	}
 	defer tx.Rollback()
 	result := DefaultModels()
+	result[HHQuestionsKind] = Model{Kind: HHQuestionsKind, Provider: "openai", OpenAIModel: "gpt-6-luna", ReasoningEffort: "medium", OpenRouterModel: "best_free"}
 	for _, kind := range settingKinds() {
 		row, e := readModelRow(ctx, tx, kind)
 		if errors.Is(e, sql.ErrNoRows) {
@@ -116,7 +120,7 @@ func bootstrapSetting(ctx context.Context, tx *sql.Tx, kind string, model bool) 
 	// Table/column identifiers come only from the exact kind allowlist. No-op
 	// UPSERT acquires X immediately; all default initialization is transactional.
 	switch kind {
-	case "cover_letter", "relevance":
+	case "cover_letter", "relevance", HHQuestionsKind:
 		query := fmt.Sprintf(`INSERT INTO %s(kind) VALUES(?) ON DUPLICATE KEY UPDATE kind=VALUES(kind)`, binding.Table)
 		_, err = tx.ExecContext(ctx, query, kind)
 	case "vacancy_extraction":
