@@ -88,6 +88,8 @@ try {
           document.querySelector('#clicks').textContent = Number(document.querySelector('#clicks').textContent) + 1;
           if (${automaticLetter}) {
             if (${showDelivery}) document.querySelector('#delivery').hidden = false;
+          } else if (location.pathname.endsWith('/101')) {
+            setTimeout(() => { document.querySelector('#delivery').hidden = false; }, 100);
           } else dialog.showModal();
         };
         if (!${automaticLetter}) document.querySelector('#expand').onclick = () => {
@@ -136,6 +138,9 @@ try {
   const clickReceipt = context.waitForEvent('response', {
     predicate: (response) => response.url().includes('/browser-result?'),
   });
+  const basicDelivery = context.waitForEvent('response', {
+    predicate: (response) => new URL(response.url()).searchParams.get('stage') === 'resume_delivered',
+  });
   const basicPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '101', commandID })).opened, true);
   const basic = await basicPage;
@@ -145,6 +150,8 @@ try {
   assert.deepEqual(claims, ['999', '101']);
   assert.equal((await clickReceipt).status(), 204);
   assert.deepEqual(observed, [['101', 'clicked']]);
+  assert.equal((await basicDelivery).status(), 204);
+  assert.equal(traces.filter(([stage]) => stage === 'resume_delivered').length, 1);
   const fallbackTab = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '505', commandID })).opened, true);
   const fallback = await fallbackTab;
