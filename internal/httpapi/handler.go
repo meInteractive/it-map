@@ -247,6 +247,8 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("/api/profile/resumes", profileResumesHandler(opts.Auth, namedResumes))
 		portfolio, _ := opts.Resumes.(PortfolioStore)
 		mux.HandleFunc("/api/profile/portfolio", profilePortfolioHandler(opts.Auth, portfolio))
+		faq, _ := opts.Resumes.(faqStore)
+		mux.HandleFunc("/api/profile/faq", profileFAQHandler(opts.Auth, faq))
 		if opts.Catalog != nil {
 			mux.HandleFunc("/api/companies/search", RequireSession(opts.Auth, CompanySearchHandler(opts.Catalog)))
 			// v316 agencies/search is an alias to the company name search.

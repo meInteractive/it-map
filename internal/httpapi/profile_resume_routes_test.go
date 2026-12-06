@@ -162,3 +162,50 @@ func TestProfilePortfolioRoute(t *testing.T) {
 		t.Fatal("portfolio boundary or session ownership failed")
 	}
 }
+
+type faqProbe struct{ resumeProbe }
+
+func (p *faqProbe) ReadFAQ(ctx context.Context, user string) (profiles.Resume, error) {
+	return p.ReadResume(ctx, user)
+}
+
+func (p *faqProbe) SaveFAQ(ctx context.Context, user string, input profiles.TextInput) (profiles.Resume, error) {
+	return p.SaveResume(ctx, user, input)
+}
+
+func TestProfileFAQRoute(t *testing.T) {
+	manager, err := auth.NewManager(strings.Repeat("s", 64), map[string]string{"eugene": "CI_ADMIN_PASSWORD", "demo": "CI_PASSWORD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _ := manager.Authenticate("demo", "CI_PASSWORD")
+	token, err := manager.Issue(user, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := &faqProbe{}
+	handler := NewHandlerWithOptions(nil, Options{Auth: manager, Resumes: probe})
+	put := func(markdown string, signedIn bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("PUT", "https://itmap.test/api/profile/faq?userName=SomeoneElse",
+			strings.NewReader(`{"markdown":"`+markdown+`","revision":0}`))
+		if signedIn {
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
+	if res := put("## Вопрос", false); res.Code != 401 || probe.writes != 0 {
+		t.Fatal("anonymous FAQ update")
+	}
+	if res := put(strings.Repeat("😀", 20001), true); res.Code != 400 || probe.writes != 0 {
+		t.Fatal("FAQ limit not applied")
+	}
+	if res := put(strings.Repeat(`\ud83d\ude00`, 20000), true); res.Code != 200 ||
+		probe.user != "Demo" || probe.writes != 1 || !strings.Contains(res.Body.String(), `"maxLength":20000`) {
+		t.Fatal("FAQ boundary or session ownership failed", res.Code)
+	}
+	if res := put("", true); res.Code != 200 || probe.input.Text != "" {
+		t.Fatal("could not clear FAQ", res.Code)
+	}
+}
