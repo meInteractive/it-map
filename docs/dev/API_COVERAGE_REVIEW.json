@@ -2,6 +2,13 @@
   "scope": "Reviewed frontend HTTP families. Existing test references describe selected evidence, not full endpoint parity.",
   "families": [
     {
+      "id": "hh-application-commands",
+      "implementation": "partial",
+      "level": "Chromium extension integration on synthetic pages",
+      "gap": "Проверка полной цепочки на живом HH остаётся открытой.",
+      "evidence": [{ "file": "extensions/hh-applicant/browser-test.mjs" }]
+    },
+    {
       "id": "session",
       "implementation": "partial",
       "level": "Go HTTP/session/roles + browser",
@@ -909,7 +916,7 @@
   ],
   "sourceHashes": {
     "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "4b1dc2e0938b834d6594635386ee04f626832deb7054db23119322f9dafcd523",
+    "internal/httpapi/handler.go": "3eb9f66cf65c8a89dc47feb173b92ce33ae965ce5b15e3799dfd4242372593a6",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

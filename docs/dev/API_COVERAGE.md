@@ -5,16 +5,17 @@ GO-314 — воспроизводимый аудит вызовов, не при
 | Инвентарь | Количество |
 |---|---|
 | TS/TSX файлов | 89 |
-| Прямых transport/form/link callsites | 197 |
+| Прямых transport/form/link callsites | 198 |
 | JSX url bindings | 9 |
 | Download forwarding sites | 1 |
-| Callsites с динамическим URL | 91 |
+| Callsites с динамическим URL | 92 |
 | Callsites с динамическим методом | 4 |
 
 Число callsites не равно числу endpoints или завершённых задач. Nullable useApi может не отправлять запрос; conditional URL/method сохраняются как выражения без выдуманного декартова произведения. Binding и forwarding не считаются дополнительным подтверждённым запросом. Полные выражения и места находятся в [API_CALLSITES.json](API_CALLSITES.json).
 
 | Семейство | Go HTTP | Подтверждённый уровень | Открытая часть | Ссылки |
 |---|---|---|---|---|
+| hh-application-commands | partial | Chromium extension integration on synthetic pages | Проверка полной цепочки на живом HH остаётся открытой. | [extensions/hh-applicant/browser-test.mjs](../../extensions/hh-applicant/browser-test.mjs) |
 | session | partial | Go HTTP/session/roles + browser | Полный JS→Go HTTP golden и отрицательные контракты остальных write routes; внешний HTTPS/proxy отдельно. | [TestLoginSessionAndLogout](../../internal/httpapi/auth_routes_test.go), [TestNoImplicitSuccessForUnknownRoutes](../../internal/httpapi/handler_test.go), [TestYandexCallbackRequiresBrowserState](../../internal/httpapi/yandex_login_routes_test.go), [TestUserDirectoryRoutesRequireAdmin](../../internal/httpapi/user_directory_routes_test.go) |
 | catalog | partial | Source pure normalization/search + required readonly SQL/HTTP acceptance | GO-030: согласованный snapshot и полная GO-009 остаются открытыми; synthetic SQL/HTTP gate GO-317 принят. | [TestCompanyImportRoute](../../internal/httpapi/company_import_test.go), [TestMariaDBCatalogImportDisposable](../../internal/storage/catalog_import_integration_test.go), [TestCompactRoutesAccessAndContract](../../internal/httpapi/compact_routes_test.go), [TestCompactRoutesFailuresStayPrivate](../../internal/httpapi/compact_routes_test.go), [TestCompanySearchRequiresSessionAndPreservesResponse](../../internal/httpapi/catalog_routes_test.go), [internal/catalog/projection_test.go](../../internal/catalog/projection_test.go), [TestMariaDBCatalogReadSourceDisposable](../../internal/storage/catalog_reads_integration_test.go), [TestMariaDBCatalogReadFailuresDisposable](../../internal/storage/catalog_reads_integration_test.go), [TestMariaDBCatalogReadSnapshotDisposable](../../internal/storage/catalog_read_snapshot_test.go) |
 | crm | partial | Source save normalization + required SQL/HTTP writes | Чтение/полный HTTP golden и связь с source catalog/user flags не объявлены принятыми. | [scripts/check-crm-save-contract.mjs](../../scripts/check-crm-save-contract.mjs), [TestMariaDBCRMFlagHTTPDisposable](../../internal/storage/crm_flags_http_test.go), [TestMariaDBCRMSaveHTTPDisposable](../../internal/storage/crm_save_integration_test.go) |

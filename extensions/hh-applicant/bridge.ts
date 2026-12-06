@@ -1,6 +1,8 @@
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import {
   hhExtensionDevOrigin,
+  hhExtensionTrace,
+  isHHTraceStage,
   hhExtensionApplicationResult,
   isHHBrowserResult,
   hhExtensionOpenVacancy,
@@ -25,12 +27,27 @@ declare const chrome: {
         respond: (result: boolean) => void) => true | undefined): void;
     };
     id: string;
+    getManifest(): { version: string };
   };
 };
+
+function trace(commandID: string, stage: string, mode?: 'with_letter' | 'without_letter') {
+  console.info('[IT Map HH]', commandID, stage);
+  const query = new URLSearchParams({ stage, version: chrome.runtime.getManifest().version });
+  if (mode) query.set('mode', mode);
+  void fetch('/api/hh-application-commands/' + commandID + '/trace?' + query, {
+    method: 'POST', credentials: 'same-origin', keepalive: true,
+  }).catch(() => {});
+}
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !isHHCommandID(message?.commandID) || !isHHVacancyID(message.vacancyID)) return;
   const { commandID, vacancyID, result } = message;
+  if (message.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
+    trace(commandID, message.stage);
+    respond(true);
+    return;
+  }
   const path = message.type === hhExtensionClaimApplication
     ? '/claim?hhVacancyId=' + vacancyID
     : message.type === hhExtensionApplicationResult && isHHBrowserResult(result)
@@ -59,9 +76,16 @@ window.addEventListener('message', (event) => {
     (type === hhExtensionStartApplication || (type === hhExtensionStartWithLetter && isHHExtensionLetter(letter)))
   ) {
     const nonce = event.data.nonce;
+    trace(commandID, "bridge_received", type === hhExtensionStartWithLetter ? "with_letter" : "without_letter");
     void chrome.runtime.sendMessage({ type, vacancyID, commandID, ...(type === hhExtensionStartWithLetter ? { letter } : {}) }).then(
-      (opened) => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin),
-      () => window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin),
+      (opened) => {
+        trace(commandID, opened === true ? 'tab_opened' : 'tab_open_failed');
+        window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin);
+      },
+      () => {
+        trace(commandID, 'tab_open_failed');
+        window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin);
+      },
     );
     return;
   }

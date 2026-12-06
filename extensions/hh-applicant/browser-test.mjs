@@ -21,9 +21,15 @@ try {
   if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker', { timeout: 10000 });
   const claims = [];
   const observed = [];
+  const traces = [];
   await context.route('**/*', (route) => new URL(route.request().url()).protocol === "chrome-extension:" ? route.continue() : route.abort());
   await context.route(dev + '/**', async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/api/hh-application-commands/' + commandID + '/trace') {
+      traces.push([url.searchParams.get('stage'), url.searchParams.get('version')]);
+      await route.fulfill({ status: 204 });
+      return;
+    }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/claim') {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
@@ -148,6 +154,8 @@ try {
       assert.equal(await hh.locator('#sent').textContent(), '0');
     }
   }
+  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.3'));
+  assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
   const popup = await context.newPage();
