@@ -21,7 +21,7 @@ export function isNegotiationsPage(value: string) {
 }
 
 // Функция выполняется в изолированном контексте открытой вкладки.
-export function inspectVacancy(id: string | null, focus: boolean, apply = false): VacancyState {
+export function inspectVacancy(id: string | null, focus: boolean, apply = false, applicantVerified = false): VacancyState {
   const history = id === null;
   const validPath = history
     ? /^\/applicant\/negotiations\/?$/.test(location.pathname)
@@ -36,7 +36,7 @@ export function inspectVacancy(id: string | null, focus: boolean, apply = false)
   if (hasVisible('[data-qa*="captcha"], input[name="captcha"]')) return 'challenge';
   if (hasVisible('input[autocomplete="one-time-code"], input[autocomplete="current-password"], a[data-qa~="mainmenu_loginButton"][href^="/account/login"]')) return 'login';
 
-  const signedIn = hasVisible(
+  const signedIn = applicantVerified || hasVisible(
     '[data-qa="mainmenu_applicantProfile"], ' +
     'a[data-qa~="mainmenu_profile-link"][href="/applicant/profile"], ' +
     'a[data-qa~="mainmenu_profile-link"][href="/applicant/resumes"]',

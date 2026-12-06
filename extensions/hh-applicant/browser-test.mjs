@@ -34,7 +34,7 @@ try {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
-      await route.fulfill({ status: ['101', '303', '404'].includes(id) ? 204 : 409 });
+      await route.fulfill({ status: ['101', '303', '404', '505'].includes(id) ? 204 : 409 });
       return;
     }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
@@ -45,12 +45,23 @@ try {
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
   });
+  const historyChecks = [];
+  await context.route('https://hh.ru/applicant/negotiations', async (route) => {
+    const source = route.request().headers().referer ?? '';
+    historyChecks.push(source);
+    const authorized = source.endsWith('/505');
+    await route.fulfill({
+      status: authorized ? 200 : 403,
+      contentType: 'text/html; charset=utf-8',
+      body: authorized ? '<h1>Мои отклики</h1>' : '<h1>Войдите в аккаунт</h1>',
+    });
+  });
   await context.route('https://hh.ru/vacancy/**', async (route) => {
     const automaticLetter = /\/(303|404)$/.test(route.request().url());
     const showDelivery = route.request().url().endsWith('/303');
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
       <main>
-        ${route.request().url().endsWith('/998') ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
+        ${/\/(998|505)$/.test(route.request().url()) ? '' : '<a data-qa="mainmenu_profile-link" href="/applicant/resumes">Профиль</a>'}
         <button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
@@ -130,6 +141,13 @@ try {
   assert.deepEqual(claims, ['999', '101']);
   assert.equal((await clickReceipt).status(), 204);
   assert.deepEqual(observed, [['101', 'clicked']]);
+  const fallbackTab = context.waitForEvent('page');
+  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '505', commandID })).opened, true);
+  const fallback = await fallbackTab;
+  await fallback.waitForURL(vacancyURL('505'), { waitUntil: 'domcontentloaded' });
+  await fallback.waitForFunction(() => document.querySelector('#clicks')?.textContent === '1');
+  assert.ok(historyChecks.some((source) => source.endsWith('/505')));
+
 
   const letterPage = context.waitForEvent('page');
   assert.equal((await request('itmap:hh-extension:open-with-letter', { vacancyID: '202', letter })).opened, true);
@@ -154,7 +172,7 @@ try {
       assert.equal(await hh.locator('#sent').textContent(), '0');
     }
   }
-  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.3'));
+  assert.ok(traces.some(([stage, version]) => stage === 'bridge_received' && version === '0.5.5'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);

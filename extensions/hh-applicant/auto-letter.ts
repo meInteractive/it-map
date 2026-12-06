@@ -1,3 +1,4 @@
+import { verifyApplicantSession } from './session';
 import { hhExtensionTrace } from '../../shared/hh-extension-protocol';
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
@@ -25,7 +26,9 @@ async function observeLetterForm() {
   if (!draft || draft.vacancyID !== id || !Number.isFinite(draft.expiresAt) || draft.expiresAt <= Date.now()) return;
   if (draft.apply === true) {
     trace('hh_script_ready');
-    const state = inspectVacancy(id, false);
+    let state = inspectVacancy(id, false);
+    const applicantVerified = state === 'button_found' && await verifyApplicantSession();
+    if (applicantVerified) state = inspectVacancy(id, false, false, true);
     if (deliveredResume()) {
       trace('already_delivered');
       return;
@@ -38,8 +41,8 @@ async function observeLetterForm() {
     trace('ready_to_click');
     const authorized = await chrome.runtime.sendMessage({ type: hhExtensionClaimApplication });
     trace(authorized === true ? 'claim_accepted' : 'claim_denied');
-    if (authorized !== true) return;
-    const observed = draft.sendLetter && deliveredResume() ? 'no_button' : inspectVacancy(id, false, true);
+    if (authorized !== true || draft.expiresAt <= Date.now()) return;
+    const observed = draft.sendLetter && deliveredResume() ? 'no_button' : inspectVacancy(id, false, true, applicantVerified);
     trace(observed === 'clicked' ? 'clicked' : 'action_blocked');
     void chrome.runtime.sendMessage({
       type: hhExtensionApplicationResult,
