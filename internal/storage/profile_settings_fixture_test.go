@@ -28,7 +28,7 @@ func openProfileSettingsFixture(t *testing.T) *profileSettingsFixture {
 		for _, table := range profileSharedTables {
 			key := "id=1"
 			if table == "system_prompts" || table == "prompt_model_settings" {
-				key = "kind IN ('cover_letter','relevance')"
+				key = "kind IN ('cover_letter','relevance','hh_questions')"
 			}
 			if _, err := f.db.ExecContext(cleanup, "DELETE FROM "+table+" WHERE "+key); err != nil {
 				t.Error("cannot clean synthetic shared settings")
