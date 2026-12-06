@@ -70,7 +70,7 @@ async function observeLetterForm() {
     const authorized = await chrome.runtime.sendMessage({ type: hhExtensionClaimApplication });
     trace(authorized === true ? 'claim_accepted' : 'claim_denied');
     if (authorized !== true || draft.expiresAt <= Date.now()) return;
-    const observed = draft.sendLetter && deliveredResume() ? 'no_button' : inspectVacancy(id, false, true, applicantVerified);
+    const observed = deliveredResume() ? 'no_button' : inspectVacancy(id, false, true, applicantVerified);
     trace(observed === 'clicked' ? 'clicked' : 'action_blocked');
     void chrome.runtime.sendMessage({
       type: hhExtensionApplicationResult,
@@ -80,7 +80,10 @@ async function observeLetterForm() {
       await chrome.runtime.sendMessage({ type: hhExtensionReserveLetter });
       return;
     }
-    if (!draft.sendLetter) return;
+    if (!draft.sendLetter) {
+      if (observed === 'clicked') observeBasicDelivery(id, draft.expiresAt);
+      return;
+    }
   }
   if (!isHHExtensionLetter(draft.letter)) return;
   if (draft.sendLetter) {
@@ -118,6 +121,33 @@ async function observeLetterForm() {
   observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
   check();
 }
+function observeBasicDelivery(id: string, expiresAt: number) {
+  const deadline = Math.min(expiresAt, Date.now() + 12_000);
+  const observer = new MutationObserver(check);
+  const timeout = window.setTimeout(stop, deadline - Date.now());
+
+  function stop() {
+    observer.disconnect();
+    window.clearTimeout(timeout);
+    window.removeEventListener('pagehide', stop);
+  }
+
+  function check() {
+    if (Date.now() >= deadline || vacancyID(location.href) !== id || letterChallenge()) {
+      stop();
+      return;
+    }
+    if (deliveredResume()) {
+      stop();
+      trace('resume_delivered');
+    }
+  }
+
+  window.addEventListener('pagehide', stop, { once: true });
+  observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+  check();
+}
+
 function sendAfterDelivery(id: string, letter: string, expiresAt: number) {
   let stopped = false;
   let opened = false;
