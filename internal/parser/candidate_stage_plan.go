@@ -69,27 +69,35 @@ func candidateTextRefresh(in CandidateStageInput) (bool, error) {
 // Чистый расчёт работает только с проверенным серверным snapshot. Сам он не
 // читает job payload, не создаёт заданий и не вызывает внешние сервисы.
 func PlanCandidateStage(in CandidateStageInput) (*CandidateStagePlan, error) {
-	if !in.SourceSelected || !in.ScopeAllowed {
-		return nil, nil
+	plan, _, err := planCandidateStage(in)
+	return plan, err
+}
+
+func planCandidateStage(in CandidateStageInput) (*CandidateStagePlan, string, error) {
+	if !in.SourceSelected {
+		return nil, "source_not_selected", nil
+	}
+	if !in.ScopeAllowed {
+		return nil, "candidate_outside_scope", nil
 	}
 	if in.CandidateID < 1 || in.CandidateID > 9007199254740991 || in.TitleRevision < 1 || in.TitleRevision > 9007199254740991 || in.TitleHash == "" || in.SourceID == "" || (in.CompanyID == nil) == (in.AgencyID == nil) {
-		return nil, ErrJobInput
+		return nil, "", ErrJobInput
 	}
 	if in.CompanyID != nil && (*in.CompanyID < 1 || *in.CompanyID > 9007199254740991) || in.AgencyID != nil && (*in.AgencyID < 1 || *in.AgencyID > 9007199254740991) {
-		return nil, ErrJobInput
+		return nil, "", ErrJobInput
 	}
 	if in.Imported {
-		return nil, ErrImportedCandidateResolution
+		return nil, "", ErrImportedCandidateResolution
 	}
 	if len(in.Roles) == 0 {
-		return nil, nil
+		return nil, "no_enabled_root_roles", nil
 	}
 	roleVersions := make([][]any, 0, len(in.Roles))
 	seen := map[int64]bool{}
 	missing, matched := false, false
 	for _, r := range in.Roles {
 		if r.ID < 1 || r.ID > 9007199254740991 || r.PromptVersion == "" || r.ModelKey == "" || seen[r.ID] {
-			return nil, ErrJobInput
+			return nil, "", ErrJobInput
 		}
 		seen[r.ID] = true
 		roleVersions = append(roleVersions, []any{r.ID, r.PromptVersion, r.ModelKey})
@@ -102,12 +110,12 @@ func PlanCandidateStage(in CandidateStageInput) (*CandidateStagePlan, error) {
 			matched = true
 		case "reject":
 		default:
-			return nil, ErrJobInput
+			return nil, "", ErrJobInput
 		}
 	}
 	version, e := canonicalHash([]any{in.TitleHash, in.TitleRevision, roleVersions})
 	if e != nil {
-		return nil, e
+		return nil, "", e
 	}
 	makePlan := func(kind, key string, payload map[string]any) *CandidateStagePlan {
 		if payload == nil {
@@ -116,39 +124,39 @@ func PlanCandidateStage(in CandidateStageInput) (*CandidateStagePlan, error) {
 		return &CandidateStagePlan{Type: kind, Key: fmt.Sprintf("%s:%d:%s", kind, in.CandidateID, key), CompanyID: cloneInt(in.CompanyID), AgencyID: cloneInt(in.AgencyID), CandidateID: in.CandidateID, SourceID: in.SourceID, Payload: payload}
 	}
 	if missing {
-		return makePlan("classify_title", version, nil), nil
+		return makePlan("classify_title", version, nil), "", nil
 	}
 	if !matched {
-		return nil, nil
+		return nil, "no_root_role_match", nil
 	}
 	refresh, e := candidateTextRefresh(in)
 	if e != nil {
-		return nil, e
+		return nil, "", e
 	}
 	if in.Snapshot == nil || refresh {
 		suffix := ""
 		if in.SourceID == "rabota" {
 			suffix = ":rabota-body-v3"
 		}
-		return makePlan("fetch_full_text", version+suffix, map[string]any{"refresh": refresh}), nil
+		return makePlan("fetch_full_text", version+suffix, map[string]any{"refresh": refresh}), "", nil
 	}
 	if in.ExtractionID == "" {
 		if in.Snapshot.ID == "" || in.ExtractionConfigHash == "" || in.ExtractionPromptVersion == "" {
-			return nil, ErrJobInput
+			return nil, "", ErrJobInput
 		}
-		return makePlan("extract_vacancy", version+":"+in.Snapshot.ID+":"+in.ExtractionConfigHash+":"+in.ExtractionPromptVersion, nil), nil
+		return makePlan("extract_vacancy", version+":"+in.Snapshot.ID+":"+in.ExtractionConfigHash+":"+in.ExtractionPromptVersion, nil), "", nil
 	}
 	if in.LeafInputHash == "" {
-		return nil, ErrJobInput
+		return nil, "", ErrJobInput
 	}
 	if in.Leaf == nil {
-		return makePlan("assign_roles", in.LeafInputHash, nil), nil
+		return makePlan("assign_roles", in.LeafInputHash, nil), "", nil
 	}
 	if in.Leaf.InputHash != in.LeafInputHash || in.Leaf.ID == "" {
-		return nil, ErrJobInput
+		return nil, "", ErrJobInput
 	}
 	if len(in.Leaf.RoleIDs) == 0 {
-		return nil, nil
+		return nil, "no_leaf_match", nil
 	}
-	return makePlan("import_vacancy", in.LeafInputHash+":"+in.ExtractionID+":"+in.Leaf.ID+":auto-separate-v1", nil), nil
+	return makePlan("import_vacancy", in.LeafInputHash+":"+in.ExtractionID+":"+in.Leaf.ID+":auto-separate-v1", nil), "", nil
 }

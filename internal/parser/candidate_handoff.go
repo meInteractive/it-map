@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"itmap/internal/backup"
+	"log/slog"
 	"reflect"
 	"strings"
 )
@@ -41,6 +42,8 @@ func (h *CandidateHandoff) Enqueue(ctx context.Context, tx *sql.Tx, job Job) err
 		return ErrSettingsStorage
 	}
 	if *job.SourceID == "hh" && publishedAt > 0 && publishedAt < now-hhVacancyJobMaxAge.Milliseconds() {
+		slog.InfoContext(ctx, "candidate pipeline stopped", "candidate_id", *job.CandidateID,
+			"job_id", job.ID, "stage", job.Type, "source", *job.SourceID, "reason", "hh_publication_expired")
 		return nil
 	}
 	next, e := h.Planner.Next(ctx, tx, job)

@@ -44,3 +44,27 @@ func TestLeafRolesSourceFixture(t *testing.T) {
 	}
 	checkLeafRolesSource(t, b)
 }
+
+func TestResolveLeafRoleResult(t *testing.T) {
+	allowed := []leafAllowed{{ID: 10, Path: "IT Manager / Руководитель разработки"}}
+	fallback := []leafAllowed{{ID: 20, Path: "IT Manager / Другое (IT Manager)"}}
+	for _, test := range []struct {
+		name, content, reason string
+		fallback              []leafAllowed
+		want                  []int64
+		wantError             bool
+	}{
+		{"конкретная роль", `{"role_ids":[10]}`, "", fallback, []int64{10}, false},
+		{"пустой результат", `{"role_ids":[]}`, "fallback_after_empty_leaf_match", fallback, []int64{20}, false},
+		{"резервная роль не настроена", `{"role_ids":[]}`, "no_leaf_match", nil, []int64{}, false},
+		{"модель выбрала резервную роль", `{"role_ids":[20]}`, "", fallback, nil, true},
+		{"некорректный результат", `{"role_ids":null}`, "", fallback, nil, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, reason, err := resolveLeafRoleResult(test.content, allowed, test.fallback)
+			if (err != nil) != test.wantError || reason != test.reason || !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("получено (%v, %q, %v), ожидалось (%v, %q, ошибка=%v)", got, reason, err, test.want, test.reason, test.wantError)
+			}
+		})
+	}
+}
