@@ -269,6 +269,31 @@ try {
   assert.equal(singleFill.filled, 1);
   assert.equal(await questionPage.locator('textarea').first().inputValue(), '200000');
   assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), '');
+  await questionPage.setContent(`<main>
+    <header><input type="text" value="private-header"></header>
+    <h1>Отклик на вакансию</h1>
+    <h2>Ответьте на вопросы</h2>
+    <fieldset><legend>Настоящим подтверждаю достоверность сведений.</legend>
+      <label><input type="checkbox" name="agree" value="private-option">Да</label>
+      <label><input type="checkbox" name="agree" value="private-option">Нет</label>
+    </fieldset>
+    <h2>Резюме для отклика</h2>
+    <textarea name="letter">private-letter</textarea>
+    <a href="https://example.org/private-link">private-label</a>
+    <footer><textarea>private-footer</textarea></footer>
+  </main>`);
+  const manual = await questionPage.evaluate(questionnaire, '506');
+  assert.deepEqual(manual, { questions: [], filled: 0, manual: true });
+  assert.equal(await questionPage.locator('input:checked').count(), 0);
+  const snapshotBundle = await build({
+    entryPoints: [new URL('./questionnaire-snapshot.ts', import.meta.url).pathname],
+    bundle: true, write: false, format: 'esm',
+  });
+  const { questionnaireSnapshot } = await import('data:text/javascript;base64,' + Buffer.from(snapshotBundle.outputFiles[0].text).toString('base64'));
+  const snapshot = await questionPage.evaluate(questionnaireSnapshot);
+  assert.match(snapshot, /type="checkbox"/);
+  assert.match(snapshot, /name="letter"/);
+  assert.doesNotMatch(snapshot, /private-|<header|<footer|https:\/\//);
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);

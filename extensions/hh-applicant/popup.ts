@@ -1,4 +1,5 @@
 import { hhExtensionDevOrigin, hhExtensionDraftQuestions } from '../../shared/hh-extension-protocol';
+import { questionnaireSnapshot } from './questionnaire-snapshot';
 import { questionnaire, type QuestionDraft } from './questions';
 import { fillLetter, type LetterFillResult } from './letter';
 import { inspectVacancy, isNegotiationsPage, vacancyID, type VacancyState } from './vacancy';
@@ -7,7 +8,7 @@ declare const chrome: {
   runtime: { getManifest(): { version: string } };
   tabs: {
     query(query: {active?: boolean; currentWindow?: boolean; url?: string}): Promise<{id?: number; url?: string}[]>;
-    sendMessage(id: number, message: unknown, options: { frameId: number }): Promise<{ answers?: QuestionDraft[] } | null>;
+    sendMessage(id: number, message: unknown, options: { frameId: number }): Promise<{ answers?: QuestionDraft[]; status?: number } | null>;
   };
   scripting: {
     executeScript<Args extends unknown[], Result>(input: {
@@ -23,6 +24,7 @@ document.querySelector<HTMLSpanElement>('#version')!.textContent = 'Версия
 const form = document.querySelector<HTMLFormElement>('#letter-form')!;
 const letter = document.querySelector<HTMLTextAreaElement>('#letter-text')!;
 const fill = document.querySelector<HTMLButtonElement>('#fill-letter')!;
+const snapshotAction = document.querySelector<HTMLButtonElement>('#download-questionnaire')!;
 const questionsAction = document.querySelector<HTMLButtonElement>('#draft-questions')!;
 let target: { tabId: number; vacancyID: string } | undefined;
 const fillLabels: Record<LetterFillResult, string> = {
@@ -51,6 +53,7 @@ const labels: Record<VacancyState, string> = {
 async function inspect() {
   try {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+    snapshotAction.hidden = !tab?.url || new URL(tab.url).origin !== 'https://hh.ru';
     const id = vacancyID(tab?.url ?? '');
     const history = isNegotiationsPage(tab?.url ?? '');
     const state = tab?.id != null && (id !== null || history)
@@ -88,6 +91,31 @@ form.addEventListener('submit', async (event) => {
     fill.disabled = false;
   }
 });
+snapshotAction.addEventListener('click', async () => {
+  snapshotAction.disabled = true;
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id == null) return;
+    const [snapshot] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id }, func: questionnaireSnapshot, args: [],
+    });
+    if (!snapshot?.result) {
+      status.textContent = 'Откройте страницу анкеты на HH.';
+      return;
+    }
+    const objectURL = URL.createObjectURL(new Blob([snapshot.result], { type: 'text/html;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = objectURL;
+    link.download = 'hh-questionnaire-structure.html';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
+    status.textContent = 'HTML-снимок структуры скачан.';
+  } catch {
+    status.textContent = 'Не удалось скачать структуру страницы HH.';
+  } finally {
+    snapshotAction.disabled = false;
+  }
+});
 questionsAction.addEventListener('click', async () => {
   const current = target;
   if (!current || questionsAction.disabled) return;
@@ -99,7 +127,9 @@ questionsAction.addEventListener('click', async () => {
       args: [current.vacancyID],
     });
     if (!scan?.documentId || !scan.result?.questions.length) {
-      status.textContent = 'В открытой вкладке не найдены распознаваемые вопросы работодателя.';
+      status.textContent = scan?.result?.manual
+        ? 'В анкете есть вопросы с флажками или личным подтверждением. Ответьте на них вручную.'
+        : 'В открытой вкладке не найдены распознаваемые вопросы работодателя.';
       return;
     }
     const [itmap] = await chrome.tabs.query({ url: hhExtensionDevOrigin + '/*' });
@@ -110,11 +140,25 @@ questionsAction.addEventListener('click', async () => {
     status.textContent = 'Готовим ответы… Оставьте окно расширения открытым.';
     const questions = scan.result.questions;
     const reply = await chrome.tabs.sendMessage(itmap.id, { type: hhExtensionDraftQuestions, questions }, { frameId: 0 });
-    if (!Array.isArray(reply?.answers)) throw new Error('draft unavailable');
+    const answers = Array.isArray(reply?.answers) ? reply.answers : null;
+    const apiStatus = Number.isInteger(reply?.status) ? reply.status as number : null;
+    await chrome.scripting.executeScript({
+      target: { tabId: current.tabId, documentIds: [scan.documentId] },
+      func: (count, status) => console.info('[IT Map HH анкета]', {
+        phase: 'generation', stage: count === null ? 'draft_failed' : 'draft_received', count, httpStatus: status,
+      }),
+      args: [answers?.length ?? null, apiStatus],
+    });
+    if (!answers) {
+      status.textContent = apiStatus
+        ? 'IT Map не подготовил ответы (HTTP ' + apiStatus + ').'
+        : 'Не удалось получить ответы от IT Map. Проверьте вход и настройки модели.';
+      return;
+    }
     const [fillResult] = await chrome.scripting.executeScript({
       target: { tabId: current.tabId, documentIds: [scan.documentId] },
       func: questionnaire,
-      args: [current.vacancyID, questions, reply.answers],
+      args: [current.vacancyID, questions, answers],
     });
     const result = fillResult?.result;
     if (!result || result.questions.length !== questions.length ||
@@ -127,7 +171,8 @@ questionsAction.addEventListener('click', async () => {
       status.textContent = 'Ответы получены. Проверьте поля вручную: подходящих ответов для вставки нет.';
       return;
     }
-    status.textContent = 'Заполнено ' + count + ' из ' + questions.length + '. Проверьте анкету и допишите оставшиеся ответы.';
+    status.textContent = 'Заполнено ' + count + ' из ' + questions.length + '. Проверьте анкету и допишите оставшиеся ответы.' +
+      (result.manual ? ' Флажки и личные подтверждения заполните вручную.' : '');
   } catch {
     status.textContent = 'Не удалось подготовить или вставить ответы. Проверьте вход в IT Map и настройки модели.';
   } finally {
