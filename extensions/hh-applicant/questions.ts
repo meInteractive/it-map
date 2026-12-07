@@ -2,27 +2,45 @@ export type QuestionDraft = { index: number; answer: string; needsReview: boolea
 
 // Chrome serializes this function for execution in the open vacancy document.
 export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[]) {
+  const phase = expected ? 'fill' : 'scan';
+  const trace = (stage: string, details: Record<string, string | number | boolean> = {}) =>
+    console.info('[IT Map HH анкета]', { phase, stage, ...details });
+  const unavailable = (reason: string, details?: Record<string, string | number | boolean>) => {
+    trace(reason, details);
+    return { questions: [], filled: 0, manual: false };
+  };
   if (location.origin !== 'https://hh.ru' || !['/vacancy/' + id, '/vacancy/' + id + '/'].includes(location.pathname)) {
-    return { questions: [], filled: 0 };
+    return unavailable('wrong_vacancy');
   }
   const visible = (element: Element) => element.getClientRects().length > 0;
   if (Array.from(document.querySelectorAll('[data-qa*="captcha"],input[name="captcha"],input[autocomplete="one-time-code"],input[autocomplete="current-password"]')).some(visible)) {
-    return { questions: [], filled: 0 };
+    return unavailable('login_or_challenge');
   }
   const normalize = (value: string) => value.trim().replace(/\s+/g, ' ');
   const headingSelector = 'h1,h2,h3,h4,[role="heading"]';
   const isQuestionHeading = (heading: Element) => visible(heading) &&
     /^(вопросы работодателя|вопросы от работодателя|анкета соискателя|ответьте на вопросы(?: работодателя)?)$/i.test(normalize(heading.textContent ?? ''));
-  const forms = Array.from(document.querySelectorAll('form,[role="dialog"],dialog[open]'))
-    .filter((form) => Array.from(form.querySelectorAll(headingSelector)).some(isQuestionHeading) && visible(form));
-  const scopes = forms.filter((form) => !forms.some((other) => other !== form && form.contains(other)));
-  if (scopes.length !== 1) return { questions: [], filled: 0 };
-  const [scope] = scopes;
-  const headings = Array.from(scope.querySelectorAll(headingSelector));
-  const heading = headings.find(isQuestionHeading);
-  if (!heading) return { questions: [], filled: 0 };
-  const boundary = headings.find((item) => Boolean(heading.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING)
-    && /^(резюме для отклика|сопроводительное письмо)$/i.test(normalize(item.textContent ?? '')));
+  const isAfter = (element: Element, reference: Element) =>
+    Boolean(reference.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const isBoundary = (element: Element) => visible(element) &&
+    /^(резюме для отклика|сопроводительное письмо)$/i.test(normalize(element.textContent ?? ''));
+  const headings = Array.from(document.querySelectorAll(headingSelector));
+  const questionHeadings = headings.filter(isQuestionHeading);
+  if (questionHeadings.length !== 1) return unavailable('question_heading_count', { count: questionHeadings.length, headings: headings.length });
+  const [heading] = questionHeadings;
+  let container = heading.closest('form,[role="form"],[role="dialog"],dialog[open]');
+  if (!container) {
+    // У полноэкранной анкеты может не быть HTML-формы.
+    const title = headings.find((item) => visible(item) && isAfter(heading, item) &&
+      /^отклик на вакансию$/i.test(normalize(item.textContent ?? '')));
+    const end = headings.find((item) => isAfter(item, heading) && isBoundary(item));
+    if (!title || !end) return unavailable('full_page_landmarks_missing', { title: Boolean(title), end: Boolean(end) });
+    container = heading.parentElement;
+    while (container && (!container.contains(title) || !container.contains(end))) container = container.parentElement;
+  }
+  const scope = container;
+  if (!scope || !visible(scope)) return unavailable('question_container_unavailable');
+  const boundary = headings.find((item) => scope.contains(item) && isAfter(item, heading) && isBoundary(item));
   const inQuestions = (element: Element) =>
     Boolean(heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) &&
     (!boundary || Boolean(element.compareDocumentPosition(boundary) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -38,11 +56,16 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     labelText(field) || normalize(labels(field).map((label) => label.textContent ?? '').join(' '));
   const precedingPrompt = (element: Element) => {
     for (let current: Element | null = element; current && current !== scope; current = current.parentElement) {
-      const previous = current.previousElementSibling;
+      let previous = current.previousElementSibling;
+      while (previous && (!visible(previous) || !normalize(previous.textContent ?? '')) &&
+          !previous.matches('input,textarea,button,select') && !previous.querySelector('input,textarea,button,select')) {
+        previous = previous.previousElementSibling;
+      }
       if (!previous) continue;
       if (!inQuestions(previous) || !visible(previous) ||
-          previous.matches(headingSelector + ',input,textarea,button,label') ||
+          previous.matches('input,textarea,button') ||
           previous.querySelector('input,textarea,button,select,a')) return '';
+      if (isQuestionHeading(previous) || isBoundary(previous)) return '';
       return normalize(previous.textContent ?? '');
     }
     return '';
@@ -51,6 +74,15 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
   type TextField = { field: HTMLInputElement | HTMLTextAreaElement; question: string };
   type ChoiceField = { field: HTMLInputElement; question: string; options: HTMLInputElement[]; names: string[] };
   const fields: (TextField | ChoiceField)[] = [];
+  const checkboxCount = Array.from(scope.querySelectorAll('input[type="checkbox"],[role="checkbox"]'))
+    .filter((item) => inQuestions(item) && (visible(item) || (item instanceof HTMLInputElement && labels(item).length))).length;
+  let manual = checkboxCount > 0;
+  trace('structure', { container: scope.tagName.toLowerCase(), boundary: Boolean(boundary), checkboxes: checkboxCount,
+    radio: scope.querySelectorAll('input[type="radio"],[role="radio"]').length,
+    textareas: scope.querySelectorAll('textarea').length,
+    selects: scope.querySelectorAll('select,[role="combobox"]').length });
+  const requiresPersonalConfirmation = (prompt: string) =>
+    /настоящим подтверждаю|подтверждаю достоверность|даю согласие|соглашаюсь на обработку/i.test(prompt);
   const radios = new Map<string, HTMLInputElement[]>();
   for (const radio of scope.querySelectorAll<HTMLInputElement>('input[type="radio"][name]')) {
     const group = radios.get(radio.name) ?? [];
@@ -72,7 +104,15 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
       normalize(legend.querySelector(':scope > legend')?.textContent ?? ''))) ||
       normalize(Array.from(group.children).find((child) => visible(child) && !child.matches('input,label') &&
         !child.querySelector('input,textarea,button,select,a'))?.textContent ?? '') || precedingPrompt(group);
-    if (!prompt) continue;
+    if (!prompt) {
+      trace('radio_prompt_missing', { options: options.length });
+      continue;
+    }
+    if (requiresPersonalConfirmation(prompt)) {
+      manual = true;
+      trace('personal_confirmation', { options: options.length });
+      continue;
+    }
     fields.push({ field: first, options, names, question: prompt + '\nВарианты ответа (верни точный текст одного варианта): ' + JSON.stringify(names) });
   }
 
@@ -81,44 +121,72 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
   )) {
     if (!inQuestions(field) || !visible(field) || field.readOnly || !enabled(field) ||
       field.matches('[name="letter"],[data-qa="vacancy-response-popup-form-letter-input"]')) continue;
-    const question = controlLabel(field) || precedingPrompt(field);
-    if (question && !/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
+    const label = controlLabel(field);
+    const question = label && !/^(писать тут|введите ответ|ваш ответ)$/i.test(label) ? label : precedingPrompt(field);
+    if (!question) trace('text_prompt_missing', { control: field.tagName.toLowerCase() });
+    else if (requiresPersonalConfirmation(question)) {
+      manual = true;
+      trace('personal_confirmation');
+    } else if (!/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
   }
   fields.sort((a, b) => a.field.compareDocumentPosition(b.field) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-  if (fields.some(({ question }) => question.length > 1200)) return { questions: [], filled: 0 };
+  if (fields.some(({ question }) => question.length > 1200)) return unavailable('question_too_long');
 
   const questions = fields.map(({ question }) => question);
-  if (questions.length > 20 || new Set(questions).size !== questions.length) return { questions: [], filled: 0 };
-  if (!expected || !drafts || expected.length !== questions.length ||
-      expected.some((question, index) => questions[index] !== question)) return { questions, filled: 0 };
+  if (questions.length > 20 || new Set(questions).size !== questions.length) return unavailable('duplicate_or_too_many_questions', { count: questions.length });
+  trace('questions_recognized', { count: questions.length, manual });
+  if (!expected || !drafts) return { questions, filled: 0, manual };
+  if (expected.length !== questions.length || expected.some((question, index) => questions[index] !== question)) {
+    trace('questions_changed', { expected: expected.length, current: questions.length });
+    return { questions, filled: 0, manual };
+  }
 
   let filled = 0;
   for (const draft of drafts) {
     const item = fields[draft.index];
-    if (!item || draft.needsReview || !draft.answer) continue;
+    if (!item || draft.needsReview || !draft.answer) {
+      trace(!item ? 'unknown_question_index' : draft.needsReview ? 'model_requests_review' : 'empty_model_answer', { index: draft.index });
+      continue;
+    }
     if ('options' in item) {
       const index = item.names.findIndex((name) => name.toLowerCase() === normalize(draft.answer).toLowerCase());
       const option = item.options[index];
-      if (!option || item.options.some((radio, index) => radio.checked || !radio.isConnected || !enabled(radio) ||
-        (!visible(radio) && !labels(radio).length) || controlLabel(radio) !== item.names[index])) continue;
+      if (!option) {
+        trace('answer_does_not_match_option', { index: draft.index, options: item.options.length });
+        continue;
+      }
+      if (item.options.some((radio, index) => radio.checked || !radio.isConnected || !enabled(radio) ||
+        (!visible(radio) && !labels(radio).length) || controlLabel(radio) !== item.names[index])) {
+        trace('choice_already_selected_or_unavailable', { index: draft.index });
+        continue;
+      }
       option.click();
       if (option.checked) filled++;
+      else trace('choice_rejected_by_form', { index: draft.index });
       continue;
     }
     if (item.field.value || !item.field.isConnected || !visible(item.field) ||
-        item.field.readOnly || !enabled(item.field)) continue;
+        item.field.readOnly || !enabled(item.field)) {
+      trace(item.field.value ? 'field_already_filled' : 'field_unavailable', { index: draft.index });
+      continue;
+    }
     const field = item.field;
-    if (field.maxLength >= 0 && draft.answer.length > field.maxLength) continue;
+    if (field.maxLength >= 0 && draft.answer.length > field.maxLength) {
+      trace('answer_exceeds_field_limit', { index: draft.index });
+      continue;
+    }
     const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const write = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
     if (!write) continue;
     write.call(field, draft.answer);
     if (field.value !== draft.answer || !field.checkValidity()) {
       write.call(field, '');
+      trace('answer_rejected_by_field', { index: draft.index });
       continue;
     }
     field.dispatchEvent(new Event('input', { bubbles: true }));
     filled++;
   }
-  return { questions, filled };
+  trace('fill_complete', { drafts: drafts.length, filled, manual });
+  return { questions, filled, manual };
 }

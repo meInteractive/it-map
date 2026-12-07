@@ -52,9 +52,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       body: JSON.stringify({ questions: message.questions }),
       signal: AbortSignal.timeout(55000),
     }).then(async (response) => {
-      if (!response.ok) return null;
+      if (!response.ok) return { error: 'http', status: response.status };
       return response.json();
-    }).then(respond, () => respond(null));
+    }).then(respond, () => respond({ error: 'request_failed' }));
     return true;
   }
   if (sender.id !== chrome.runtime.id || !isHHCommandID(message?.commandID) || !isHHVacancyID(message.vacancyID)) return;
