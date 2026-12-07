@@ -174,10 +174,11 @@ async function claimApplication(tabID: number, vacancy: string) {
   return true;
 }
 
-async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 'blocked') {
+async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 'blocked' | 'vacancy_unavailable') {
   const key = receiptKey(tabID);
   const receipt = (await chrome.storage.session.get(key))[key];
   if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== vacancy || receipt.expiresAt <= Date.now()) return false;
+  if (result === 'vacancy_unavailable') await chrome.storage.session.remove(keyForTab(tabID));
   const saved = await chrome.tabs.sendMessage(receipt.source, {
     type: hhExtensionApplicationResult,
     vacancyID: vacancy,

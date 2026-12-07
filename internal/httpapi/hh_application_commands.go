@@ -95,7 +95,7 @@ func hhApplicationActionHandler(manager *auth.Manager, db *sql.DB, recordResult 
 		var err error
 		if recordResult {
 			result := r.URL.Query().Get("result")
-			if result != "clicked" && result != "blocked" {
+			if result != "clicked" && result != "blocked" && result != "vacancy_unavailable" {
 				fail(400, "Некорректный результат действия на HH.")
 				return
 			}

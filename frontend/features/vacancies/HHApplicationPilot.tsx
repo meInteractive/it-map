@@ -4,12 +4,16 @@ import { checkHHExtensionConnection, hhExtensionConnectionErrors } from '../../l
 import {
   hhExtensionDevOrigin,
   hhExtensionStartApplication,
+  hhExtensionTrace,
   hhExtensionStartWithLetter,
   isHHExtensionLetter,
   isHHCommandID,
   hhExtensionVacancyOpened,
   isHHVacancyID,
 } from '../../../shared/hh-extension-protocol';
+
+const unavailableMessage =
+  'HH сообщает, что вакансия недоступна или в архиве. Отклик не отправлен.';
 
 type OpenResult = 'opened' | 'runtime_unavailable' | 'open_failed' | 'no_ack';
 
@@ -60,10 +64,25 @@ export function HHApplicationPilot({
 }) {
   const pending = useRef(false);
   const active = useRef(false);
+  const commandID = useRef<string | undefined>(undefined);
+  const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     active.current = true;
+    function receive(event: MessageEvent) {
+      if (
+        event.source === window &&
+        event.origin === hhExtensionDevOrigin &&
+        event.data?.type === hhExtensionTrace &&
+        event.data.stage === 'vacancy_unavailable' &&
+        commandID.current &&
+        event.data.commandID === commandID.current
+      )
+        setUnavailable(true);
+    }
+    window.addEventListener('message', receive);
     return () => {
       active.current = false;
+      window.removeEventListener('message', receive);
     };
   }, []);
   const [busy, setBusy] = useState(false);
@@ -83,6 +102,8 @@ export function HHApplicationPilot({
     pending.current = true;
     setBusy(true);
     setMessage('');
+    setUnavailable(false);
+    commandID.current = undefined;
     try {
       const connection = await checkHHExtensionConnection();
       if (!active.current) return;
@@ -113,6 +134,10 @@ export function HHApplicationPilot({
         );
       };
       trace(command.status === 'prepared' ? 'prepared' : 'already_reserved');
+      if (command.status === 'vacancy_unavailable') {
+        setUnavailable(true);
+        return;
+      }
       if (command.status !== 'prepared') {
         const message =
           command.status === 'action_blocked'
@@ -133,6 +158,7 @@ export function HHApplicationPilot({
         return;
       }
       if (!active.current) return;
+      commandID.current = command.id;
       trace('handoff_sent');
       const result = await openVacancy(remoteID, command.id, plain);
       if (result !== 'opened') trace('handoff_' + result);
@@ -165,9 +191,9 @@ export function HHApplicationPilot({
       >
         {letter ? 'Откликнуться на HH с письмом' : 'Откликнуться на HH без письма'}
       </button>
-      {message && (
+      {(message || unavailable) && (
         <p className="vacancy-editor-hint" role="status">
-          {message}
+          {unavailable ? unavailableMessage : message}
         </p>
       )}
     </div>

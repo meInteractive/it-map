@@ -1,4 +1,4 @@
-export type VacancyState = 'wrong_page' | 'login' | 'challenge' | 'ready' | 'no_button' | 'unverified' | 'applicant_session' | 'history_visible' | 'session_unverified' | 'clicked';
+export type VacancyState = 'wrong_page' | 'vacancy_unavailable' | 'login' | 'challenge' | 'ready' | 'no_button' | 'unverified' | 'applicant_session' | 'history_visible' | 'session_unverified' | 'clicked';
 
 export function vacancyID(value: string) {
   try {
@@ -34,6 +34,10 @@ export function inspectVacancy(id: string | null, focus: boolean, apply = false)
   const visible = (element: Element) => element.getClientRects().length > 0;
   const hasVisible = (selector: string) => Array.from(document.querySelectorAll(selector)).some(visible);
   if (hasVisible('[data-qa*="captcha"], input[name="captcha"]')) return 'challenge';
+  if (!history && Array.from(document.querySelectorAll('h1,h2,p,div,span,[role="alert"]')).some((element) =>
+    visible(element) && /^(?:вам недоступна эта вакансия[.!]|вакансия (?:находится в архиве|перенесена в архив)(?:[.!]|$))/iu
+      .test(element.textContent?.trim().replace(/\s+/g, ' ') ?? ''),
+  )) return 'vacancy_unavailable';
   if (hasVisible('input[autocomplete="one-time-code"], input[autocomplete="current-password"], a[data-qa~="mainmenu_loginButton"][href^="/account/login"]')) return 'login';
 
   if (history) {

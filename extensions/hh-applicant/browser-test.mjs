@@ -35,7 +35,7 @@ try {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
-      await route.fulfill({ status: ['101', '303', '404', '507', '508', '509'].includes(id) ? 204 : 409 });
+      await route.fulfill({ status: ['101', '303', '404', '507', '508', '509', '510'].includes(id) ? 204 : 409 });
       return;
     }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
@@ -128,6 +128,14 @@ try {
         document.querySelector('#generate').onclick = () => { window.generated = true; };
       </script>` });
   });
+  await context.route(vacancyURL('510'), (route) => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<main>
+      <p>Вам недоступна эта вакансия. Войдите как пользователь с доступом.</p>
+      <input autocomplete="current-password">
+      <button data-qa="vacancy-response-link-top" onclick="window.clicked = true">Откликнуться</button>
+    </main>`,
+  }));
   const [page] = context.pages();
   await page.goto(dev);
   async function request(type, input) {
@@ -147,6 +155,24 @@ try {
   }
 
   assert.equal((await request('itmap:hh-extension:ping')).protocol, 1);
+  const unavailableNotice = page.evaluate(() => new Promise((resolve) => {
+    window.addEventListener('message', function observe(event) {
+      if (event.data?.type !== 'itmap:hh-extension:trace' || event.data.stage !== 'vacancy_unavailable') return;
+      window.removeEventListener('message', observe);
+      resolve(event.data.commandID);
+    });
+  }));
+  const unavailableTab = context.waitForEvent('page');
+  const unavailableResult = page.waitForResponse((response) =>
+    response.url().includes('/browser-result?hhVacancyId=510&result=vacancy_unavailable'));
+  assert.equal((await request('itmap:hh-extension:start-with-letter', { vacancyID: '510', commandID, letter })).opened, true);
+  const unavailablePage = await unavailableTab;
+  await unavailablePage.waitForURL(vacancyURL('510'));
+  assert.equal((await unavailableResult).status(), 204);
+  assert.equal(await unavailableNotice, commandID);
+  assert.equal(claims.includes('510'), false);
+  assert.equal(await unavailablePage.evaluate(() => Boolean(window.clicked)), false);
+
 
   const connectionBundle = await build({
     entryPoints: ['frontend/lib/hh-extension.ts'],
@@ -200,7 +226,7 @@ try {
   assert.equal(await basic.locator('#sent').textContent(), '0');
   assert.deepEqual(claims, ['999', '101']);
   assert.equal((await clickReceipt).status(), 204);
-  assert.deepEqual(observed, [['101', 'clicked']]);
+  assert.deepEqual(observed, [['510', 'vacancy_unavailable'], ['101', 'clicked']]);
   assert.equal((await basicDelivery).status(), 204);
   assert.equal(traces.filter(([stage]) => stage === 'resume_delivered').length, 1);
 

@@ -23,9 +23,9 @@ async function waitForApply(id: string, expiresAt: number) {
   window.addEventListener('pagehide', stop, { once: true });
   try {
     while (active && Date.now() < deadline) {
-      if (deliveredResume()) return 'already_delivered';
       const state = inspectVacancy(id, false);
-      if (state === 'ready' || state === 'login' || state === 'challenge' || state === 'wrong_page') {
+      if (state !== 'vacancy_unavailable' && deliveredResume()) return 'already_delivered';
+      if (state === 'ready' || state === 'vacancy_unavailable' || state === 'login' || state === 'challenge' || state === 'wrong_page') {
         return state;
       }
       await new Promise((resolve) => window.setTimeout(resolve, 250));
@@ -46,6 +46,11 @@ async function observeLetterForm() {
   if (draft.apply === true) {
     trace('hh_script_ready');
     const state = await waitForApply(id, draft.expiresAt);
+    if (state === 'vacancy_unavailable') {
+      trace('vacancy_unavailable');
+      await chrome.runtime.sendMessage({ type: hhExtensionApplicationResult, result: 'vacancy_unavailable' });
+      return;
+    }
     if (state === 'already_delivered') {
       trace('already_delivered');
       return;
@@ -142,7 +147,8 @@ function sendApplicationLetter(id: string, letter: string, expiresAt: number) {
   let deliverySeen = false;
   let writtenField: HTMLTextAreaElement | undefined;
   let writtenBeforeDelivery = false;
-  const valid = () => vacancyID(location.href) === id && Date.now() < expiresAt && !letterChallenge();
+  const valid = () => vacancyID(location.href) === id && Date.now() < expiresAt && !letterChallenge() &&
+    inspectVacancy(id, false) !== 'vacancy_unavailable';
   const observer = new MutationObserver(check);
   const timeout = window.setTimeout(() => { trace("letter_timeout"); stop(); }, expiresAt - Date.now());
 
