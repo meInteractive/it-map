@@ -61,9 +61,13 @@ try {
         <button data-qa="vacancy-response-link-top" id="apply" ${route.request().url().endsWith('/303') ? 'hidden' : ''}>Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
-          <h2>Резюме доставлено</h2>
-          <button type="button" id="attach">Приложить сопроводительное</button>
+          ${showDelivery ? '<div>Резюме доставлено<div>Связаться с работодателем можно в чате</div></div>' : '<h2>Резюме доставлено</h2>'}
+          <div>
+            <button type="button" id="attach"><span>Приложить сопроводительное</span></button>
+            <button type="button" data-qa="vacancy-response-link-view-topic" id="chat">Чат</button>
+          </div>
         </section>
+        ${showDelivery ? '<button type="button" id="other-attach">Приложить сопроводительное</button>' : ''}
         <dialog>
           <button type="button" id="expand">Добавить сопроводительное письмо</button>
           <button type="button" id="submit">Отправить</button>
@@ -75,6 +79,8 @@ try {
         if (${automaticLetter}) {
           dialog.innerHTML = '<h2>Сопроводительное письмо</h2><textarea></textarea><button type="submit" id="submit">Отправить</button><output id="sent">0</output>';
           document.querySelector('#attach').onclick = () => dialog.showModal();
+          document.querySelector('#chat').onclick = () => { window.unexpectedClick = true; };
+          document.querySelector('#other-attach')?.addEventListener('click', () => { window.unexpectedClick = true; });
         }
         if (location.pathname.endsWith('/303')) {
           setTimeout(() => { document.querySelector('#apply').hidden = false; }, 1200);
@@ -166,6 +172,7 @@ try {
     if (id === '303') {
       await hh.waitForFunction(() => document.querySelector('#sent')?.textContent === '1');
       assert.equal(await hh.locator('textarea').inputValue(), letter);
+      assert.equal(await hh.evaluate(() => Boolean(window.unexpectedClick)), false);
     } else {
       assert.equal(await hh.locator('dialog').isVisible(), false);
       assert.equal(await hh.locator('#sent').textContent(), '0');
@@ -288,7 +295,14 @@ try {
     <footer><textarea>private-footer</textarea></footer>
   </main>`);
   const manual = await questionPage.evaluate(questionnaire, '506');
-  assert.deepEqual(manual, { questions: [], filled: 0, manual: true });
+  assert.deepEqual(manual.questions, [
+    'Настоящим подтверждаю достоверность сведений.\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]',
+  ]);
+  const confirmationWithoutEvidence = await questionPage.evaluate(
+    ({ fn, questions }) => (0, eval)('(' + fn + ')')('506', questions, [{ index: 0, answer: '', needsReview: true }]),
+    { fn: questionnaire.toString(), questions: manual.questions },
+  );
+  assert.equal(confirmationWithoutEvidence.filled, 0);
   assert.equal(await questionPage.locator('input:checked').count(), 0);
   const snapshotBundle = await build({
     entryPoints: [new URL('./questionnaire-snapshot.ts', import.meta.url).pathname],
@@ -299,6 +313,56 @@ try {
   assert.match(snapshot, /type="checkbox"/);
   assert.match(snapshot, /name="letter"/);
   assert.doesNotMatch(snapshot, /private-|<header|<footer|https:\/\//);
+  await questionPage.setContent(`<form>
+    <h2>Ответьте на вопросы</h2>
+    <input type="hidden" name="technical">
+    <div>
+      <div><div>Укажите ожидаемую зарплату.</div></div>
+      <div></div>
+      <div><div><div><textarea aria-labelledby="salary-label"></textarea><div>Писать тут</div>
+        <label id="salary-label">Писать тут</label></div></div></div>
+    </div>
+    <div>
+      <div><div>Вам подходит гибридный график?<br>Два дня в офисе.</div></div>
+      <div></div>
+      <div>
+        <label><span><input type="checkbox" name="office"></span><span>Да</span></label>
+        <label><span><input type="checkbox" name="office"></span><span>Нет</span></label>
+      </div>
+    </div>
+    <div>
+      <div><div>Подходит ли вам работа в Москве?</div></div>
+      <div></div>
+      <div>
+        <label><input type="radio" name="city">Да</label>
+        <label><input type="radio" name="city">Нет</label>
+        <label><input type="radio" name="city">Свой вариант</label>
+        <label><input type="radio" name="city">Свой вариант</label>
+      </div>
+      <textarea hidden></textarea>
+    </div>
+    <h2>Резюме для отклика</h2>
+    <textarea name="letter" aria-label="Сопроводительное письмо"></textarea>
+    <button type="submit">Откликнуться</button>
+  </form>`);
+  const threeQuestions = await questionPage.evaluate(questionnaire, '506');
+  assert.deepEqual(threeQuestions.questions, [
+    'Укажите ожидаемую зарплату.',
+    'Вам подходит гибридный график? Два дня в офисе.\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]',
+    'Подходит ли вам работа в Москве?\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]',
+  ]);
+  const answerThree = (answers) => questionPage.evaluate(
+    ({ fn, questions, answers }) => (0, eval)('(' + fn + ')')('506', questions, answers),
+    { fn: questionnaire.toString(), questions: threeQuestions.questions, answers },
+  );
+  assert.equal((await answerThree([{ index: 2, answer: 'Свой вариант', needsReview: false }])).filled, 0);
+  assert.equal((await answerThree([
+    { index: 0, answer: '200000', needsReview: false },
+    { index: 1, answer: 'Да', needsReview: false },
+    { index: 2, answer: 'Нет', needsReview: false },
+  ])).filled, 3);
+  assert.deepEqual(await questionPage.locator('input:checked').evaluateAll((fields) => fields.map((field) => field.labels[0].textContent)), ['Да', 'Нет']);
+  assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), '');
   assert.ok(traces.some(([stage]) => stage === 'worker_received'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
