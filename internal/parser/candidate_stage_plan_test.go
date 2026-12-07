@@ -40,9 +40,17 @@ func checkCandidateStageSource(t *testing.T, raw []byte) {
 			if f.Leaf != nil {
 				in.Leaf = &CandidateStageLeaf{ID: "CI_RESULT", InputHash: f.LeafInputHash, RoleIDs: f.Leaf}
 			}
-			got, e := PlanCandidateStage(in)
+			got, reason, e := planCandidateStage(in)
 			if e != nil {
 				t.Fatal(e)
+			}
+			expectedReason := map[string]string{
+				"source_disabled": "source_not_selected",
+				"reject":          "no_root_role_match",
+				"leaf_empty":      "no_leaf_match",
+			}[f.Name]
+			if reason != expectedReason {
+				t.Fatalf("причина остановки %q, ожидалось %q", reason, expectedReason)
 			}
 			bytes, _ := json.Marshal(got)
 			var actual, want any
@@ -50,6 +58,17 @@ func checkCandidateStageSource(t *testing.T, raw []byte) {
 			_ = json.Unmarshal(f.Result, &want)
 			if !reflect.DeepEqual(actual, want) {
 				t.Fatalf("source stage differs: %s expected %s", bytes, f.Result)
+			}
+			if f.Name == "leaf_empty" {
+				ids, _, err := resolveLeafRoleResult(`{"role_ids":[]}`, nil, []leafAllowed{{ID: 990102}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				in.Leaf.RoleIDs = ids
+				next, reason, err := planCandidateStage(in)
+				if err != nil || next == nil || next.Type != "import_vacancy" || reason != "" {
+					t.Fatalf("резервная роль не поставлена на импорт: %v, %q, %v", next, reason, err)
+				}
 			}
 		})
 	}

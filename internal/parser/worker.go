@@ -508,6 +508,11 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 	finish := FinishOptions{Status: "completed", Code: out.code}
 	if executeErr != nil {
 		finish = FinishOptions{Status: "failed", Code: "stage_failed", Message: "Не удалось выполнить этап обработки."}
+		var roleError *aiproviders.ServiceError
+		if kind == "assign_roles" && errors.As(executeErr, &roleError) && roleError.Code == "no_leaf_roles" {
+			finish.Code = roleError.Code
+			finish.Message = "В подходящих направлениях нет конечных ролей для назначения."
+		}
 		var listingPhase *hhListingPhaseError
 		if errors.As(executeErr, &listingPhase) {
 			finish.Message = listingPhase.Error()

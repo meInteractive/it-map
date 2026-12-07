@@ -29,7 +29,7 @@ type leafAllowed struct {
 type leafSnapshot struct {
 	Extraction                                          extractionSnapshot
 	ExtractCache                                        *extractionCache
-	Allowed                                             []leafAllowed
+	Allowed, Fallback                                   []leafAllowed
 	Matches                                             [][]any
 	Prompt, PromptHash, ConfigHash, TreeHash, InputHash string
 	Config                                              profiles.ModelInput
@@ -124,20 +124,36 @@ func (s LeafStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (leafSnapsh
 		return l, e
 	}
 	permitted := map[int64]bool{}
+	fallbackByParent := map[int64]string{}
 	for _, r := range catalog.Roots {
 		if roots[r.ID] {
+			switch r.Name {
+			case "IT Manager", "Журналист":
+				fallbackByParent[r.ID] = "Другое (" + r.Name + ")"
+			}
 			for _, id := range r.DescendantIDs {
 				permitted[id] = true
 			}
 		}
 	}
 	for _, r := range catalog.Leaves {
-		if r.ParentID != nil && permitted[r.ID] {
-			l.Allowed = append(l.Allowed, leafAllowed{r.ID, r.Path, r.Name, r.StableKey, r.ParentID})
+		if r.ParentID == nil || !permitted[r.ID] {
+			continue
+		}
+		role := leafAllowed{r.ID, r.Path, r.Name, r.StableKey, r.ParentID}
+		if fallbackByParent[*r.ParentID] == r.Name {
+			l.Fallback = append(l.Fallback, role)
+		} else {
+			l.Allowed = append(l.Allowed, role)
 		}
 	}
 	sort.Slice(l.Allowed, func(i, j int) bool { return l.Allowed[i].ID < l.Allowed[j].ID })
-	l.TreeHash, e = canonicalHash(l.Allowed)
+	sort.Slice(l.Fallback, func(i, j int) bool { return l.Fallback[i].ID < l.Fallback[j].ID })
+	tree := any(l.Allowed)
+	if len(l.Fallback) > 0 {
+		tree = []any{l.Allowed, l.Fallback}
+	}
+	l.TreeHash, e = canonicalHash(tree)
 	if e != nil {
 		return l, e
 	}
@@ -203,8 +219,10 @@ func readLeafCache(ctx context.Context, tx *sql.Tx, l leafSnapshot) (*leafCache,
 		return nil, ErrSnapshotInvalid
 	}
 	allowed := []aiproviders.LeafRole{}
-	for _, r := range l.Allowed {
-		allowed = append(allowed, aiproviders.LeafRole{ID: r.ID, Path: r.Path})
+	for _, group := range [][]leafAllowed{l.Allowed, l.Fallback} {
+		for _, r := range group {
+			allowed = append(allowed, aiproviders.LeafRole{ID: r.ID, Path: r.Path})
+		}
 	}
 	ids, e := ValidateLeafRoleIDs(`{"role_ids":`+v.IDs.String+`}`, allowed)
 	if e != nil {
@@ -253,7 +271,7 @@ func (s LeafStageStore) Revalidate(ctx context.Context, tx *sql.Tx, j Job, plan 
 	if e != nil {
 		return e
 	}
-	if old.InputHash != now.InputHash || old.Config.Revision != now.Config.Revision || !reflect.DeepEqual(old.Extraction.Snapshot, now.Extraction.Snapshot) || !reflect.DeepEqual(old.ExtractCache, now.ExtractCache) || !reflect.DeepEqual(old.Extraction.Title, now.Extraction.Title) || !reflect.DeepEqual(old.Allowed, now.Allowed) {
+	if !reflect.DeepEqual(old.Fallback, now.Fallback) || old.InputHash != now.InputHash || old.Config.Revision != now.Config.Revision || !reflect.DeepEqual(old.Extraction.Snapshot, now.Extraction.Snapshot) || !reflect.DeepEqual(old.ExtractCache, now.ExtractCache) || !reflect.DeepEqual(old.Extraction.Title, now.Extraction.Title) || !reflect.DeepEqual(old.Allowed, now.Allowed) {
 		return ErrLeafChanged
 	}
 	if p.Cached != nil {
@@ -274,11 +292,7 @@ func (s LeafStageStore) Save(ctx context.Context, tx *sql.Tx, j Job, plan AIStag
 		return ErrJobInput
 	}
 	l := p.Snapshot
-	allowed := []aiproviders.LeafRole{}
-	for _, r := range l.Allowed {
-		allowed = append(allowed, aiproviders.LeafRole{ID: r.ID, Path: r.Path})
-	}
-	ids, e := ValidateLeafRoleIDs(out.Generation.Message.Content, allowed)
+	ids, reason, e := resolveLeafRoleResult(out.Generation.Message.Content, l.Allowed, l.Fallback)
 	if e != nil {
 		return e
 	}
@@ -292,7 +306,7 @@ func (s LeafStageStore) Save(ctx context.Context, tx *sql.Tx, j Job, plan AIStag
 	if e != nil {
 		return ErrSettingsStorage
 	}
-	_, e = tx.ExecContext(ctx, `INSERT INTO vacancy_role_results(id,candidate_id,snapshot_id,input_hash,tree_hash,prompt_version,config_hash,model_id,provider,role_ids,status,processed_at,duration_ms,input_tokens,output_tokens,cost_usd) VALUES(?,?,?,?,?,?,?,?,?,?,'success',?,?,?,?,?)`, id, l.Extraction.Title.CandidateID, l.Extraction.Snapshot.ID, l.InputHash, l.TreeHash, l.PromptHash, l.ConfigHash, out.Generation.Model, l.Config.Provider, string(roleIDs), time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), now-l.Started, input, output, cost)
+	_, e = tx.ExecContext(ctx, `INSERT INTO vacancy_role_results(id,candidate_id,snapshot_id,input_hash,tree_hash,prompt_version,config_hash,model_id,provider,role_ids,status,message,processed_at,duration_ms,input_tokens,output_tokens,cost_usd) VALUES(?,?,?,?,?,?,?,?,?,?,'success',?,?,?,?,?,?)`, id, l.Extraction.Title.CandidateID, l.Extraction.Snapshot.ID, l.InputHash, l.TreeHash, l.PromptHash, l.ConfigHash, out.Generation.Model, l.Config.Provider, string(roleIDs), reason, time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), now-l.Started, input, output, cost)
 	if e != nil {
 		return ErrSettingsStorage
 	}
