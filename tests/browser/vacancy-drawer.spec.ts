@@ -86,6 +86,7 @@ function record(id: number, title: string, assigned = [engineering], description
 type Data = VacancyDetail;
 type DetailResolver = (id: number) => Promise<Data | null> | Data | null;
 type FixtureOptions = {
+  origin?: string;
   records: Data[];
   detail?: DetailResolver;
   tasksFailure?: boolean;
@@ -177,7 +178,7 @@ async function fixture(page: Page, options: FixtureOptions) {
       return json(route, { error: 'Unexpected request ' + path }, 500);
     await route.abort('blockedbyclient');
   });
-  await page.goto('/vacancies');
+  await page.goto((options.origin ?? '') + '/vacancies');
   await page.addScriptTag({ content: script });
   await expect(page.getByRole('heading', { name: 'Вакансии компаний' })).toBeVisible();
 }
@@ -589,3 +590,78 @@ test('GO-486: ручной отклик открывает карточку HH �
   await dialog.getByRole('tab', {name:'Отклик', exact:true}).click();
   await expect(dialog.getByText('После отправки можно отметить отклик в CRM.', {exact:false})).toBeVisible();
 });
+
+for (const mode of ['empty', 'saved', 'failed'] as const) {
+  test('GO-487: отклик с письмом ' + mode, async ({ page }) => {
+    const origin = 'https://m-dev.startmobile.us';
+    const vacancy = record(862, 'CI отклик с письмом');
+    vacancy.url = 'https://hh.ru/vacancy/123456';
+    if (mode === 'saved') vacancy.coverLetterMd = '**Готовое письмо**';
+    const commands: unknown[] = [];
+    const dispatched: unknown[] = [];
+    let generations = 0;
+    let confirms = 0;
+    await page.exposeFunction('recordHHDispatch', (message: unknown) => dispatched.push(message));
+    await page.addInitScript(() => {
+      window.addEventListener('message', (event) => {
+        if (event.source !== window || event.origin !== location.origin) return;
+        if (event.data?.type === 'itmap:hh-extension:ping') {
+          window.postMessage({ type: 'itmap:hh-extension:pong', nonce: event.data.nonce, protocol: 1 }, location.origin);
+        }
+        if (event.data?.type === 'itmap:hh-extension:start-with-letter') {
+          void (window as Window & { recordHHDispatch: (message: unknown) => Promise<unknown> }).recordHHDispatch(event.data);
+          window.postMessage({ type: 'itmap:hh-extension:vacancy-opened', nonce: event.data.nonce, opened: true }, location.origin);
+        }
+      });
+    });
+    page.on('dialog', async (dialog) => {
+      confirms++;
+      await dialog.dismiss();
+    });
+    await fixture(page, { records: [vacancy], origin });
+    await page.route('**/api/profile/resumes?view=options', (route) =>
+      json(route, { primary: 1, items: [{ id: 1, name: 'CI Resume' }, { id: 2, name: 'CI Product Owner' }] }),
+    );
+    await page.route('**/api/vacancies/862/cover-letter', async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ resumeId: 2 });
+      expect(commands).toEqual([]);
+      generations++;
+      if (mode === 'failed') {
+        return route.fulfill({
+          contentType: 'application/x-ndjson',
+          body: JSON.stringify({ type: 'error', error: 'CI ошибка генерации' }) + '\n',
+        });
+      }
+      vacancy.coverLetterMd = '**Созданное письмо**';
+      return route.fulfill({
+        contentType: 'application/x-ndjson',
+        body: JSON.stringify({ type: 'done', letter: { coverLetterMd: vacancy.coverLetterMd } }) + '\n',
+      });
+    });
+    await page.route('**/api/vacancies/862/hh-command', (route) => {
+      commands.push(route.request().postDataJSON());
+      return json(route, { id: 'a'.repeat(32), hhVacancyId: '123456', status: 'prepared' });
+    });
+    await page.route('**/api/hh-application-commands/*/trace?*', (route) => route.fulfill({ status: 204 }));
+    const dialog = await open(page, vacancy.title);
+    await dialog.getByRole('tab', { name: 'Письмо' }).click();
+    await dialog.getByLabel('Резюме').selectOption('2');
+    const apply = dialog.getByRole('button', { name: 'Откликнуться на HH с письмом' });
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    if (mode === 'failed') {
+      await expect(dialog.getByText('CI ошибка генерации')).toBeVisible();
+      await expect(dialog.getByText('Готовое письмо не получено.')).toBeVisible();
+      expect(commands).toEqual([]);
+      expect(dispatched).toEqual([]);
+    } else {
+      await expect.poll(() => dispatched).toEqual([expect.objectContaining({
+        vacancyID: '123456', commandID: 'a'.repeat(32),
+        letter: mode === 'saved' ? 'Готовое письмо' : 'Созданное письмо',
+      })]);
+      expect(commands).toEqual([{ confirmed: true }]);
+    }
+    expect(generations).toBe(mode === 'saved' ? 0 : 1);
+    expect(confirms).toBe(0);
+  });
+}

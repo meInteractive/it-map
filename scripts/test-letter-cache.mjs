@@ -11,6 +11,7 @@ const label=n=>typeof n==='string'?n:Array.isArray(n)?n.map(label).join(''):n?.c
 const done=letter=>new Response(JSON.stringify({type:'progress',elapsedSeconds:180,model:'Synthetic'})+'\n'+JSON.stringify({type:'done',letter})+'\n',{headers:{'content-type':'application/x-ndjson'}});
 function Panel(){const q=ui.useApi('/api/vacancies/811');return q.data?h(ui.CoverLetter,{v:q.data.vacancy,ready:!q.loading&&!q.error}):null;}
 const mount=async()=>{await act(async()=>{root=create(h(Panel))});};
+const createLetter=async()=>{await act(async()=>root.root.findByProps({'aria-label':'Создать сопроводительное письмо'}).props.onClick());};
 const stop=async()=>{if(root)await act(async()=>root.unmount());root=undefined;};
 try{
  globalThis.fetch=async(url,o={})=>{
@@ -18,9 +19,11 @@ try{
   if(o.method==='POST'&&url.endsWith('/cover-letter')){postCount++;if(held)return held.promise;detail={...detail,coverLetterSubject:'Generated subject',coverLetterMd:'GENERATED PERSONAL'};return done(detail);}
   if(o.method==='PUT'){const {coverLetterSubject,coverLetterMd,coverLetterScope}=JSON.parse(o.body);detail={...detail,coverLetterSubject,coverLetterMd,coverLetterScope};return Response.json({ok:true});}
   if(o.method==='POST')return Response.json({ok:true});
+  if(url==='/api/profile/resumes?view=options')return Response.json({primary:1,items:[{id:1,name:'CI Resume'}]});
   getCount++;return Response.json({vacancy:detail});
  };
- await mount();assert.match(label(root.root),/GENERATED PERSONAL/);assert.equal(postCount,1);assert.equal(getCount,2);
+ await mount();assert.equal(postCount,0,'Opening an empty letter does not start generation');
+ await createLetter();assert.match(label(root.root),/GENERATED PERSONAL/);assert.equal(postCount,1);assert.equal(getCount,2);
  await act(async()=>ui.mutate('/api/vacancies/811','PUT',{coverLetterScope:'personal',coverLetterSubject:'Edited subject',coverLetterMd:'EDITED PERSONAL'}));
  assert.match(label(root.root),/Edited subject/);assert.match(label(root.root),/EDITED PERSONAL/);assert.doesNotMatch(label(root.root),/GENERATED PERSONAL/);assert.equal(postCount,1);
  await stop();await mount();assert.match(label(root.root),/EDITED PERSONAL/);assert.equal(postCount,1);assert.equal(getCount,3);
@@ -39,7 +42,8 @@ try{
  await stop();await mount();assert.equal(regenCalls,2,'Opening a saved letter does not regenerate');
  // Clearing the saved letter really removes the old text and permits one new generation.
  await act(async()=>ui.mutate('/api/vacancies/811','PUT',{coverLetterScope:'personal',coverLetterSubject:'',coverLetterMd:''}));
- assert.match(label(root.root),/GENERATED PERSONAL/);assert.doesNotMatch(label(root.root),/SHARED LETTER/);assert.equal(postCount,2);
+ assert.match(label(root.root),/Письмо пока не создано/);assert.equal(postCount,1);
+ await createLetter();assert.match(label(root.root),/GENERATED PERSONAL/);assert.doesNotMatch(label(root.root),/SHARED LETTER/);assert.equal(postCount,2);
  detail={...detail,coverLetterSubject:'Restored subject',coverLetterMd:'RESTORED LETTER'};
  await act(async()=>ui.mutate('/api/backup','POST',{}));
  assert.match(label(root.root),/RESTORED LETTER/);assert.doesNotMatch(label(root.root),/GENERATED PERSONAL/);assert.equal(postCount,2);

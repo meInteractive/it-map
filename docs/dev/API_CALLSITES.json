@@ -2855,7 +2855,7 @@
     {
       "id": "9484e93a1e681e23",
       "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
-      "line": 89,
+      "line": 102,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2871,7 +2871,7 @@
     {
       "id": "4bec497e5f819999",
       "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
-      "line": 99,
+      "line": 112,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",

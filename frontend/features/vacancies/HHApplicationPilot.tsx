@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mutate } from '../../api/client';
 import { checkHHExtensionConnection } from '../../lib/hh-extension';
-import { renderedClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
   hhExtensionStartApplication,
@@ -56,33 +55,47 @@ export function HHApplicationPilot({
 }: {
   id: number;
   href: string;
-  letter?: () => HTMLElement | null;
+  letter?: () => Promise<string | undefined>;
   disabled?: boolean;
 }) {
   const pending = useRef(false);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   if (typeof location === 'undefined' || location.origin !== hhExtensionDevOrigin) return null;
 
   async function prepare() {
     if (disabled || pending.current) return;
-    const confirmation = letter
-      ? 'Отправить отклик и готовое сопроводительное письмо из текущего аккаунта HH?'
-      : 'Отправить отклик без письма из текущего аккаунта HH? HH может отправить его сразу.';
-    if (!window.confirm(confirmation)) return;
+    if (
+      !letter &&
+      !window.confirm(
+        'Отправить отклик без письма из текущего аккаунта HH? HH может отправить его сразу.',
+      )
+    ) {
+      return;
+    }
     pending.current = true;
     setBusy(true);
     setMessage('');
     try {
-      const element = letter?.();
-      const plain = element ? renderedClipboard(element).plain : undefined;
-      if (letter && !isHHExtensionLetter(plain)) {
-        setMessage('Подготовьте письмо длиной до 20 000 символов.');
-        return;
-      }
       if (!(await checkHHExtensionConnection())) {
         setMessage(
           'Расширение HH не отвечает. Проверьте, что оно включено, и обновите вкладку IT Map.',
+        );
+        return;
+      }
+      if (!active.current) return;
+      const plain = letter ? await letter() : undefined;
+      if (!active.current) return;
+      if (letter && !isHHExtensionLetter(plain)) {
+        setMessage(
+          plain ? 'Подготовьте письмо длиной до 20 000 символов.' : 'Готовое письмо не получено.',
         );
         return;
       }
@@ -120,6 +133,7 @@ export function HHApplicationPilot({
         setMessage('Вакансия в команде не совпала с открытой карточкой.');
         return;
       }
+      if (!active.current) return;
       trace('handoff_sent');
       const result = await openVacancy(remoteID, command.id, plain);
       if (result !== 'opened') trace('handoff_' + result);
