@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 89,
+  "files": 90,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -2855,7 +2855,7 @@
     {
       "id": "9484e93a1e681e23",
       "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
-      "line": 74,
+      "line": 89,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2871,7 +2871,7 @@
     {
       "id": "4bec497e5f819999",
       "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
-      "line": 84,
+      "line": 99,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
