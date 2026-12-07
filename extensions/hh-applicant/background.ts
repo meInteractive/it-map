@@ -1,6 +1,8 @@
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import {
   hhExtensionDevOrigin,
+  hhExtensionPing,
+  hhExtensionProtocol,
   hhExtensionTrace,
   isHHTraceStage,
   hhExtensionApplicationResult,
@@ -140,6 +142,10 @@ async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
+  if (message?.type === hhExtensionPing) {
+    if (sender.origin === hhExtensionDevOrigin) respond(hhExtensionProtocol);
+    return;
+  }
   if (message?.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;

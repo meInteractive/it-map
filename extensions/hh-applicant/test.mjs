@@ -97,7 +97,15 @@ const page = {
 page.top = page;
 const nonce = 'f6341541-2df6-4700-be84-3d35718d5436';
 const data = { type: 'itmap:hh-extension:ping', nonce };
-vm.runInNewContext(bridge.outputFiles[0].text, { window: page, location: { origin }, chrome: { runtime: { onMessage: { addListener() {} } } } });
+let bridgeActive = true;
+vm.runInNewContext(bridge.outputFiles[0].text, {
+  window: page, location: { origin },
+  chrome: { runtime: { onMessage: { addListener() {} }, async sendMessage(message) {
+    assert.equal(message.type, data.type);
+    if (!bridgeActive) throw new Error('Extension context invalidated');
+    return 1;
+  } } },
+});
 receive({ origin: 'https://elsewhere.test', source: page, data });
 receive({ origin, source: {}, data });
 receive({ origin, source: page, data: { ...data, nonce: '' } });
@@ -106,7 +114,13 @@ page.top = {};
 receive({ origin, source: page, data });
 assert.equal(replies.length, 0);
 page.top = page;
+bridgeActive = false;
 receive({ origin, source: page, data });
+await new Promise(setImmediate);
+assert.equal(replies.length, 0);
+bridgeActive = true;
+receive({ origin, source: page, data });
+await new Promise(setImmediate);
 assert.equal(JSON.stringify(replies), JSON.stringify([
   { data: { type: 'itmap:hh-extension:pong', nonce, protocol: 1 }, target: origin },
 ]));

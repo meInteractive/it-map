@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { mutate } from '../../api/client';
+import { checkHHExtensionConnection } from '../../lib/hh-extension';
 import { renderedClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
@@ -71,6 +72,12 @@ export function HHApplicationPilot({
         setMessage('Подготовьте письмо длиной до 20 000 символов.');
         return;
       }
+      if (!(await checkHHExtensionConnection())) {
+        setMessage(
+          'Расширение HH не отвечает. Проверьте, что оно включено, и обновите вкладку IT Map.',
+        );
+        return;
+      }
       const command = await mutate<{ id: string; hhVacancyId: string; status: string }>(
         '/api/vacancies/' + id + '/hh-command',
         'POST',
@@ -112,7 +119,7 @@ export function HHApplicationPilot({
         opened
           ? plain
             ? 'Вакансия открыта. Расширение попробует откликнуться и приложить письмо после подтверждения HH. Проверьте результат на HH.'
-            : 'Вакансия открыта. Расширение нажмёт кнопку, если распознает вход соискателя. Проверьте результат на HH.'
+            : 'Вакансия открыта. Расширение попробует нажать доступную кнопку отклика. Проверьте результат на HH.'
           : 'Расширение не подтвердило открытие. Проверьте результат на HH и версию расширения перед повтором.',
       );
     } catch {

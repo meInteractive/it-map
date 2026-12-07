@@ -123,10 +123,19 @@ window.addEventListener('message', (event) => {
   }
   if (event.data.type !== hhExtensionPing) return;
 
-  // Ответ нужен только для диагностики наличия расширения.
-  window.postMessage({
-    type: hhExtensionPong,
-    nonce: event.data.nonce,
-    protocol: hhExtensionProtocol,
-  }, hhExtensionDevOrigin);
+  // После обновления расширения старый скрипт может остаться во вкладке.
+  async function replyToPing() {
+    try {
+      const protocol = await chrome.runtime.sendMessage({ type: hhExtensionPing });
+      if (protocol !== hhExtensionProtocol) return;
+      window.postMessage({
+        type: hhExtensionPong,
+        nonce: event.data.nonce,
+        protocol,
+      }, hhExtensionDevOrigin);
+    } catch {
+      // Контекст расширения мог исчезнуть до ответа фонового процесса.
+    }
+  }
+  void replyToPing();
 });
