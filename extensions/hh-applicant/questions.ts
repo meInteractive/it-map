@@ -84,8 +84,6 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     radio: scope.querySelectorAll('input[type="radio"],[role="radio"]').length,
     textareas: scope.querySelectorAll('textarea').length,
     selects: scope.querySelectorAll('select,[role="combobox"]').length });
-  const requiresPersonalConfirmation = (prompt: string) =>
-    /настоящим подтверждаю|подтверждаю достоверность|даю согласие|соглашаюсь на обработку/i.test(prompt);
   const choices = new Map<string, HTMLInputElement[]>();
   for (const option of scope.querySelectorAll<HTMLInputElement>('input[type="radio"][name],input[type="checkbox"][name]')) {
     const key = option.type + ':' + option.name;
@@ -126,11 +124,6 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
       trace('choice_prompt_missing', { options: options.length });
       continue;
     }
-    if (requiresPersonalConfirmation(prompt)) {
-      manual = true;
-      trace('personal_confirmation', { options: options.length });
-      continue;
-    }
     if (binary) handledCheckboxes += options.length;
     const selectable = names.map((name) => selectableNames.includes(name) ? name : '');
     fields.push({ field: first, options, names, selectable,
@@ -146,10 +139,7 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     const label = controlLabel(field);
     const question = label && !genericLabel(label) ? label : precedingPrompt(field);
     if (!question) trace('text_prompt_missing', { control: field.tagName.toLowerCase() });
-    else if (requiresPersonalConfirmation(question)) {
-      manual = true;
-      trace('personal_confirmation');
-    } else if (!/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
+    else if (!/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
   }
   fields.sort((a, b) => a.field.compareDocumentPosition(b.field) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   if (fields.some(({ question }) => question.length > 1200)) return unavailable('question_too_long');

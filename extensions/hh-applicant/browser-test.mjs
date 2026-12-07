@@ -295,7 +295,14 @@ try {
     <footer><textarea>private-footer</textarea></footer>
   </main>`);
   const manual = await questionPage.evaluate(questionnaire, '506');
-  assert.deepEqual(manual, { questions: [], filled: 0, manual: true });
+  assert.deepEqual(manual.questions, [
+    'Настоящим подтверждаю достоверность сведений.\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]',
+  ]);
+  const confirmationWithoutEvidence = await questionPage.evaluate(
+    ({ fn, questions }) => (0, eval)('(' + fn + ')')('506', questions, [{ index: 0, answer: '', needsReview: true }]),
+    { fn: questionnaire.toString(), questions: manual.questions },
+  );
+  assert.equal(confirmationWithoutEvidence.filled, 0);
   assert.equal(await questionPage.locator('input:checked').count(), 0);
   const snapshotBundle = await build({
     entryPoints: [new URL('./questionnaire-snapshot.ts', import.meta.url).pathname],
