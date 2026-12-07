@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import type { VacancyDetail } from '../../../shared/contracts';
 import { ErrorText, Icon } from '../../components/Common';
 import { Markdown } from '../../components/Markdown';
@@ -114,8 +116,11 @@ export default function CoverLetter({
   const canGenerate = ready && !state.running && (!admin || promptLength <= customPromptLimit);
   function generate() {
     if (!canGenerate) return;
-    void generateLetter(v.id, {
-      regenerate: !!v.coverLetterSubject?.trim() && !!v.coverLetterMd?.trim(),
+    void requestLetter(!!v.coverLetterSubject?.trim() && !!v.coverLetterMd?.trim());
+  }
+  function requestLetter(regenerate = false) {
+    return generateLetter(v.id, {
+      regenerate,
       resumeId: resume.id,
       customPrompt: admin ? customPrompt.trim() : '',
     });
@@ -124,6 +129,28 @@ export default function CoverLetter({
   const letter = v;
   const subject = useRef<HTMLDivElement>(null),
     text = useRef<HTMLDivElement>(null);
+  const hasLetter = !!letter.coverLetterMd?.trim();
+  async function letterForHH() {
+    if (hasLetter) return text.current ? renderedClipboard(text.current).plain : undefined;
+    const markdown = await requestLetter();
+    if (!markdown?.trim() || !active.current) return;
+
+    // Письмо уже сохранено. Преобразуем Markdown тем же способом, что и в карточке,
+    // не дожидаясь отдельного обновления данных вакансии.
+    const preview = document.createElement('div');
+    preview.setAttribute('aria-hidden', 'true');
+    preview.style.position = 'fixed';
+    preview.style.left = '-10000px';
+    document.body.append(preview);
+    const root = createRoot(preview);
+    try {
+      flushSync(() => root.render(<Markdown value={markdown} />));
+      return renderedClipboard(preview).plain;
+    } finally {
+      root.unmount();
+      preview.remove();
+    }
+  }
   return (
     <section className="cover-letter">
       {resume.control}
@@ -142,12 +169,12 @@ export default function CoverLetter({
       )}
       <div className="cover-letter-actions">
         {sourceAction}
-        {hhHref && !v.archived && !!letter.coverLetterMd?.trim() && (
+        {hhHref && !v.archived && (
           <HHApplicationPilot
             id={v.id}
             href={hhHref}
-            letter={() => text.current}
-            disabled={!ready || state.running}
+            letter={letterForHH}
+            disabled={!ready || state.running || (!hasLetter && !canGenerate)}
           />
         )}
         <button
