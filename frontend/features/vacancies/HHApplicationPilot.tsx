@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { mutate } from '../../api/client';
+import { checkHHExtensionConnection } from '../../lib/hh-extension';
 import { renderedClipboard } from '../../lib/clipboard';
 import {
   hhExtensionDevOrigin,
@@ -11,13 +12,15 @@ import {
   isHHVacancyID,
 } from '../../../shared/hh-extension-protocol';
 
-function openVacancy(vacancyID: string, commandID: string, letter?: string): Promise<boolean> {
+type OpenResult = 'opened' | 'runtime_unavailable' | 'open_failed' | 'no_ack';
+
+function openVacancy(vacancyID: string, commandID: string, letter?: string): Promise<OpenResult> {
   const nonce = crypto.randomUUID();
   return new Promise((resolve) => {
-    function finish(opened: boolean) {
+    function finish(result: OpenResult) {
       window.clearTimeout(timeout);
       window.removeEventListener('message', receive);
-      resolve(opened);
+      resolve(result);
     }
     function receive(event: MessageEvent) {
       if (
@@ -26,9 +29,15 @@ function openVacancy(vacancyID: string, commandID: string, letter?: string): Pro
         event.data?.type === hhExtensionVacancyOpened &&
         event.data.nonce === nonce
       )
-        finish(event.data.opened === true);
+        finish(
+          event.data.opened === true
+            ? 'opened'
+            : event.data.runtimeUnavailable === true
+              ? 'runtime_unavailable'
+              : 'open_failed',
+        );
     }
-    const timeout = window.setTimeout(() => finish(false), 10000);
+    const timeout = window.setTimeout(() => finish('no_ack'), 10000);
     window.addEventListener('message', receive);
     window.postMessage(
       letter
@@ -71,6 +80,12 @@ export function HHApplicationPilot({
         setMessage('Подготовьте письмо длиной до 20 000 символов.');
         return;
       }
+      if (!(await checkHHExtensionConnection())) {
+        setMessage(
+          'Расширение HH не отвечает. Проверьте, что оно включено, и обновите вкладку IT Map.',
+        );
+        return;
+      }
       const command = await mutate<{ id: string; hhVacancyId: string; status: string }>(
         '/api/vacancies/' + id + '/hh-command',
         'POST',
@@ -106,14 +121,18 @@ export function HHApplicationPilot({
         return;
       }
       trace('handoff_sent');
-      const opened = await openVacancy(remoteID, command.id, plain);
-      if (!opened) trace('handoff_no_ack');
+      const result = await openVacancy(remoteID, command.id, plain);
+      if (result !== 'opened') trace('handoff_' + result);
       setMessage(
-        opened
+        result === 'opened'
           ? plain
             ? 'Вакансия открыта. Расширение попробует откликнуться и приложить письмо после подтверждения HH. Проверьте результат на HH.'
-            : 'Вакансия открыта. Расширение нажмёт кнопку, если распознает вход соискателя. Проверьте результат на HH.'
-          : 'Расширение не подтвердило открытие. Проверьте результат на HH и версию расширения перед повтором.',
+            : 'Вакансия открыта. Расширение попробует нажать доступную кнопку отклика. Проверьте результат на HH.'
+          : result === 'runtime_unavailable'
+            ? 'Фоновый процесс расширения недоступен. Проверьте расширение и обновите вкладку IT Map.'
+            : result === 'open_failed'
+              ? 'Расширение ответило, что не смогло открыть вкладку HH. Проверьте состояние Chrome перед повтором.'
+              : 'Расширение не подтвердило открытие. Проверьте результат на HH и версию расширения перед повтором.',
       );
     } catch {
       setMessage('Не удалось подготовить команду отклика.');

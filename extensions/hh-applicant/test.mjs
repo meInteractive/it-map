@@ -97,7 +97,15 @@ const page = {
 page.top = page;
 const nonce = 'f6341541-2df6-4700-be84-3d35718d5436';
 const data = { type: 'itmap:hh-extension:ping', nonce };
-vm.runInNewContext(bridge.outputFiles[0].text, { window: page, location: { origin }, chrome: { runtime: { onMessage: { addListener() {} } } } });
+let bridgeActive = true;
+vm.runInNewContext(bridge.outputFiles[0].text, {
+  window: page, location: { origin },
+  chrome: { runtime: { onMessage: { addListener() {} }, async sendMessage(message) {
+    assert.equal(message.type, data.type);
+    if (!bridgeActive) throw new Error('Extension context invalidated');
+    return 1;
+  } } },
+});
 receive({ origin: 'https://elsewhere.test', source: page, data });
 receive({ origin, source: {}, data });
 receive({ origin, source: page, data: { ...data, nonce: '' } });
@@ -106,7 +114,13 @@ page.top = {};
 receive({ origin, source: page, data });
 assert.equal(replies.length, 0);
 page.top = page;
+bridgeActive = false;
 receive({ origin, source: page, data });
+await new Promise(setImmediate);
+assert.equal(replies.length, 0);
+bridgeActive = true;
+receive({ origin, source: page, data });
+await new Promise(setImmediate);
 assert.equal(JSON.stringify(replies), JSON.stringify([
   { data: { type: 'itmap:hh-extension:pong', nonce, protocol: 1 }, target: origin },
 ]));
@@ -121,9 +135,15 @@ let handle;
 const tabs = [];
 const outcomes = [];
 const stored = {};
+const workerStages = [];
+let failure;
+const closedTabs = [];
 const session = {
   async get(key) { return { [key]: stored[key] }; },
-  async set(values) { Object.assign(stored, values); },
+  async set(values) {
+    if (failure === 'store') throw new Error('Storage unavailable');
+    Object.assign(stored, values);
+  },
   async remove(key) { delete stored[key]; },
 };
 vm.runInNewContext(background.outputFiles[0].text, {
@@ -131,9 +151,21 @@ vm.runInNewContext(background.outputFiles[0].text, {
   chrome: {
     runtime: { onMessage: { addListener(listener) { handle = listener; } } },
     tabs: {
-      async create({ url }) { tabs.push(url); return { id: 8 }; },
-      async update(id, { url }) { assert.equal(id, 8); tabs.push(url); },
-      async sendMessage() { return true; },
+      async create({ url }) {
+        if (failure === 'create') throw new Error('Tab creation unavailable');
+        tabs.push(url);
+        return { id: 8 };
+      },
+      async update(id, { url }) {
+        assert.equal(id, 8);
+        if (failure === 'navigate') throw new Error('Tab navigation unavailable');
+        tabs.push(url);
+      },
+      async remove(id) { closedTabs.push(id); },
+      async sendMessage(_id, message) {
+        if (message.stage) workerStages.push(message.stage);
+        return true;
+      },
       onRemoved: { addListener() {} },
     },
     storage: { session },
@@ -254,18 +286,45 @@ assert.equal(inspectVacancy('123', false, true), 'clicked');
 assert.equal(applicationClicks, 1);
 
 const deliveries = [];
+let runtimeAvailable = true;
 const start = {
   ...open, type: 'itmap:hh-extension:start-application', nonce, commandID: 'a'.repeat(32),
 };
 vm.runInNewContext(bridge.outputFiles[0].text, {
   window: page, location: { origin }, console, URLSearchParams,
-  fetch: async () => ({ status: 204 }),
-  chrome: { runtime: { getManifest: () => ({ version: '0.5.3' }), onMessage: { addListener() {} }, async sendMessage(message) { deliveries.push(message); return true; } } },
+  fetch() { throw new Error('Trace transport failed'); },
+  chrome: { runtime: {
+    getManifest() { throw new Error('Version unavailable'); },
+    onMessage: { addListener() {} },
+    sendMessage(message) {
+      if (!runtimeAvailable) throw new Error('Extension context invalidated');
+      deliveries.push(message);
+      return Promise.resolve(true);
+    },
+  } },
 });
 receive({ origin, source: page, data: start });
 await new Promise(setImmediate);
 assert.equal(JSON.stringify(deliveries), JSON.stringify([{ type: start.type, vacancyID: '123', commandID: start.commandID }]));
+assert.equal(replies.at(-1).data.opened, true);
+runtimeAvailable = false;
+receive({ origin, source: page, data: start });
+await new Promise(setImmediate);
+assert.equal(replies.at(-1).data.opened, false);
+assert.equal(replies.at(-1).data.runtimeUnavailable, true);
+assert.equal(deliveries.length, 1);
 assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolve)), true);
 assert.equal((await new Promise((resolve) => handle(take, destination, resolve))).apply, true);
 assert.equal(await new Promise((resolve) => handle(take, destination, resolve)), null);
 console.log('HH pilot: confirmed basic application claim and guarded button click passed');
+
+for (const [step, stage] of [
+  ['create', 'worker_tab_create_failed'],
+  ['store', 'worker_draft_store_failed'],
+  ['navigate', 'worker_tab_navigate_failed'],
+]) {
+  failure = step;
+  assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolve)), false);
+  assert.deepEqual(workerStages.slice(-2), ['worker_received', stage]);
+}
+assert.deepEqual(closedTabs, [8, 8]);

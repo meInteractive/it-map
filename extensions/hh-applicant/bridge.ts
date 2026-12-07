@@ -34,7 +34,12 @@ declare const chrome: {
 
 function trace(commandID: string, stage: string, mode?: 'with_letter' | 'without_letter') {
   console.info('[IT Map HH]', commandID, stage);
-  const query = new URLSearchParams({ stage, version: chrome.runtime.getManifest().version });
+  const query = new URLSearchParams({ stage });
+  try {
+    query.set('version', chrome.runtime.getManifest().version);
+  } catch {
+    // Событие остаётся полезным даже при недоступном контексте расширения.
+  }
   if (mode) query.set('mode', mode);
   void fetch('/api/hh-application-commands/' + commandID + '/trace?' + query, {
     method: 'POST', credentials: 'same-origin', keepalive: true,
@@ -92,17 +97,31 @@ window.addEventListener('message', (event) => {
     (type === hhExtensionStartApplication || (type === hhExtensionStartWithLetter && isHHExtensionLetter(letter)))
   ) {
     const nonce = event.data.nonce;
-    trace(commandID, "bridge_received", type === hhExtensionStartWithLetter ? "with_letter" : "without_letter");
-    void chrome.runtime.sendMessage({ type, vacancyID, commandID, ...(type === hhExtensionStartWithLetter ? { letter } : {}) }).then(
-      (opened) => {
-        trace(commandID, opened === true ? 'tab_opened' : 'tab_open_failed');
-        window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: opened === true }, hhExtensionDevOrigin);
-      },
-      () => {
-        trace(commandID, 'tab_open_failed');
-        window.postMessage({ type: hhExtensionVacancyOpened, nonce, opened: false }, hhExtensionDevOrigin);
-      },
-    );
+    const mode = type === hhExtensionStartWithLetter ? 'with_letter' : 'without_letter';
+    async function startApplication(id: string) {
+      recordHandoff(id, 'bridge_received');
+      let opened = false;
+      let runtimeUnavailable = false;
+      try {
+        opened = await chrome.runtime.sendMessage({
+          type, vacancyID, commandID: id, ...(mode === 'with_letter' ? { letter } : {}),
+        }) === true;
+      } catch {
+        runtimeUnavailable = true;
+      }
+      window.postMessage({
+        type: hhExtensionVacancyOpened, nonce, opened, runtimeUnavailable,
+      }, hhExtensionDevOrigin);
+      recordHandoff(id, opened ? 'tab_opened' : 'tab_open_failed');
+    }
+    function recordHandoff(id: string, stage: string) {
+      try {
+        trace(id, stage, mode);
+      } catch {
+        // Ошибка сбора диагностики не должна останавливать отклик.
+      }
+    }
+    void startApplication(commandID);
     return;
   }
   if (
@@ -123,10 +142,19 @@ window.addEventListener('message', (event) => {
   }
   if (event.data.type !== hhExtensionPing) return;
 
-  // Ответ нужен только для диагностики наличия расширения.
-  window.postMessage({
-    type: hhExtensionPong,
-    nonce: event.data.nonce,
-    protocol: hhExtensionProtocol,
-  }, hhExtensionDevOrigin);
+  // После обновления расширения старый скрипт может остаться во вкладке.
+  async function replyToPing() {
+    try {
+      const protocol = await chrome.runtime.sendMessage({ type: hhExtensionPing });
+      if (protocol !== hhExtensionProtocol) return;
+      window.postMessage({
+        type: hhExtensionPong,
+        nonce: event.data.nonce,
+        protocol,
+      }, hhExtensionDevOrigin);
+    } catch {
+      // Контекст расширения мог исчезнуть до ответа фонового процесса.
+    }
+  }
+  void replyToPing();
 });

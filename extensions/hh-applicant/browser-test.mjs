@@ -299,6 +299,7 @@ try {
   assert.match(snapshot, /type="checkbox"/);
   assert.match(snapshot, /name="letter"/);
   assert.doesNotMatch(snapshot, /private-|<header|<footer|https:\/\//);
+  assert.ok(traces.some(([stage]) => stage === 'worker_received'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);

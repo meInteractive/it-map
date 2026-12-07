@@ -16,6 +16,8 @@ var hhTraceVersion = regexp.MustCompile(`^[0-9]{1,5}(\.[0-9]{1,5}){1,3}$`)
 
 var hhTraceStages = map[string]bool{
 	"prepared": true, "already_reserved": true, "handoff_sent": true, "handoff_no_ack": true,
+	"handoff_runtime_unavailable": true, "handoff_open_failed": true, "worker_received": true,
+	"worker_tab_create_failed": true, "worker_draft_store_failed": true, "worker_tab_navigate_failed": true,
 	"bridge_received": true, "tab_opened": true, "tab_open_failed": true, "hh_script_ready": true,
 	"profile_unverified": true, "login_required": true, "challenge": true, "button_missing": true,
 	"already_delivered": true, "ready_to_click": true, "claim_accepted": true, "claim_denied": true,

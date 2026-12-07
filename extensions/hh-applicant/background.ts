@@ -1,6 +1,8 @@
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import {
   hhExtensionDevOrigin,
+  hhExtensionPing,
+  hhExtensionProtocol,
   hhExtensionTrace,
   isHHTraceStage,
   hhExtensionApplicationResult,
@@ -56,20 +58,44 @@ chrome.tabs.onRemoved.addListener((id) => {
   void Promise.allSettled([chrome.storage.session.remove(keyForTab(id)), chrome.storage.session.remove(receiptKey(id))]);
 });
 
-async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply' | 'sendLetter'>, receipt?: Pick<Receipt, 'commandID' | 'source'>) {
-  const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-  if (tab.id == null) return false;
-  const key = keyForTab(tab.id);
+async function reportOpenStage(vacancy: string, receipt: Pick<Receipt, 'commandID' | 'source'>, stage: string) {
   try {
+    await chrome.tabs.sendMessage(receipt.source, {
+      type: hhExtensionTrace, vacancyID: vacancy, commandID: receipt.commandID, stage,
+    }, { frameId: 0 });
+  } catch {
+    // Исходная вкладка могла закрыться. Диагностика не влияет на открытие HH.
+  }
+}
+
+async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply' | 'sendLetter'>, receipt?: Pick<Receipt, 'commandID' | 'source'>) {
+  if (receipt) void reportOpenStage(id, receipt, 'worker_received');
+  let failureStage = 'worker_tab_create_failed';
+  let tabID: number | undefined;
+  try {
+    tabID = (await chrome.tabs.create({ url: 'about:blank', active: false })).id;
+    if (tabID == null) {
+      if (receipt) void reportOpenStage(id, receipt, failureStage);
+      return false;
+    }
+    failureStage = 'worker_draft_store_failed';
     const expiresAt = Date.now() + 5 * 60_000;
     await chrome.storage.session.set({
-      [key]: { vacancyID: id, ...draft, expiresAt },
-      ...(receipt ? { [receiptKey(tab.id)]: { vacancyID: id, ...receipt, expiresAt } } : {}),
+      [keyForTab(tabID)]: { vacancyID: id, ...draft, expiresAt },
+      ...(receipt ? { [receiptKey(tabID)]: { vacancyID: id, ...receipt, expiresAt } } : {}),
     });
-    await chrome.tabs.update(tab.id, { url: 'https://hh.ru/vacancy/' + id, active: true });
+    failureStage = 'worker_tab_navigate_failed';
+    await chrome.tabs.update(tabID, { url: 'https://hh.ru/vacancy/' + id, active: true });
     return true;
   } catch {
-    await Promise.allSettled([chrome.storage.session.remove(key), chrome.storage.session.remove(receiptKey(tab.id)), chrome.tabs.remove(tab.id)]);
+    if (receipt) void reportOpenStage(id, receipt, failureStage);
+    if (tabID != null) {
+      await Promise.allSettled([
+        chrome.storage.session.remove(keyForTab(tabID)),
+        chrome.storage.session.remove(receiptKey(tabID)),
+        chrome.tabs.remove(tabID),
+      ]);
+    }
     return false;
   }
 }
@@ -140,6 +166,10 @@ async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
+  if (message?.type === hhExtensionPing) {
+    if (sender.origin === hhExtensionDevOrigin) respond(hhExtensionProtocol);
+    return;
+  }
   if (message?.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;
