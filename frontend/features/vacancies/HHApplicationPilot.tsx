@@ -122,7 +122,7 @@ export function HHApplicationPilot({
       }
       trace('handoff_sent');
       const result = await openVacancy(remoteID, command.id, plain);
-      if (result === 'no_ack') trace('handoff_no_ack');
+      if (result !== 'opened') trace('handoff_' + result);
       setMessage(
         result === 'opened'
           ? plain

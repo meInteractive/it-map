@@ -135,9 +135,15 @@ let handle;
 const tabs = [];
 const outcomes = [];
 const stored = {};
+const workerStages = [];
+let failure;
+const closedTabs = [];
 const session = {
   async get(key) { return { [key]: stored[key] }; },
-  async set(values) { Object.assign(stored, values); },
+  async set(values) {
+    if (failure === 'store') throw new Error('Storage unavailable');
+    Object.assign(stored, values);
+  },
   async remove(key) { delete stored[key]; },
 };
 vm.runInNewContext(background.outputFiles[0].text, {
@@ -145,9 +151,21 @@ vm.runInNewContext(background.outputFiles[0].text, {
   chrome: {
     runtime: { onMessage: { addListener(listener) { handle = listener; } } },
     tabs: {
-      async create({ url }) { tabs.push(url); return { id: 8 }; },
-      async update(id, { url }) { assert.equal(id, 8); tabs.push(url); },
-      async sendMessage() { return true; },
+      async create({ url }) {
+        if (failure === 'create') throw new Error('Tab creation unavailable');
+        tabs.push(url);
+        return { id: 8 };
+      },
+      async update(id, { url }) {
+        assert.equal(id, 8);
+        if (failure === 'navigate') throw new Error('Tab navigation unavailable');
+        tabs.push(url);
+      },
+      async remove(id) { closedTabs.push(id); },
+      async sendMessage(_id, message) {
+        if (message.stage) workerStages.push(message.stage);
+        return true;
+      },
       onRemoved: { addListener() {} },
     },
     storage: { session },
@@ -299,3 +317,14 @@ assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolv
 assert.equal((await new Promise((resolve) => handle(take, destination, resolve))).apply, true);
 assert.equal(await new Promise((resolve) => handle(take, destination, resolve)), null);
 console.log('HH pilot: confirmed basic application claim and guarded button click passed');
+
+for (const [step, stage] of [
+  ['create', 'worker_tab_create_failed'],
+  ['store', 'worker_draft_store_failed'],
+  ['navigate', 'worker_tab_navigate_failed'],
+]) {
+  failure = step;
+  assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolve)), false);
+  assert.deepEqual(workerStages.slice(-2), ['worker_received', stage]);
+}
+assert.deepEqual(closedTabs, [8, 8]);
