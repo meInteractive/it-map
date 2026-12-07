@@ -306,6 +306,56 @@ try {
   assert.match(snapshot, /type="checkbox"/);
   assert.match(snapshot, /name="letter"/);
   assert.doesNotMatch(snapshot, /private-|<header|<footer|https:\/\//);
+  await questionPage.setContent(`<form>
+    <h2>Ответьте на вопросы</h2>
+    <input type="hidden" name="technical">
+    <div>
+      <div><div>Укажите ожидаемую зарплату.</div></div>
+      <div></div>
+      <div><div><div><textarea aria-labelledby="salary-label"></textarea><div>Писать тут</div>
+        <label id="salary-label">Писать тут</label></div></div></div>
+    </div>
+    <div>
+      <div><div>Вам подходит гибридный график?<br>Два дня в офисе.</div></div>
+      <div></div>
+      <div>
+        <label><span><input type="checkbox" name="office"></span><span>Да</span></label>
+        <label><span><input type="checkbox" name="office"></span><span>Нет</span></label>
+      </div>
+    </div>
+    <div>
+      <div><div>Подходит ли вам работа в Москве?</div></div>
+      <div></div>
+      <div>
+        <label><input type="radio" name="city">Да</label>
+        <label><input type="radio" name="city">Нет</label>
+        <label><input type="radio" name="city">Свой вариант</label>
+        <label><input type="radio" name="city">Свой вариант</label>
+      </div>
+      <textarea hidden></textarea>
+    </div>
+    <h2>Резюме для отклика</h2>
+    <textarea name="letter" aria-label="Сопроводительное письмо"></textarea>
+    <button type="submit">Откликнуться</button>
+  </form>`);
+  const threeQuestions = await questionPage.evaluate(questionnaire, '506');
+  assert.deepEqual(threeQuestions.questions, [
+    'Укажите ожидаемую зарплату.',
+    'Вам подходит гибридный график? Два дня в офисе.\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]',
+    'Подходит ли вам работа в Москве?\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]',
+  ]);
+  const answerThree = (answers) => questionPage.evaluate(
+    ({ fn, questions, answers }) => (0, eval)('(' + fn + ')')('506', questions, answers),
+    { fn: questionnaire.toString(), questions: threeQuestions.questions, answers },
+  );
+  assert.equal((await answerThree([{ index: 2, answer: 'Свой вариант', needsReview: false }])).filled, 0);
+  assert.equal((await answerThree([
+    { index: 0, answer: '200000', needsReview: false },
+    { index: 1, answer: 'Да', needsReview: false },
+    { index: 2, answer: 'Нет', needsReview: false },
+  ])).filled, 3);
+  assert.deepEqual(await questionPage.locator('input:checked').evaluateAll((fields) => fields.map((field) => field.labels[0].textContent)), ['Да', 'Нет']);
+  assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), '');
   assert.ok(traces.some(([stage]) => stage === 'worker_received'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
   const [worker] = context.serviceWorkers();
