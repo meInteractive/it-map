@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -123,6 +123,32 @@ try {
   }
 
   assert.equal((await request('itmap:hh-extension:ping')).protocol, 1);
+
+  const connectionBundle = await build({
+    entryPoints: ['frontend/lib/hh-extension.ts'],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'hhConnection',
+  });
+  await page.addScriptTag({ content: connectionBundle.outputFiles[0].text });
+  const recovered = await page.evaluate(async () => {
+    let replies = 0;
+    function dropFirstReply(event) {
+      if (event.data?.type === 'itmap:hh-extension:pong' && ++replies === 1) {
+        event.stopImmediatePropagation();
+      }
+    }
+    window.addEventListener('message', dropFirstReply, true);
+    try {
+      const result = await hhConnection.checkHHExtensionConnection();
+      return { result, replies };
+    } finally {
+      window.removeEventListener('message', dropFirstReply, true);
+    }
+  });
+  assert.deepEqual(recovered, { result: 'connected', replies: 2 });
+
   for (const vacancyID of ['999', '998']) {
     const opened = context.waitForEvent('page');
     const denied = vacancyID === '999'
@@ -395,6 +421,21 @@ try {
   await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Заполнено 1 из 1'));
   assert.equal(await questionPage.locator('textarea').inputValue(), 'Хочу улучшать онбординг.');
   assert.equal(await popup.locator('#focus-apply').count(), 0);
+  const [download] = await Promise.all([
+    popup.waitForEvent('download'),
+    popup.locator('#download-diagnostics').click(),
+  ]);
+  assert.equal(download.suggestedFilename(), 'itmap-hh-diagnostics.json');
+  const rawReport = await readFile(await download.path(), 'utf8');
+  const report = JSON.parse(rawReport);
+  assert.equal(report.extensionVersion, version);
+  assert.ok(report.itmapTabs.includes('connected'));
+  assert.ok(report.events.some(({ stage }) => stage === 'worker_ping_received'));
+  assert.ok(report.events.some(({ stage, commandId }) => stage === 'worker_received' && commandId === commandID));
+  assert.ok(report.events.every((event) => Object.keys(event).every((key) =>
+    ['at', 'version', 'stage', 'commandId'].includes(key))));
+  assert.ok(!rawReport.includes('hh.ru') && !rawReport.includes('Хочу улучшать онбординг'));
+
   console.log('Chromium: connection, denied claim, single basic click and automatic letter fill passed');
 } finally {
   await context?.close();

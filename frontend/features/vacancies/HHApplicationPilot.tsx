@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { mutate } from '../../api/client';
-import { checkHHExtensionConnection } from '../../lib/hh-extension';
+import { checkHHExtensionConnection, hhExtensionConnectionErrors } from '../../lib/hh-extension';
 import {
   hhExtensionDevOrigin,
   hhExtensionStartApplication,
@@ -84,13 +84,12 @@ export function HHApplicationPilot({
     setBusy(true);
     setMessage('');
     try {
-      if (!(await checkHHExtensionConnection())) {
-        setMessage(
-          'Расширение HH не отвечает. Проверьте, что оно включено, и обновите вкладку IT Map.',
-        );
+      const connection = await checkHHExtensionConnection();
+      if (!active.current) return;
+      if (connection !== 'connected') {
+        setMessage(hhExtensionConnectionErrors[connection]);
         return;
       }
-      if (!active.current) return;
       const plain = letter ? await letter() : undefined;
       if (!active.current) return;
       if (letter && !isHHExtensionLetter(plain)) {

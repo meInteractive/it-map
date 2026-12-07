@@ -17,6 +17,7 @@ import {
   isHHExtensionLetter,
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
+import { diagnosticsKey, type DiagnosticEvent } from './diagnostics';
 import { vacancyID } from './vacancy';
 
 type Draft = { vacancyID: string; letter?: string; apply?: true; sendLetter?: true; expiresAt: number };
@@ -32,6 +33,10 @@ declare const chrome: {
     onRemoved: { addListener(listener: (id: number) => void): void };
   };
   storage: {
+    local: {
+      get(key: string): Promise<Record<string, DiagnosticEvent[] | undefined>>;
+      set(value: Record<string, DiagnosticEvent[]>): Promise<void>;
+    };
     session: {
       get(key: string): Promise<Record<string, Stored | undefined>>;
       set(value: Record<string, Stored>): Promise<void>;
@@ -39,11 +44,12 @@ declare const chrome: {
     };
   };
   runtime: {
+    getManifest(): { version: string };
     onMessage: {
       addListener(listener: (
         message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown } | null,
         sender: { origin?: string; url?: string; frameId?: number; tab?: { id?: number } },
-        respond: (result: boolean | Draft | null) => void,
+        respond: (result: boolean | number | Draft | null) => void,
       ) => true | undefined): void;
     };
   };
@@ -58,7 +64,24 @@ chrome.tabs.onRemoved.addListener((id) => {
   void Promise.allSettled([chrome.storage.session.remove(keyForTab(id)), chrome.storage.session.remove(receiptKey(id))]);
 });
 
+let diagnosticWrites = Promise.resolve();
+
+function recordDiagnostic(stage: string, commandId?: string) {
+  const at = new Date().toISOString();
+  diagnosticWrites = diagnosticWrites.then(async () => {
+    const log = await chrome.storage.local.get(diagnosticsKey);
+    const version = chrome.runtime.getManifest().version;
+    const events = log[diagnosticsKey] ?? [];
+    await chrome.storage.local.set({
+      [diagnosticsKey]: [...events.slice(-199), { at, version, stage, commandId }],
+    });
+  }).catch(() => {
+    // Ошибка локального журнала не влияет на отклик.
+  });
+}
+
 async function reportOpenStage(vacancy: string, receipt: Pick<Receipt, 'commandID' | 'source'>, stage: string) {
+  recordDiagnostic(stage, receipt.commandID);
   try {
     await chrome.tabs.sendMessage(receipt.source, {
       type: hhExtensionTrace, vacancyID: vacancy, commandID: receipt.commandID, stage,
@@ -167,7 +190,10 @@ async function reportResult(tabID: number, vacancy: string, result: 'clicked' | 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
   if (message?.type === hhExtensionPing) {
-    if (sender.origin === hhExtensionDevOrigin) respond(hhExtensionProtocol);
+    if (sender.origin === hhExtensionDevOrigin) {
+      recordDiagnostic('worker_ping_received');
+      respond(hhExtensionProtocol);
+    }
     return;
   }
   if (message?.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
@@ -178,6 +204,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     void chrome.storage.session.get(receiptKey(tabID)).then((stored) => {
       const receipt = stored[receiptKey(tabID)];
       if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== id || receipt.expiresAt <= Date.now()) return false;
+      recordDiagnostic(stage, receipt.commandID);
       return chrome.tabs.sendMessage(receipt.source, {
         type: hhExtensionTrace, vacancyID: id, commandID: receipt.commandID, stage,
       }, { frameId: 0 });

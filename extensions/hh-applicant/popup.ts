@@ -1,4 +1,5 @@
-import { hhExtensionDevOrigin, hhExtensionDraftQuestions } from '../../shared/hh-extension-protocol';
+import { diagnosticsKey, diagnosticsProbe, type DiagnosticEvent } from './diagnostics';
+import { hhExtensionDevOrigin, hhExtensionDraftQuestions, hhExtensionProtocol } from '../../shared/hh-extension-protocol';
 import { questionnaireSnapshot } from './questionnaire-snapshot';
 import { questionnaire, type QuestionDraft } from './questions';
 import { fillLetter, type LetterFillResult } from './letter';
@@ -6,8 +7,10 @@ import { inspectVacancy, isNegotiationsPage, vacancyID, type VacancyState } from
 
 declare const chrome: {
   runtime: { getManifest(): { version: string } };
+  storage: { local: { get(key: string): Promise<Record<string, DiagnosticEvent[] | undefined>> } };
   tabs: {
     query(query: {active?: boolean; currentWindow?: boolean; url?: string}): Promise<{id?: number; url?: string}[]>;
+    sendMessage(id: number, message: { type: typeof diagnosticsProbe }, options: { frameId: number }): Promise<{ protocol?: number; runtimeUnavailable?: boolean } | null>;
     sendMessage(id: number, message: unknown, options: { frameId: number }): Promise<{ answers?: QuestionDraft[]; status?: number } | null>;
   };
   scripting: {
@@ -180,4 +183,51 @@ questionsAction.addEventListener('click', async () => {
     questionsAction.disabled = false;
   }
 });
+const diagnosticsButton = document.querySelector<HTMLButtonElement>('#download-diagnostics')!;
+const diagnosticsStatus = document.querySelector<HTMLParagraphElement>('#diagnostics-status')!;
+
+async function probeITMapTab(tabId: number) {
+  try {
+    const reply = await chrome.tabs.sendMessage(tabId, { type: diagnosticsProbe }, { frameId: 0 });
+    if (reply?.protocol === hhExtensionProtocol) return 'connected';
+    if (typeof reply?.protocol === 'number') return 'protocol_mismatch';
+    if (reply?.runtimeUnavailable) return 'runtime_unavailable';
+  } catch {
+    // В этой вкладке может отсутствовать скрипт расширения.
+  }
+  return 'bridge_no_reply';
+}
+
+diagnosticsButton.addEventListener('click', async () => {
+  diagnosticsButton.disabled = true;
+  diagnosticsStatus.textContent = 'Собираем диагностику…';
+  try {
+    const [{ [diagnosticsKey]: events = [] }, tabs] = await Promise.all([
+      chrome.storage.local.get(diagnosticsKey),
+      chrome.tabs.query({ url: hhExtensionDevOrigin + '/*' }),
+    ]);
+    const probes = await Promise.all(tabs.map(({ id }) => id == null ? 'tab_unavailable' : probeITMapTab(id)));
+    const report = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      extensionVersion: chrome.runtime.getManifest().version,
+      protocol: hhExtensionProtocol,
+      itmapTabs: probes,
+      events,
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'itmap-hh-diagnostics.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    diagnosticsStatus.textContent = 'Диагностика скачана.';
+  } catch {
+    diagnosticsStatus.textContent = 'Не удалось скачать диагностику.';
+  } finally {
+    diagnosticsButton.disabled = false;
+  }
+});
+
 void inspect();

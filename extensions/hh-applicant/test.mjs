@@ -117,7 +117,10 @@ page.top = page;
 bridgeActive = false;
 receive({ origin, source: page, data });
 await new Promise(setImmediate);
-assert.equal(replies.length, 0);
+assert.equal(JSON.stringify(replies), JSON.stringify([
+  { data: { type: 'itmap:hh-extension:pong', nonce, runtimeUnavailable: true }, target: origin },
+]));
+replies.length = 0;
 bridgeActive = true;
 receive({ origin, source: page, data });
 await new Promise(setImmediate);

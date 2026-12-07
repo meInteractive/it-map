@@ -14,11 +14,12 @@ import {
   isHHExtensionLetter,
   hhExtensionPing,
   hhExtensionPong,
-  hhExtensionProtocol,
   hhExtensionVacancyOpened,
   isHHExtensionNonce,
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
+
+import { diagnosticsProbe } from './diagnostics';
 
 declare const chrome: {
   runtime: {
@@ -47,6 +48,13 @@ function trace(commandID: string, stage: string, mode?: 'with_letter' | 'without
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id === chrome.runtime.id && message?.type === diagnosticsProbe && window.top === window) {
+    void chrome.runtime.sendMessage({ type: hhExtensionPing }).then(
+      (protocol) => respond(typeof protocol === 'number' ? { protocol } : { runtimeUnavailable: true }),
+      () => respond({ runtimeUnavailable: true }),
+    );
+    return true;
+  }
   if (sender.id === chrome.runtime.id && message?.type === hhExtensionDraftQuestions) {
     if (!Array.isArray(message.questions) || message.questions.length < 1 || message.questions.length > 20 ||
         message.questions.some((question) => typeof question !== 'string' || question.length > 1200)) return;
@@ -142,19 +150,19 @@ window.addEventListener('message', (event) => {
   }
   if (event.data.type !== hhExtensionPing) return;
 
-  // После обновления расширения старый скрипт может остаться во вкладке.
+  const nonce = event.data.nonce;
   async function replyToPing() {
+    let protocol: unknown;
     try {
-      const protocol = await chrome.runtime.sendMessage({ type: hhExtensionPing });
-      if (protocol !== hhExtensionProtocol) return;
-      window.postMessage({
-        type: hhExtensionPong,
-        nonce: event.data.nonce,
-        protocol,
-      }, hhExtensionDevOrigin);
+      protocol = await chrome.runtime.sendMessage({ type: hhExtensionPing });
     } catch {
-      // Контекст расширения мог исчезнуть до ответа фонового процесса.
+      // После обновления расширения контекст старого скрипта мог исчезнуть.
     }
+    window.postMessage({
+      type: hhExtensionPong,
+      nonce,
+      ...(typeof protocol === 'number' ? { protocol } : { runtimeUnavailable: true }),
+    }, hhExtensionDevOrigin);
   }
   void replyToPing();
 });

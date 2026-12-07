@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { hhExtensionDevOrigin } from '../../../shared/hh-extension-protocol';
-import { checkHHExtensionConnection } from '../../lib/hh-extension';
+import { checkHHExtensionConnection, hhExtensionConnectionErrors } from '../../lib/hh-extension';
 
 export function HHExtensionCheck() {
   const [busy, setBusy] = useState(false);
@@ -18,10 +18,11 @@ export function HHExtensionCheck() {
             setBusy(true);
             setMessage('');
             try {
+              const connection = await checkHHExtensionConnection();
               setMessage(
-                (await checkHHExtensionConnection())
+                connection === 'connected'
                   ? 'Расширение отвечает. Вход на HH проверяется отдельно.'
-                  : 'Расширение не ответило. Проверьте, что оно включено, и обновите страницу.',
+                  : hhExtensionConnectionErrors[connection],
               );
             } finally {
               setBusy(false);
