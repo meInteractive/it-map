@@ -54,6 +54,7 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     Array.from(field.labels ?? []).filter(visible);
   const controlLabel = (field: HTMLInputElement | HTMLTextAreaElement) =>
     labelText(field) || normalize(labels(field).map((label) => label.textContent ?? '').join(' '));
+  const genericLabel = (text: string) => /^(писать тут|введите ответ|ваш ответ)$/i.test(text);
   const precedingPrompt = (element: Element) => {
     for (let current: Element | null = element; current && current !== scope; current = current.parentElement) {
       let previous = current.previousElementSibling;
@@ -66,36 +67,51 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
           previous.matches('input,textarea,button') ||
           previous.querySelector('input,textarea,button,select,a')) return '';
       if (isQuestionHeading(previous) || isBoundary(previous)) return '';
-      return normalize(previous.textContent ?? '');
+      const prompt = normalize(previous instanceof HTMLElement ? previous.innerText : previous.textContent ?? '');
+      if (genericLabel(prompt)) continue;
+      return prompt;
     }
     return '';
   };
 
   type TextField = { field: HTMLInputElement | HTMLTextAreaElement; question: string };
-  type ChoiceField = { field: HTMLInputElement; question: string; options: HTMLInputElement[]; names: string[] };
+  type ChoiceField = { field: HTMLInputElement; question: string; options: HTMLInputElement[]; names: string[]; selectable: string[] };
   const fields: (TextField | ChoiceField)[] = [];
   const checkboxCount = Array.from(scope.querySelectorAll('input[type="checkbox"],[role="checkbox"]'))
     .filter((item) => inQuestions(item) && (visible(item) || (item instanceof HTMLInputElement && labels(item).length))).length;
-  let manual = checkboxCount > 0;
+  let manual = false;
   trace('structure', { container: scope.tagName.toLowerCase(), boundary: Boolean(boundary), checkboxes: checkboxCount,
     radio: scope.querySelectorAll('input[type="radio"],[role="radio"]').length,
     textareas: scope.querySelectorAll('textarea').length,
     selects: scope.querySelectorAll('select,[role="combobox"]').length });
-  const requiresPersonalConfirmation = (prompt: string) =>
-    /настоящим подтверждаю|подтверждаю достоверность|даю согласие|соглашаюсь на обработку/i.test(prompt);
-  const radios = new Map<string, HTMLInputElement[]>();
-  for (const radio of scope.querySelectorAll<HTMLInputElement>('input[type="radio"][name]')) {
-    const group = radios.get(radio.name) ?? [];
-    group.push(radio);
-    radios.set(radio.name, group);
+  const choices = new Map<string, HTMLInputElement[]>();
+  for (const option of scope.querySelectorAll<HTMLInputElement>('input[type="radio"][name],input[type="checkbox"][name]')) {
+    const key = option.type + ':' + option.name;
+    const group = choices.get(key) ?? [];
+    group.push(option);
+    choices.set(key, group);
   }
 
-  for (const [name, options] of radios) {
+  let handledCheckboxes = 0;
+  for (const options of choices.values()) {
     const [first] = options;
-    if (!name || options.length < 2 || options.some((option) => option.form !== first.form ||
-      !inQuestions(option) || !enabled(option) || (!visible(option) && !labels(option).length))) continue;
+    if (!first.name || options.length < 2 || options.some((option) => option.form !== first.form ||
+      !inQuestions(option) || (!visible(option) && !labels(option).length))) continue;
     const names = options.map(controlLabel);
-    if (names.some((name) => !name) || new Set(names.map((name) => name.toLowerCase())).size !== names.length) continue;
+    const normalizedNames = names.map((name) => name.toLowerCase());
+    const binary = first.type === 'checkbox';
+    if (binary && (names.length !== 2 || !normalizedNames.includes('да') || !normalizedNames.includes('нет'))) {
+      trace('checkbox_group_manual', { options: options.length });
+      continue;
+    }
+    const selectableNames = names.filter((name, index) => name && enabled(options[index]) &&
+      normalizedNames.indexOf(normalizedNames[index]) === normalizedNames.lastIndexOf(normalizedNames[index]) &&
+      !/^(свой вариант|другое)$/i.test(name));
+    if (selectableNames.length < 2) {
+      manual = true;
+      trace('choice_options_ambiguous', { options: names.length });
+      continue;
+    }
     let group = first.parentElement;
     while (group && group !== scope && !options.every((option) => group!.contains(option))) group = group.parentElement;
     if (!group || group === scope) continue;
@@ -105,29 +121,25 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
       normalize(Array.from(group.children).find((child) => visible(child) && !child.matches('input,label') &&
         !child.querySelector('input,textarea,button,select,a'))?.textContent ?? '') || precedingPrompt(group);
     if (!prompt) {
-      trace('radio_prompt_missing', { options: options.length });
+      trace('choice_prompt_missing', { options: options.length });
       continue;
     }
-    if (requiresPersonalConfirmation(prompt)) {
-      manual = true;
-      trace('personal_confirmation', { options: options.length });
-      continue;
-    }
-    fields.push({ field: first, options, names, question: prompt + '\nВарианты ответа (верни точный текст одного варианта): ' + JSON.stringify(names) });
+    if (binary) handledCheckboxes += options.length;
+    const selectable = names.map((name) => selectableNames.includes(name) ? name : '');
+    fields.push({ field: first, options, names, selectable,
+      question: prompt + '\nВарианты ответа (верни точный текст одного варианта): ' + JSON.stringify(selectableNames) });
   }
 
+  manual ||= handledCheckboxes < checkboxCount;
   for (const field of scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
     'textarea,input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="tel"]',
   )) {
     if (!inQuestions(field) || !visible(field) || field.readOnly || !enabled(field) ||
       field.matches('[name="letter"],[data-qa="vacancy-response-popup-form-letter-input"]')) continue;
     const label = controlLabel(field);
-    const question = label && !/^(писать тут|введите ответ|ваш ответ)$/i.test(label) ? label : precedingPrompt(field);
+    const question = label && !genericLabel(label) ? label : precedingPrompt(field);
     if (!question) trace('text_prompt_missing', { control: field.tagName.toLowerCase() });
-    else if (requiresPersonalConfirmation(question)) {
-      manual = true;
-      trace('personal_confirmation');
-    } else if (!/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
+    else if (!/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
   }
   fields.sort((a, b) => a.field.compareDocumentPosition(b.field) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   if (fields.some(({ question }) => question.length > 1200)) return unavailable('question_too_long');
@@ -149,13 +161,14 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
       continue;
     }
     if ('options' in item) {
-      const index = item.names.findIndex((name) => name.toLowerCase() === normalize(draft.answer).toLowerCase());
+      const answer = normalize(draft.answer).toLowerCase();
+      const index = item.selectable.findIndex((name) => name && name.toLowerCase() === answer);
       const option = item.options[index];
       if (!option) {
         trace('answer_does_not_match_option', { index: draft.index, options: item.options.length });
         continue;
       }
-      if (item.options.some((radio, index) => radio.checked || !radio.isConnected || !enabled(radio) ||
+      if (!enabled(option) || item.options.some((radio, index) => radio.checked || !radio.isConnected ||
         (!visible(radio) && !labels(radio).length) || controlLabel(radio) !== item.names[index])) {
         trace('choice_already_selected_or_unavailable', { index: draft.index });
         continue;

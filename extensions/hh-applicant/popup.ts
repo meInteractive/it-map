@@ -129,7 +129,7 @@ questionsAction.addEventListener('click', async () => {
     });
     if (!scan?.documentId || !scan.result?.questions.length) {
       status.textContent = scan?.result?.manual
-        ? 'В анкете есть вопросы с флажками или личным подтверждением. Ответьте на них вручную.'
+        ? 'В анкете есть вопросы, для которых нужен ручной ответ.'
         : 'В открытой вкладке не найдены распознаваемые вопросы работодателя.';
       return;
     }
@@ -173,7 +173,7 @@ questionsAction.addEventListener('click', async () => {
       return;
     }
     status.textContent = 'Заполнено ' + count + ' из ' + questions.length + '. Проверьте анкету и допишите оставшиеся ответы.' +
-      (result.manual ? ' Флажки и личные подтверждения заполните вручную.' : '');
+      (result.manual ? ' Оставшиеся варианты отметьте вручную.' : '');
   } catch {
     status.textContent = 'Не удалось подготовить или вставить ответы. Проверьте вход в IT Map и настройки модели.';
   } finally {
