@@ -495,6 +495,8 @@ jobs:
           for attempt in 1 2; do
             docker exec -i '${{ job.services.mariadb.id }}' mariadb \
               -uroot -pci_only_disposable_root itmap_ci < db/migrations/2026-12-06-hh-question-settings.sql
+            docker exec -i '${{ job.services.mariadb.id }}' mariadb \
+              -uroot -pci_only_disposable_root itmap_ci < db/migrations/2026-12-07-hh-question-text-limits.sql
           done
       - name: Verify shared profile settings CAS ONLY in disposable CI
         env:

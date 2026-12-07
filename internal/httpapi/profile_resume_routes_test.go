@@ -198,11 +198,11 @@ func TestProfileFAQRoute(t *testing.T) {
 	if res := put("## Вопрос", false); res.Code != 401 || probe.writes != 0 {
 		t.Fatal("anonymous FAQ update")
 	}
-	if res := put(strings.Repeat("😀", 20001), true); res.Code != 400 || probe.writes != 0 {
+	if res := put(strings.Repeat("😀", 40001), true); res.Code != 400 || probe.writes != 0 {
 		t.Fatal("FAQ limit not applied")
 	}
-	if res := put(strings.Repeat(`\ud83d\ude00`, 20000), true); res.Code != 200 ||
-		probe.user != "Demo" || probe.writes != 1 || !strings.Contains(res.Body.String(), `"maxLength":20000`) {
+	if res := put(strings.Repeat(`\ud83d\ude00`, 40000), true); res.Code != 200 ||
+		probe.user != "Demo" || probe.writes != 1 || !strings.Contains(res.Body.String(), `"maxLength":40000`) {
 		t.Fatal("FAQ boundary or session ownership failed", res.Code)
 	}
 	if res := put("", true); res.Code != 200 || probe.input.Text != "" {

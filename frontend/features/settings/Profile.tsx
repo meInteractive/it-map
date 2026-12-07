@@ -183,7 +183,7 @@ function CandidateFAQ() {
           initial={q.data}
           url="/api/profile/faq"
           field="markdown"
-          limit={q.data.maxLength ?? 20000}
+          limit={q.data.maxLength ?? 40000}
           title="FAQ"
           description="Запишите свои ответы на типовые вопросы работодателей, например об ожидаемой зарплате."
         />
