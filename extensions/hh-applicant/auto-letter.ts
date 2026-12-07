@@ -1,7 +1,7 @@
 import { hhExtensionTrace } from '../../shared/hh-extension-protocol';
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
-import { canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
+import { applicationLetterDialog, canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
 import { fillLetter } from './letter';
 import { inspectVacancy, vacancyID } from './vacancy';
 
@@ -75,7 +75,7 @@ async function observeLetterForm() {
   }
   if (!isHHExtensionLetter(draft.letter)) return;
   if (draft.sendLetter) {
-    sendAfterDelivery(id, draft.letter, draft.expiresAt);
+    sendApplicationLetter(id, draft.letter, draft.expiresAt);
     return;
   }
 
@@ -136,11 +136,12 @@ function observeBasicDelivery(id: string, expiresAt: number) {
   check();
 }
 
-function sendAfterDelivery(id: string, letter: string, expiresAt: number) {
+function sendApplicationLetter(id: string, letter: string, expiresAt: number) {
   let stopped = false;
   let opened = false;
   let deliverySeen = false;
   let writtenField: HTMLTextAreaElement | undefined;
+  let writtenBeforeDelivery = false;
   const valid = () => vacancyID(location.href) === id && Date.now() < expiresAt && !letterChallenge();
   const observer = new MutationObserver(check);
   const timeout = window.setTimeout(() => { trace("letter_timeout"); stop(); }, expiresAt - Date.now());
@@ -157,21 +158,25 @@ function sendAfterDelivery(id: string, letter: string, expiresAt: number) {
       stop();
       return;
     }
-    if (!deliveredResume()) return;
-    if (!deliverySeen) {
-      deliverySeen = true;
-      trace('resume_delivered');
+    const delivered = deliveredResume();
+    if (delivered) {
+      if (!deliverySeen) {
+        deliverySeen = true;
+        trace('resume_delivered');
+      }
+      if (!opened) {
+        const opener = letterOpener();
+        if (!opener) return;
+        opened = true;
+        trace('letter_opener_clicked');
+        opener.click();
+      }
     }
-    if (!opened) {
-      const opener = letterOpener();
-      if (!opener) return;
-      opened = true;
-      trace('letter_opener_clicked');
-      opener.click();
-    }
-    const form = letterDialog();
+    const form = delivered ? letterDialog() : applicationLetterDialog();
     if (!form) return;
     if (!writtenField) {
+      writtenBeforeDelivery = !delivered;
+      if (writtenBeforeDelivery) trace('application_letter_dialog');
       if (!writeLetter(form.field, letter)) {
         trace('letter_stopped');
         stop();
@@ -187,10 +192,12 @@ function sendAfterDelivery(id: string, letter: string, expiresAt: number) {
     if (!canSendLetter(form.send)) return;
     observer.disconnect();
     void chrome.runtime.sendMessage({ type: hhExtensionReserveLetter }).then((reserved) => {
-      const current = letterDialog();
-      if (reserved === true && !stopped && valid() && deliveredResume() && current && current.field === writtenField &&
+      const deliveredNow = deliveredResume();
+      const current = writtenBeforeDelivery ? applicationLetterDialog() : letterDialog();
+      if (reserved === true && !stopped && valid() && deliveredNow !== writtenBeforeDelivery &&
+          current && current.field === writtenField &&
           current.field.value === letter && canSendLetter(current.send)) {
-        trace('letter_send_clicked');
+        trace(writtenBeforeDelivery ? 'application_letter_submit_clicked' : 'letter_send_clicked');
         current.send.click();
       } else if (!stopped) {
         trace('letter_stopped');

@@ -67,6 +67,8 @@ const hhTraceStages = [
   'action_blocked',
   'resume_delivered',
   'letter_opener_clicked',
+  'application_letter_dialog',
+  'application_letter_submit_clicked',
   'letter_filled',
   'letter_send_clicked',
   'letter_timeout',

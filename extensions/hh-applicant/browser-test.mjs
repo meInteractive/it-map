@@ -35,7 +35,7 @@ try {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
-      await route.fulfill({ status: ['101', '303', '404'].includes(id) ? 204 : 409 });
+      await route.fulfill({ status: ['101', '303', '404', '507', '508', '509'].includes(id) ? 204 : 409 });
       return;
     }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
@@ -102,6 +102,30 @@ try {
           const sent = document.querySelector('#sent');
           sent.textContent = Number(sent.textContent) + 1;
         };
+      </script>` });
+  });
+  await context.route(/https:\/\/hh\.ru\/vacancy\/50[789]$/, async (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').pop();
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
+      <main><button data-qa="vacancy-response-link-top" id="apply">Откликнуться</button></main>
+      <dialog>
+        <div>Отклик на вакансию</div>
+        ${id === '508' ? '<div data-qa="vacancy-response-question vacancy-response-question_one"><input type="radio"></div>' : ''}
+        <textarea placeholder="Сопроводительное письмо">${id === '509' ? 'Мой текст' : ''}</textarea>
+        <button type="button" id="generate">Сгенерировать</button>
+        <button type="button" id="submit" ${id === '509' ? '' : 'disabled'}>Откликнуться</button>
+      </dialog>
+      <output id="sent">0</output>
+      <script>
+        const dialog = document.querySelector('dialog');
+        document.querySelector('#apply').onclick = () => dialog.showModal();
+        const submit = document.querySelector('#submit');
+        dialog.querySelector('textarea').oninput = () => setTimeout(() => { submit.disabled = false; }, 150);
+        submit.onclick = () => {
+          const output = document.querySelector('#sent');
+          output.textContent = Number(output.textContent) + 1;
+        };
+        document.querySelector('#generate').onclick = () => { window.generated = true; };
       </script>` });
   });
   const [page] = context.pages();
@@ -204,6 +228,22 @@ try {
       assert.equal(await hh.locator('#sent').textContent(), '0');
     }
   }
+  for (const [id, expectedLetter, sent] of [
+    ['507', letter, '1'],
+    ['508', '', '0'],
+    ['509', 'Мой текст', '0'],
+  ]) {
+    const tab = context.waitForEvent('page');
+    assert.equal((await request('itmap:hh-extension:start-with-letter', { vacancyID: id, commandID, letter })).opened, true);
+    const hh = await tab;
+    await hh.waitForURL(vacancyURL(id));
+    await hh.locator('dialog').waitFor({ state: 'visible' });
+    await hh.waitForFunction((count) => document.querySelector('#sent')?.textContent === count, sent);
+    assert.equal(await hh.locator('textarea').inputValue(), expectedLetter);
+    assert.equal(await hh.evaluate(() => Boolean(window.generated)), false);
+    assert.equal(await hh.locator('#sent').textContent(), sent);
+  }
+  assert.equal(traces.filter(([stage]) => stage === 'application_letter_submit_clicked').length, 1);
   const bundled = await build({
     entryPoints: [new URL('./questions.ts', import.meta.url).pathname],
     write: false,

@@ -22,6 +22,7 @@ var hhTraceStages = map[string]bool{
 	"profile_unverified": true, "login_required": true, "challenge": true, "button_missing": true,
 	"already_delivered": true, "ready_to_click": true, "claim_accepted": true, "claim_denied": true,
 	"clicked": true, "action_blocked": true, "resume_delivered": true, "letter_opener_clicked": true,
+	"application_letter_dialog": true, "application_letter_submit_clicked": true,
 	"letter_filled": true, "letter_send_clicked": true, "letter_timeout": true, "letter_stopped": true,
 }
 
