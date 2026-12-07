@@ -268,17 +268,33 @@ assert.equal(inspectVacancy('123', false, true), 'clicked');
 assert.equal(applicationClicks, 1);
 
 const deliveries = [];
+let runtimeAvailable = true;
 const start = {
   ...open, type: 'itmap:hh-extension:start-application', nonce, commandID: 'a'.repeat(32),
 };
 vm.runInNewContext(bridge.outputFiles[0].text, {
   window: page, location: { origin }, console, URLSearchParams,
-  fetch: async () => ({ status: 204 }),
-  chrome: { runtime: { getManifest: () => ({ version: '0.5.3' }), onMessage: { addListener() {} }, async sendMessage(message) { deliveries.push(message); return true; } } },
+  fetch() { throw new Error('Trace transport failed'); },
+  chrome: { runtime: {
+    getManifest() { throw new Error('Version unavailable'); },
+    onMessage: { addListener() {} },
+    sendMessage(message) {
+      if (!runtimeAvailable) throw new Error('Extension context invalidated');
+      deliveries.push(message);
+      return Promise.resolve(true);
+    },
+  } },
 });
 receive({ origin, source: page, data: start });
 await new Promise(setImmediate);
 assert.equal(JSON.stringify(deliveries), JSON.stringify([{ type: start.type, vacancyID: '123', commandID: start.commandID }]));
+assert.equal(replies.at(-1).data.opened, true);
+runtimeAvailable = false;
+receive({ origin, source: page, data: start });
+await new Promise(setImmediate);
+assert.equal(replies.at(-1).data.opened, false);
+assert.equal(replies.at(-1).data.runtimeUnavailable, true);
+assert.equal(deliveries.length, 1);
 assert.equal(await new Promise((resolve) => handle(deliveries[0], sender, resolve)), true);
 assert.equal((await new Promise((resolve) => handle(take, destination, resolve))).apply, true);
 assert.equal(await new Promise((resolve) => handle(take, destination, resolve)), null);
