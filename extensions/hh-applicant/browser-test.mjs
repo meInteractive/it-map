@@ -44,6 +44,11 @@ try {
       await route.fulfill({ status: 204 });
       return;
     }
+    if (url.pathname === '/api/hh/question-drafts') {
+      assert.deepEqual(route.request().postDataJSON(), { questions: ['Какие задачи вы хотите решать?'] });
+      await route.fulfill({ json: { answers: [{ index: 0, answer: 'Хочу улучшать онбординг.', needsReview: false }] } });
+      return;
+    }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
   });
   await context.route('https://hh.ru/vacancy/**', async (route) => {
@@ -298,10 +303,32 @@ try {
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
   assert.ok(traces.some(([stage, loggedVersion]) => stage === 'bridge_received' && loggedVersion === version));
+  await questionPage.setContent(`<form>
+    <h2>Ответьте на вопросы</h2>
+    <input id="login-marker" autocomplete="current-password">
+    <label>Какие задачи вы хотите решать? <textarea></textarea></label>
+  </form>`);
   const popup = await context.newPage();
+  await popup.exposeFunction('executeOnQuestionPage', async ({ source, args }) => [{
+    documentId: 'question-fixture',
+    result: await questionPage.evaluate(({ source, args }) => (0, eval)('(' + source + ')')(...args), { source, args }),
+  }]);
+  await popup.addInitScript((url) => {
+    const query = chrome.tabs.query.bind(chrome.tabs);
+    chrome.tabs.query = (options) => options.active ? Promise.resolve([{ id: 99, url }]) : query(options);
+    chrome.scripting.executeScript = ({ func, args }) => window.executeOnQuestionPage({ source: func.toString(), args });
+  }, questionPage.url());
   await popup.goto(new URL('popup.html', worker.url()).href);
   await popup.waitForFunction((expected) => document.querySelector('#version')?.textContent === expected, 'Версия ' + version, { timeout: 5000 });
   assert.equal(await popup.locator('#version').textContent(), 'Версия ' + version);
+  await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Завершите вход'));
+  assert.equal(await popup.locator('#draft-questions').isVisible(), true);
+  await popup.locator('#draft-questions').click();
+  await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('не найдены'));
+  await questionPage.locator('#login-marker').evaluate((element) => element.remove());
+  await popup.locator('#draft-questions').click();
+  await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Заполнено 1 из 1'));
+  assert.equal(await questionPage.locator('textarea').inputValue(), 'Хочу улучшать онбординг.');
   assert.equal(await popup.locator('#focus-apply').count(), 0);
   console.log('Chromium: connection, denied claim, single basic click and automatic letter fill passed');
 } finally {

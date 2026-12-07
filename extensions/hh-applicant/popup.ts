@@ -26,7 +26,9 @@ const letter = document.querySelector<HTMLTextAreaElement>('#letter-text')!;
 const fill = document.querySelector<HTMLButtonElement>('#fill-letter')!;
 const snapshotAction = document.querySelector<HTMLButtonElement>('#download-questionnaire')!;
 const questionsAction = document.querySelector<HTMLButtonElement>('#draft-questions')!;
-let target: { tabId: number; vacancyID: string } | undefined;
+type VacancyTab = { tabId: number; vacancyID: string };
+let letterTarget: VacancyTab | undefined;
+let questionTarget: VacancyTab | undefined;
 const fillLabels: Record<LetterFillResult, string> = {
   filled: 'Текст вставлен. Проверьте форму на HH перед отправкой.',
   wrong_page: 'Вкладка изменилась. Откройте нужную вакансию и снова запустите расширение.',
@@ -55,33 +57,32 @@ async function inspect() {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
     snapshotAction.hidden = !tab?.url || new URL(tab.url).origin !== 'https://hh.ru';
     const id = vacancyID(tab?.url ?? '');
+    questionTarget = tab?.id != null && id ? { tabId: tab.id, vacancyID: id } : undefined;
+    questionsAction.hidden = !questionTarget;
     const history = isNegotiationsPage(tab?.url ?? '');
     const state = tab?.id != null && (id !== null || history)
       ? (await chrome.scripting.executeScript({target: {tabId: tab.id}, func: inspectVacancy, args: [id, false]}))[0]?.result
       : 'wrong_page';
     const result = state ?? 'unverified';
     status.textContent = labels[result];
-    target = tab?.id != null && id && !['wrong_page', 'login', 'challenge', 'unverified'].includes(result)
-      ? { tabId: tab.id, vacancyID: id }
-      : undefined;
-    form.hidden = !target;
-    questionsAction.hidden = !target;
+    letterTarget = !['wrong_page', 'login', 'challenge', 'unverified'].includes(result) ? questionTarget : undefined;
+    form.hidden = !letterTarget;
   } catch {
     status.textContent = labels.unverified;
     form.hidden = true;
-    target = undefined;
+    letterTarget = undefined;
 
   }
 }
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!target || fill.disabled) return;
+  if (!letterTarget || fill.disabled) return;
   fill.disabled = true;
   try {
     const [{ result } = {}] = await chrome.scripting.executeScript({
-      target: { tabId: target.tabId },
+      target: { tabId: letterTarget.tabId },
       func: fillLetter,
-      args: [target.vacancyID, letter.value],
+      args: [letterTarget.vacancyID, letter.value],
     });
     status.textContent = fillLabels[result ?? 'field_unavailable'];
     if (result === 'filled') letter.value = '';
@@ -117,7 +118,7 @@ snapshotAction.addEventListener('click', async () => {
   }
 });
 questionsAction.addEventListener('click', async () => {
-  const current = target;
+  const current = questionTarget;
   if (!current || questionsAction.disabled) return;
   questionsAction.disabled = true;
   try {
