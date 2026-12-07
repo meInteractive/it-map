@@ -19,6 +19,8 @@ import {
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
 
+import { diagnosticsProbe } from './diagnostics';
+
 declare const chrome: {
   runtime: {
     sendMessage(message: unknown): Promise<unknown>;
@@ -46,6 +48,13 @@ function trace(commandID: string, stage: string, mode?: 'with_letter' | 'without
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id === chrome.runtime.id && message?.type === diagnosticsProbe && window.top === window) {
+    void chrome.runtime.sendMessage({ type: hhExtensionPing }).then(
+      (protocol) => respond(typeof protocol === 'number' ? { protocol } : { runtimeUnavailable: true }),
+      () => respond({ runtimeUnavailable: true }),
+    );
+    return true;
+  }
   if (sender.id === chrome.runtime.id && message?.type === hhExtensionDraftQuestions) {
     if (!Array.isArray(message.questions) || message.questions.length < 1 || message.questions.length > 20 ||
         message.questions.some((question) => typeof question !== 'string' || question.length > 1200)) return;
