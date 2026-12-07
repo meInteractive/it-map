@@ -13,16 +13,27 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
   const headingSelector = 'h1,h2,h3,h4,[role="heading"]';
   const isQuestionHeading = (heading: Element) => visible(heading) &&
     /^(вопросы работодателя|вопросы от работодателя|анкета соискателя|ответьте на вопросы(?: работодателя)?)$/i.test(normalize(heading.textContent ?? ''));
-  const forms = Array.from(document.querySelectorAll('form,[role="dialog"],dialog[open]'))
-    .filter((form) => Array.from(form.querySelectorAll(headingSelector)).some(isQuestionHeading) && visible(form));
-  const scopes = forms.filter((form) => !forms.some((other) => other !== form && form.contains(other)));
-  if (scopes.length !== 1) return { questions: [], filled: 0 };
-  const [scope] = scopes;
-  const headings = Array.from(scope.querySelectorAll(headingSelector));
-  const heading = headings.find(isQuestionHeading);
-  if (!heading) return { questions: [], filled: 0 };
-  const boundary = headings.find((item) => Boolean(heading.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING)
-    && /^(резюме для отклика|сопроводительное письмо)$/i.test(normalize(item.textContent ?? '')));
+  const isAfter = (element: Element, reference: Element) =>
+    Boolean(reference.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const isBoundary = (element: Element) => visible(element) &&
+    /^(резюме для отклика|сопроводительное письмо)$/i.test(normalize(element.textContent ?? ''));
+  const headings = Array.from(document.querySelectorAll(headingSelector));
+  const questionHeadings = headings.filter(isQuestionHeading);
+  if (questionHeadings.length !== 1) return { questions: [], filled: 0 };
+  const [heading] = questionHeadings;
+  let container = heading.closest('form,[role="form"],[role="dialog"],dialog[open]');
+  if (!container) {
+    // У полноэкранной анкеты может не быть HTML-формы.
+    const title = headings.find((item) => visible(item) && isAfter(heading, item) &&
+      /^отклик на вакансию$/i.test(normalize(item.textContent ?? '')));
+    const end = headings.find((item) => isAfter(item, heading) && isBoundary(item));
+    if (!title || !end) return { questions: [], filled: 0 };
+    container = heading.parentElement;
+    while (container && (!container.contains(title) || !container.contains(end))) container = container.parentElement;
+  }
+  const scope = container;
+  if (!scope || !visible(scope)) return { questions: [], filled: 0 };
+  const boundary = headings.find((item) => scope.contains(item) && isAfter(item, heading) && isBoundary(item));
   const inQuestions = (element: Element) =>
     Boolean(heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) &&
     (!boundary || Boolean(element.compareDocumentPosition(boundary) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -38,11 +49,16 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     labelText(field) || normalize(labels(field).map((label) => label.textContent ?? '').join(' '));
   const precedingPrompt = (element: Element) => {
     for (let current: Element | null = element; current && current !== scope; current = current.parentElement) {
-      const previous = current.previousElementSibling;
+      let previous = current.previousElementSibling;
+      while (previous && (!visible(previous) || !normalize(previous.textContent ?? '')) &&
+          !previous.matches('input,textarea,button,select') && !previous.querySelector('input,textarea,button,select')) {
+        previous = previous.previousElementSibling;
+      }
       if (!previous) continue;
       if (!inQuestions(previous) || !visible(previous) ||
-          previous.matches(headingSelector + ',input,textarea,button,label') ||
+          previous.matches('input,textarea,button') ||
           previous.querySelector('input,textarea,button,select,a')) return '';
+      if (isQuestionHeading(previous) || isBoundary(previous)) return '';
       return normalize(previous.textContent ?? '');
     }
     return '';
@@ -81,7 +97,8 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
   )) {
     if (!inQuestions(field) || !visible(field) || field.readOnly || !enabled(field) ||
       field.matches('[name="letter"],[data-qa="vacancy-response-popup-form-letter-input"]')) continue;
-    const question = controlLabel(field) || precedingPrompt(field);
+    const label = controlLabel(field);
+    const question = label && !/^(писать тут|введите ответ|ваш ответ)$/i.test(label) ? label : precedingPrompt(field);
     if (question && !/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
   }
   fields.sort((a, b) => a.field.compareDocumentPosition(b.field) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);

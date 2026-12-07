@@ -99,7 +99,7 @@ questionsAction.addEventListener('click', async () => {
       args: [current.vacancyID],
     });
     if (!scan?.documentId || !scan.result?.questions.length) {
-      status.textContent = 'Откройте анкету с вопросами работодателя на HH.';
+      status.textContent = 'В открытой вкладке не найдены распознаваемые вопросы работодателя.';
       return;
     }
     const [itmap] = await chrome.tabs.query({ url: hhExtensionDevOrigin + '/*' });
@@ -116,7 +116,17 @@ questionsAction.addEventListener('click', async () => {
       func: questionnaire,
       args: [current.vacancyID, questions, reply.answers],
     });
-    const count = fillResult?.result?.filled ?? 0;
+    const result = fillResult?.result;
+    if (!result || result.questions.length !== questions.length ||
+        result.questions.some((question, index) => question !== questions[index])) {
+      status.textContent = 'Анкета изменилась. Нажмите «Подготовить ответы ИИ» ещё раз.';
+      return;
+    }
+    const count = result.filled;
+    if (count === 0) {
+      status.textContent = 'Ответы получены. Проверьте поля вручную: подходящих ответов для вставки нет.';
+      return;
+    }
     status.textContent = 'Заполнено ' + count + ' из ' + questions.length + '. Проверьте анкету и допишите оставшиеся ответы.';
   } catch {
     status.textContent = 'Не удалось подготовить или вставить ответы. Проверьте вход в IT Map и настройки модели.';
