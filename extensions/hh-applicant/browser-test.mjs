@@ -61,9 +61,13 @@ try {
         <button data-qa="vacancy-response-link-top" id="apply" ${route.request().url().endsWith('/303') ? 'hidden' : ''}>Откликнуться</button>
         <output id="clicks">0</output>
         <section id="delivery" hidden>
-          <h2>Резюме доставлено</h2>
-          <button type="button" id="attach">Приложить сопроводительное</button>
+          ${showDelivery ? '<div>Резюме доставлено<div>Связаться с работодателем можно в чате</div></div>' : '<h2>Резюме доставлено</h2>'}
+          <div>
+            <button type="button" id="attach"><span>Приложить сопроводительное</span></button>
+            <button type="button" data-qa="vacancy-response-link-view-topic" id="chat">Чат</button>
+          </div>
         </section>
+        ${showDelivery ? '<button type="button" id="other-attach">Приложить сопроводительное</button>' : ''}
         <dialog>
           <button type="button" id="expand">Добавить сопроводительное письмо</button>
           <button type="button" id="submit">Отправить</button>
@@ -75,6 +79,8 @@ try {
         if (${automaticLetter}) {
           dialog.innerHTML = '<h2>Сопроводительное письмо</h2><textarea></textarea><button type="submit" id="submit">Отправить</button><output id="sent">0</output>';
           document.querySelector('#attach').onclick = () => dialog.showModal();
+          document.querySelector('#chat').onclick = () => { window.unexpectedClick = true; };
+          document.querySelector('#other-attach')?.addEventListener('click', () => { window.unexpectedClick = true; });
         }
         if (location.pathname.endsWith('/303')) {
           setTimeout(() => { document.querySelector('#apply').hidden = false; }, 1200);
@@ -166,6 +172,7 @@ try {
     if (id === '303') {
       await hh.waitForFunction(() => document.querySelector('#sent')?.textContent === '1');
       assert.equal(await hh.locator('textarea').inputValue(), letter);
+      assert.equal(await hh.evaluate(() => Boolean(window.unexpectedClick)), false);
     } else {
       assert.equal(await hh.locator('dialog').isVisible(), false);
       assert.equal(await hh.locator('#sent').textContent(), '0');

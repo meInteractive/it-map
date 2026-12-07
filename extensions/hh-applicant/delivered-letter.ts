@@ -8,13 +8,29 @@ const openLabels = new Set([
   'Добавить сопроводительное письмо',
 ]);
 
+const deliveryLabel = 'Резюме доставлено';
+
+function deliveryCard() {
+  const topic = '[data-qa="vacancy-response-link-view-topic"]';
+  for (const element of document.querySelectorAll('div,span')) {
+    const hasDeliveryLabel = label(element) === deliveryLabel || Array.from(element.childNodes)
+      .some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim().replace(/\s+/g, ' ') === deliveryLabel);
+    if (!hasDeliveryLabel || !visible(element)) continue;
+    // Текстовый статус HH относится к карточке, в которой есть действие чата.
+    for (let card = element.parentElement; card && !card.matches('main,body,[role="main"]'); card = card.parentElement) {
+      if (Array.from(card.querySelectorAll(topic)).some(visible)) return card;
+    }
+  }
+}
+
 export function deliveredResume() {
   return Array.from(document.querySelectorAll(headingSelector))
-    .some((heading) => visible(heading) && label(heading) === 'Резюме доставлено');
+    .some((heading) => visible(heading) && label(heading) === deliveryLabel) || Boolean(deliveryCard());
 }
 
 export function letterOpener() {
-  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+  const scope = deliveryCard() ?? document;
+  const buttons = Array.from(scope.querySelectorAll<HTMLButtonElement>('button'))
     .filter((button) => enabled(button) && openLabels.has(label(button) ?? '') &&
       (button.type === 'button' || !button.form));
   return buttons.length === 1 ? buttons[0] : undefined;
