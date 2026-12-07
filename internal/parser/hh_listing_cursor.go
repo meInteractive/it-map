@@ -67,6 +67,7 @@ type hhSearchObservation struct {
 type hhListingCursor struct {
 	SearchMode         string                `json:",omitempty"`
 	SearchObservations []hhSearchObservation `json:",omitempty"`
+	RSSItemCount       *int                  `json:",omitempty"`
 
 	Version                          int
 	Revision                         int64

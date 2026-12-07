@@ -8,9 +8,11 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 
 const hhRSSAgeDays = 3
 const hhRSSLimit = 200
+const hhRSSRoleVolumeThreshold = 180
 const hhRSSMaxBytes = 2 << 20
 
 var errHHRSS = errors.New("не удалось получить RSS HH")
@@ -114,22 +117,22 @@ func (e HHListingExecutor) hhRSSScope(ctx context.Context, tx *sql.Tx, job Job, 
 	if keyword := hhScanPayload(job).Keyword; keyword != nil {
 		return name, hash, nil, validateHHKeywordCurrent(ctx, tx, keyword)
 	}
-	managerEnabled := false
-	for _, key := range keys {
-		managerEnabled = managerEnabled || key == "root-it-manager"
-	}
-	if !managerEnabled {
-		return "", "", nil, ErrHHRoleFilter
-	}
-	var root int64
-	if err := tx.QueryRowContext(ctx, "SELECT id FROM vacancy_roles WHERE stable_key='root-it-manager' AND parent_id IS NULL").Scan(&root); err != nil {
-		return "", "", nil, ErrHHRoleFilter
+	roots := make([]int64, 0, 2)
+	for _, key := range []string{"root-it-manager", "root-journalist"} {
+		if !slices.Contains(keys, key) {
+			continue
+		}
+		var root int64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM vacancy_roles WHERE stable_key=? AND parent_id IS NULL", key).Scan(&root); err != nil {
+			return "", "", nil, ErrHHRoleFilter
+		}
+		roots = append(roots, root)
 	}
 	row, err := readSettingsRow(ctx, tx, true)
 	if err != nil {
 		return "", "", nil, ErrSettingsStorage
 	}
-	roles, err := hhProfessionalRoleUnion(row.raw, []int64{root})
+	roles, err := hhProfessionalRoleUnion(row.raw, roots)
 	if err != nil || len(roles) < 2 {
 		return "", "", nil, ErrHHRoleFilter
 	}
@@ -233,6 +236,8 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 		cursor.DateFrom, cursor.DateTo = &fromText, &toText
 		cursor.SchedulerHash, cursor.ProfessionalRoles = hash, roles
 		cursor.Done = true
+		itemCount := len(items)
+		cursor.RSSItemCount = &itemCount
 		cursor.Revision++
 		if len(items) == hhRSSLimit {
 			cursor.PartialCode = "hh_rss_limit"
@@ -297,5 +302,10 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 		}
 		return persistHHListingCursor(ctx, tx, cursorID, e.Owner, job, cursor, false)
 	})
+	if err == nil && cursor.SearchMode == "roles" && len(items) > hhRSSRoleVolumeThreshold {
+		slog.WarnContext(ctx, "hh rss role volume above threshold", "job_id", job.ID,
+			"company_id", operation.CompanyID, "items", len(items), "threshold", hhRSSRoleVolumeThreshold,
+			"response_limit", hhRSSLimit)
+	}
 	return hhListingProgress(cursor), err
 }
