@@ -123,6 +123,32 @@ try {
   }
 
   assert.equal((await request('itmap:hh-extension:ping')).protocol, 1);
+
+  const connectionBundle = await build({
+    entryPoints: ['frontend/lib/hh-extension.ts'],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'hhConnection',
+  });
+  await page.addScriptTag({ content: connectionBundle.outputFiles[0].text });
+  const recovered = await page.evaluate(async () => {
+    let replies = 0;
+    function dropFirstReply(event) {
+      if (event.data?.type === 'itmap:hh-extension:pong' && ++replies === 1) {
+        event.stopImmediatePropagation();
+      }
+    }
+    window.addEventListener('message', dropFirstReply, true);
+    try {
+      const result = await hhConnection.checkHHExtensionConnection();
+      return { result, replies };
+    } finally {
+      window.removeEventListener('message', dropFirstReply, true);
+    }
+  });
+  assert.deepEqual(recovered, { result: 'connected', replies: 2 });
+
   for (const vacancyID of ['999', '998']) {
     const opened = context.waitForEvent('page');
     const denied = vacancyID === '999'

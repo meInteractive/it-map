@@ -14,7 +14,6 @@ import {
   isHHExtensionLetter,
   hhExtensionPing,
   hhExtensionPong,
-  hhExtensionProtocol,
   hhExtensionVacancyOpened,
   isHHExtensionNonce,
   isHHVacancyID,
@@ -142,19 +141,19 @@ window.addEventListener('message', (event) => {
   }
   if (event.data.type !== hhExtensionPing) return;
 
-  // После обновления расширения старый скрипт может остаться во вкладке.
+  const nonce = event.data.nonce;
   async function replyToPing() {
+    let protocol: unknown;
     try {
-      const protocol = await chrome.runtime.sendMessage({ type: hhExtensionPing });
-      if (protocol !== hhExtensionProtocol) return;
-      window.postMessage({
-        type: hhExtensionPong,
-        nonce: event.data.nonce,
-        protocol,
-      }, hhExtensionDevOrigin);
+      protocol = await chrome.runtime.sendMessage({ type: hhExtensionPing });
     } catch {
-      // Контекст расширения мог исчезнуть до ответа фонового процесса.
+      // После обновления расширения контекст старого скрипта мог исчезнуть.
     }
+    window.postMessage({
+      type: hhExtensionPong,
+      nonce,
+      ...(typeof protocol === 'number' ? { protocol } : { runtimeUnavailable: true }),
+    }, hhExtensionDevOrigin);
   }
   void replyToPing();
 });
