@@ -56,9 +56,10 @@ func (r Repository) Prepare(ctx context.Context, user string, vacancy int64) (Co
 		(id,user_name,vacancy_id,hh_vacancy_id,confirmed_at,expires_at)
 		VALUES(?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE)
 		ON DUPLICATE KEY UPDATE
-		id=IF(status='prepared' AND expires_at<=UTC_TIMESTAMP(3),VALUES(id),id),
-		confirmed_at=IF(status='prepared' AND expires_at<=UTC_TIMESTAMP(3),VALUES(confirmed_at),confirmed_at),
-		expires_at=IF(status='prepared' AND expires_at<=UTC_TIMESTAMP(3),VALUES(expires_at),expires_at)`,
+		id=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(id),id),
+		confirmed_at=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(confirmed_at),confirmed_at),
+		expires_at=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(expires_at),expires_at),
+		status=IF(status='vacancy_unavailable' AND id=VALUES(id),'prepared',status)`,
 		hex.EncodeToString(random[:]), user, vacancy, hhID)
 	if err != nil {
 		return Command{}, err
@@ -99,11 +100,14 @@ func (r Repository) Claim(ctx context.Context, user, id, hhVacancyID string) err
 // or create an application in CRM.
 func (r Repository) RecordBrowserResult(ctx context.Context, user, id, hhVacancyID, result string) error {
 	var status string
+	previous := "started"
 	switch result {
 	case "clicked":
 		status = "awaiting_hh"
 	case "blocked":
 		status = "action_blocked"
+	case "vacancy_unavailable":
+		status, previous = "vacancy_unavailable", "prepared"
 	default:
 		return ErrClaimUnavailable
 	}
@@ -111,6 +115,6 @@ func (r Repository) RecordBrowserResult(ctx context.Context, user, id, hhVacancy
 		return errors.New("HH command storage unavailable")
 	}
 	_, err := r.DB.ExecContext(ctx, `UPDATE hh_application_commands SET status=?
-		WHERE id=? AND user_name=? AND hh_vacancy_id=? AND status='started'`, status, id, user, hhVacancyID)
+		WHERE id=? AND user_name=? AND hh_vacancy_id=? AND status=? AND (?<>'prepared' OR expires_at>UTC_TIMESTAMP(3))`, status, id, user, hhVacancyID, previous, previous)
 	return err
 }

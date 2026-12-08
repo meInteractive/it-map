@@ -19,9 +19,10 @@ var hhTraceStages = map[string]bool{
 	"handoff_runtime_unavailable": true, "handoff_open_failed": true, "worker_received": true,
 	"worker_tab_create_failed": true, "worker_draft_store_failed": true, "worker_tab_navigate_failed": true,
 	"bridge_received": true, "tab_opened": true, "tab_open_failed": true, "hh_script_ready": true,
-	"profile_unverified": true, "login_required": true, "challenge": true, "button_missing": true,
+	"profile_unverified": true, "login_required": true, "vacancy_unavailable": true, "challenge": true, "button_missing": true,
 	"already_delivered": true, "ready_to_click": true, "claim_accepted": true, "claim_denied": true,
 	"clicked": true, "action_blocked": true, "resume_delivered": true, "letter_opener_clicked": true,
+	"application_letter_dialog": true, "application_letter_submit_clicked": true,
 	"letter_filled": true, "letter_send_clicked": true, "letter_timeout": true, "letter_stopped": true,
 }
 

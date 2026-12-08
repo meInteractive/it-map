@@ -87,6 +87,21 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	if err := repo.Claim(ctx, "CI applicant B", other.ID, "991122"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
 		t.Fatal("renewal revived an old command ID", err)
 	}
+	if err := repo.RecordBrowserResult(ctx, "CI applicant B", renewed.ID, "991122", "vacancy_unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	unavailable, err := repo.Prepare(ctx, "CI applicant B", 993301)
+	if err != nil || unavailable.ID != renewed.ID || unavailable.Status != "vacancy_unavailable" {
+		t.Fatal("expected unavailable command without a claim", unavailable, err)
+	}
+	if err := repo.Claim(ctx, "CI applicant B", renewed.ID, "991122"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+		t.Fatal("unavailable command could be claimed", err)
+	}
+	exec("UPDATE hh_application_commands SET expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE WHERE user_name='CI applicant B'")
+	retry, err := repo.Prepare(ctx, "CI applicant B", 993301)
+	if err != nil || retry.Status != "prepared" || retry.ID == renewed.ID {
+		t.Fatal("unavailable command could not expire and be renewed", retry, err)
+	}
 	again, err := repo.Prepare(ctx, "CI applicant A", 993301)
 	if err != nil || again.ID != a.command.ID || again.Status != "started" {
 		t.Fatal("started command was reopened", err)

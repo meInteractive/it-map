@@ -29,8 +29,10 @@ export function isHHCommandID(value: unknown): value is string {
 
 export const hhExtensionApplicationResult = 'itmap:hh-extension:application-result';
 
-export function isHHBrowserResult(value: unknown): value is 'clicked' | 'blocked' {
-  return value === 'clicked' || value === 'blocked';
+export function isHHBrowserResult(
+  value: unknown,
+): value is 'clicked' | 'blocked' | 'vacancy_unavailable' {
+  return value === 'clicked' || value === 'blocked' || value === 'vacancy_unavailable';
 }
 
 export const hhExtensionStartWithLetter = 'itmap:hh-extension:start-with-letter';
@@ -57,6 +59,7 @@ const hhTraceStages = [
   'hh_script_ready',
   'profile_unverified',
   'login_required',
+  'vacancy_unavailable',
   'challenge',
   'button_missing',
   'already_delivered',
@@ -67,6 +70,8 @@ const hhTraceStages = [
   'action_blocked',
   'resume_delivered',
   'letter_opener_clicked',
+  'application_letter_dialog',
+  'application_letter_submit_clicked',
   'letter_filled',
   'letter_send_clicked',
   'letter_timeout',

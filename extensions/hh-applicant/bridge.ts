@@ -74,6 +74,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const { commandID, vacancyID, result } = message;
   if (message.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
     trace(commandID, message.stage);
+    if (message.stage === 'vacancy_unavailable') {
+      window.postMessage({ type: hhExtensionTrace, commandID, stage: message.stage }, hhExtensionDevOrigin);
+    }
     respond(true);
     return;
   }

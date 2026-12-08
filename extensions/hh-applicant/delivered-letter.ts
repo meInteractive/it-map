@@ -50,6 +50,31 @@ export function letterDialog() {
   return { field: fields[0], send: buttons[0] };
 }
 
+export function applicationLetterDialog() {
+  const candidates = Array.from(document.querySelectorAll(
+    'dialog[open],[role="dialog"],[aria-modal="true"],[data-qa="vacancy-response-popup"]',
+  )).filter((dialog) => visible(dialog) && Array.from(dialog.querySelectorAll(headingSelector + ',div,span'))
+    .some((heading) => visible(heading) && label(heading) === 'Отклик на вакансию'));
+  const dialogs = candidates.filter((dialog) => !candidates.some((outer) => outer !== dialog && outer.contains(dialog)));
+  if (dialogs.length !== 1) return;
+  const [dialog] = dialogs;
+  if (Array.from(dialog.querySelectorAll(
+    '[data-qa~="vacancy-response-question"],select,input:not([type="hidden"]),[contenteditable="true"]',
+  )).some(visible)) return;
+  const fields = Array.from(dialog.querySelectorAll('textarea')).filter(visible);
+  const buttons = Array.from(dialog.querySelectorAll('button'))
+    .filter((button) => visible(button) && label(button) === 'Откликнуться');
+  if (fields.length !== 1 || buttons.length !== 1) return;
+
+  const [field] = fields;
+  const isLetter = field.matches(
+    '[data-qa="vacancy-response-popup-form-letter-input"],[name="letter"],' +
+    '[placeholder="Сопроводительное письмо" i],[aria-label="Сопроводительное письмо" i]',
+  );
+  if (!isLetter || !enabled(field) || field.readOnly) return;
+  return { field, send: buttons[0] };
+}
+
 export function writeLetter(field: HTMLTextAreaElement, text: string) {
   if (field.value || (field.maxLength >= 0 && text.length > field.maxLength)) return false;
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;

@@ -44,6 +44,7 @@ const fillLabels: Record<LetterFillResult, string> = {
 };
 const labels: Record<VacancyState, string> = {
   clicked: 'Действие начато. Проверьте результат на HH.',
+  vacancy_unavailable: 'HH сообщает, что вакансия недоступна или в архиве.',
   wrong_page: 'Откройте карточку вакансии на hh.ru и снова нажмите на значок расширения.',
   login: 'Завершите вход на HH и откройте расширение заново.',
   challenge: 'HH запросил дополнительную проверку. Завершите её на сайте HH.',
@@ -68,7 +69,11 @@ async function inspect() {
       : 'wrong_page';
     const result = state ?? 'unverified';
     status.textContent = labels[result];
-    letterTarget = !['wrong_page', 'login', 'challenge', 'unverified'].includes(result) ? questionTarget : undefined;
+    if (result === 'vacancy_unavailable') {
+      questionTarget = undefined;
+      questionsAction.hidden = true;
+    }
+    letterTarget = !['wrong_page', 'vacancy_unavailable', 'login', 'challenge', 'unverified'].includes(result) ? questionTarget : undefined;
     form.hidden = !letterTarget;
   } catch {
     status.textContent = labels.unverified;
