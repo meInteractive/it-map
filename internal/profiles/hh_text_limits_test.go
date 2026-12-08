@@ -6,13 +6,16 @@ import (
 	"unicode/utf8"
 )
 
-func TestHHTextLimits(t *testing.T) {
+func TestLongProfileTextLimits(t *testing.T) {
 	tests := []struct {
 		name  string
 		limit int
 		parse func([]byte, int64) (TextInput, error)
 	}{
-		{"prompt", 20000, func(body []byte, length int64) (TextInput, error) {
+		{"cover letter prompt", 30000, func(body []byte, length int64) (TextInput, error) {
+			return ParsePrompt("cover_letter", body, length)
+		}},
+		{"HH questions prompt", 20000, func(body []byte, length int64) (TextInput, error) {
 			return ParsePrompt(HHQuestionsKind, body, length)
 		}},
 		{"FAQ", 40000, ParseFAQ},

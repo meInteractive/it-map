@@ -883,7 +883,7 @@
     {
       "id": "04a01804b0242db6",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 155,
+      "line": 161,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -899,7 +899,7 @@
     {
       "id": "2a25aa9f8dcd45a0-2",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 198,
+      "line": 204,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -915,7 +915,7 @@
     {
       "id": "cd15aa359895c579",
       "file": "frontend/features/settings/Classification.tsx",
-      "line": 358,
+      "line": 364,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1761,7 +1761,7 @@
     {
       "id": "cbd09ec727fbf65a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 167,
+      "line": 194,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1777,7 +1777,7 @@
     {
       "id": "b99d2c11ffe88d9d",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 178,
+      "line": 205,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1793,7 +1793,7 @@
     {
       "id": "1f6e9f6e66c877bd",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 196,
+      "line": 223,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1809,7 +1809,7 @@
     {
       "id": "e54fe82cc350b50e",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 224,
+      "line": 251,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1825,7 +1825,7 @@
     {
       "id": "a326c622322121d8",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 286,
+      "line": 313,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1841,7 +1841,7 @@
     {
       "id": "bf4e046f44f9346a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 374,
+      "line": 401,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1857,7 +1857,7 @@
     {
       "id": "34ee6deb8ebf2d2a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 394,
+      "line": 430,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1873,7 +1873,7 @@
     {
       "id": "40a12987fdc5ee54",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 397,
+      "line": 433,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -3159,7 +3159,7 @@
     {
       "id": "c36e5a0421d41ced",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 182,
+      "line": 209,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3175,7 +3175,7 @@
     {
       "id": "565497983a4125cf",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 201,
+      "line": 228,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3191,7 +3191,7 @@
     {
       "id": "59adcbdebd8a5015",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 379,
+      "line": 406,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3207,7 +3207,7 @@
     {
       "id": "f3d91c7483ddece9",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 416,
+      "line": 452,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",

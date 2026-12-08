@@ -109,14 +109,26 @@ const resumeTabs = [
   ['faq', 'FAQ', CandidateFAQ],
 ] as const;
 
-export function Resume() {
-  const [active, setActive] = useState<(typeof resumeTabs)[number][0]>('resume');
+function SettingsTabs<ID extends string>({
+  tabs,
+  initial,
+  prefix,
+  label,
+  render,
+}: {
+  tabs: readonly (readonly [ID, string, ...unknown[]])[];
+  initial: ID;
+  prefix: string;
+  label: string;
+  render: (id: ID) => ReactNode;
+}) {
+  const [active, setActive] = useState<ID>(initial);
   return (
     <>
       <div
         className="resume-settings-tabs"
         role="tablist"
-        aria-label="Разделы резюме"
+        aria-label={label}
         onKeyDown={(event) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           const tabs = Array.from(event.currentTarget.querySelectorAll('button'));
@@ -131,13 +143,13 @@ export function Resume() {
           tabs[next]?.focus();
         }}
       >
-        {resumeTabs.map(([id, label]) => (
+        {tabs.map(([id, label]) => (
           <button
             key={id}
             role="tab"
             type="button"
-            id={'resume-settings-tab-' + id}
-            aria-controls={'resume-settings-panel-' + id}
+            id={prefix + '-tab-' + id}
+            aria-controls={prefix + '-panel-' + id}
             aria-selected={active === id}
             tabIndex={active === id ? 0 : -1}
             onClick={() => {
@@ -148,18 +160,33 @@ export function Resume() {
           </button>
         ))}
       </div>
-      {resumeTabs.map(([id, , Panel]) => (
+      {tabs.map(([id]) => (
         <div
           key={id}
-          id={'resume-settings-panel-' + id}
+          id={prefix + '-panel-' + id}
           role="tabpanel"
-          aria-labelledby={'resume-settings-tab-' + id}
+          aria-labelledby={prefix + '-tab-' + id}
           hidden={active !== id}
         >
-          {active === id && <Panel />}
+          {active === id && render(id)}
         </div>
       ))}
     </>
+  );
+}
+
+export function Resume() {
+  return (
+    <SettingsTabs
+      tabs={resumeTabs}
+      initial="resume"
+      prefix="resume-settings"
+      label="Разделы резюме"
+      render={(id) => {
+        const Panel = resumeTabs.find(([tab]) => tab === id)![2];
+        return <Panel />;
+      }}
+    />
   );
 }
 
@@ -390,6 +417,15 @@ function Portfolio() {
     </>
   );
 }
+const promptTabs = [
+  ['cover_letter', 'Сопроводительное письмо'],
+  ['hh_questions', 'Вопросы работодателей'],
+  ['relevance', 'Релевантность'],
+  ['vacancy_extraction', 'Структурирование вакансии'],
+  ['vacancy_role', 'Определение роли'],
+  ['classification', 'Классификация'],
+] as const;
+
 export function Prompts() {
   const settings = useApi<{ models: Record<string, PromptModelSettings> }>(
     '/api/profile/prompt-models',
@@ -401,25 +437,24 @@ export function Prompts() {
   }>('/api/profile/prompts');
   return (
     <section className="prompts-settings">
-      <State loading={!q.data && q.loading} error={q.error}>
-        {q.data && (
-          <div className="prompts-grid">
-            {Object.entries({
-              cover_letter: 'Сопроводительное письмо',
-              hh_questions: 'Вопросы работодателей HH',
-              relevance: 'Релевантность',
-              vacancy_extraction: 'Структурирование вакансии',
-              vacancy_role: 'Определение роли вакансии',
-            })
-              .filter(([kind]) => q.data!.prompts[kind])
-              .map(([kind, title]) => (
+      <SettingsTabs
+        tabs={promptTabs}
+        initial="cover_letter"
+        prefix="prompt-settings"
+        label="Промты и модели по задачам"
+        render={(kind) => {
+          if (kind === 'classification') return <ClassificationPrompts />;
+          const initial = q.data?.prompts[kind];
+          const title = promptTabs.find(([tab]) => tab === kind)![1];
+          return (
+            <State loading={!q.data && q.loading} error={q.error}>
+              {initial ? (
                 <RevisionEditor
-                  key={kind}
-                  initial={q.data!.prompts[kind]}
+                  initial={initial}
                   url={'/api/profile/prompts/' + kind}
                   field="markdown"
-                  defaultValue={q.data!.defaults?.[kind]}
-                  limit={q.data!.maxLengths?.[kind] || 5000}
+                  defaultValue={q.data?.defaults?.[kind]}
+                  limit={q.data?.maxLengths?.[kind] ?? 5000}
                   title={title}
                   description="Общий системный промт для всех пользователей. Редактирование доступно только администратору."
                 >
@@ -435,11 +470,13 @@ export function Prompts() {
                   </State>
                   {kind === 'relevance' && <RelevanceRules />}
                 </RevisionEditor>
-              ))}
-          </div>
-        )}
-      </State>
-      <ClassificationPrompts />
+              ) : (
+                q.data && <p>Промт для этой задачи недоступен.</p>
+              )}
+            </State>
+          );
+        }}
+      />
     </section>
   );
 }
