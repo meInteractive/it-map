@@ -225,7 +225,7 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 			t.Fatal(err)
 		}
 		payload := hhScanPayload(Job{Payload: []byte(raw)})
-		if count != 1 || due != start+hhKeywordDelay.Milliseconds() || created != start+3600000 ||
+		if count != 1 || due != start+(6*time.Hour).Milliseconds() || created != start+3600000 ||
 			payload.Transport != "rss" || payload.SourceRevision != 7 || payload.Keyword == nil ||
 			payload.Keyword.Direction != direction || payload.Keyword.Revision != revision || !payload.Keyword.valid() {
 			t.Fatalf("invalid delayed keyword job: count=%d due=%d payload=%+v", count, due, payload)

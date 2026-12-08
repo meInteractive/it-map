@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const hhKeywordDelay = 12 * time.Hour
+const hhKeywordDelay = 6 * time.Hour
 
 type hhKeywordScan struct {
 	Direction string   `json:"direction"`
