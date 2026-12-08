@@ -672,10 +672,10 @@ export function CompanyApplications({
           <h2>Отклики</h2>
           <div className="company-applications-actions">
             {sourceAction}
-            <span className="company-applications-limit">{q.data?.records.length || 0} из 10</span>
+            <span className="company-applications-limit">{q.data?.records.length || 0}</span>
             <button
               className="company-application-new"
-              disabled={locked || (q.data?.records.length || 0) >= 10}
+              disabled={locked}
               onClick={() => {
                 if (!confirmNavigation()) return;
                 setFormRecord(undefined);
