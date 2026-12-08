@@ -1,15 +1,19 @@
 export type QuestionDraft = { index: number; answer: string; needsReview: boolean };
 
 // Chrome serializes this function for execution in the open vacancy document.
-export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[]) {
+export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[], quiet = false) {
   const phase = expected ? 'fill' : 'scan';
   const trace = (stage: string, details: Record<string, string | number | boolean> = {}) =>
-    console.info('[IT Map HH анкета]', { phase, stage, ...details });
+    { if (!quiet) console.info('[IT Map HH анкета]', { phase, stage, ...details }); };
   const unavailable = (reason: string, details?: Record<string, string | number | boolean>) => {
     trace(reason, details);
     return { questions: [], filled: 0, manual: false };
   };
-  if (location.origin !== 'https://hh.ru' || !['/vacancy/' + id, '/vacancy/' + id + '/'].includes(location.pathname)) {
+  const vacancyPage = ['/vacancy/' + id, '/vacancy/' + id + '/'].includes(location.pathname);
+  const responseIDs = new URLSearchParams(location.search).getAll('vacancyId');
+  const responsePage = /^\/applicant\/vacancy_response\/?$/.test(location.pathname) &&
+    responseIDs.length === 1 && responseIDs[0] === id;
+  if (location.origin !== 'https://hh.ru' || !/^[1-9][0-9]{0,11}$/.test(id) || (!vacancyPage && !responsePage)) {
     return unavailable('wrong_vacancy');
   }
   const visible = (element: Element) => element.getClientRects().length > 0;

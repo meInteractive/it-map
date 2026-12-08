@@ -1,9 +1,10 @@
-import { hhExtensionTrace } from '../../shared/hh-extension-protocol';
+import { hhExtensionDraftQuestions, hhExtensionTrace } from '../../shared/hh-extension-protocol';
 import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol';
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { applicationLetterDialog, canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
 import { fillLetter } from './letter';
-import { inspectVacancy, vacancyID } from './vacancy';
+import { questionnaire, type QuestionDraft } from './questions';
+import { inspectVacancy, responseVacancyID, vacancyID } from './vacancy';
 
 declare const chrome: {
   runtime: {
@@ -31,6 +32,27 @@ async function waitForApply(id: string, expiresAt: number) {
       await new Promise((resolve) => window.setTimeout(resolve, 250));
     }
     return active ? inspectVacancy(id, false) : 'wrong_page';
+  } finally {
+    window.removeEventListener('pagehide', stop);
+  }
+}
+
+async function fillApplicationQuestions(id: string) {
+  const deadline = Date.now() + 12_000;
+  let active = true;
+  const stop = () => { active = false; };
+  window.addEventListener('pagehide', stop, { once: true });
+  try {
+    while (active && Date.now() < deadline) {
+      const { questions } = questionnaire(id, undefined, undefined, true);
+      if (questions.length) {
+        const reply = await chrome.runtime.sendMessage({ type: hhExtensionDraftQuestions, questions }) as
+          { answers?: QuestionDraft[] } | null;
+        if (active && Array.isArray(reply?.answers)) questionnaire(id, questions, reply.answers);
+        return;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 300));
+    }
   } finally {
     window.removeEventListener('pagehide', stop);
   }
@@ -65,6 +87,7 @@ async function observeLetterForm() {
     if (authorized !== true || draft.expiresAt <= Date.now()) return;
     const observed = deliveredResume() ? 'no_button' : inspectVacancy(id, false, true);
     trace(observed === 'clicked' ? 'clicked' : 'action_blocked');
+    if (observed === 'clicked') void fillApplicationQuestions(id).catch(() => {});
     void chrome.runtime.sendMessage({
       type: hhExtensionApplicationResult,
       result: observed === 'clicked' ? 'clicked' : 'blocked',
@@ -216,4 +239,8 @@ function sendApplicationLetter(id: string, letter: string, expiresAt: number) {
   check();
 }
 
-void observeLetterForm().catch(() => {});
+if (window.top === window) {
+  const responseID = responseVacancyID(location.href);
+  if (responseID) void fillApplicationQuestions(responseID).catch(() => {});
+  else void observeLetterForm().catch(() => {});
+}

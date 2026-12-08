@@ -10,6 +10,18 @@ export function vacancyID(value: string) {
   }
 }
 
+export function responseVacancyID(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.origin !== 'https://hh.ru' || url.username || url.password ||
+        !/^\/applicant\/vacancy_response\/?$/.test(url.pathname)) return null;
+    const ids = url.searchParams.getAll('vacancyId');
+    return ids.length === 1 && /^[1-9][0-9]{0,11}$/.test(ids[0]) ? ids[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isNegotiationsPage(value: string) {
   try {
     const url = new URL(value);
