@@ -141,9 +141,9 @@ jobs:
           PY
           # Последующие проверки требуют точную исходную схему D1.
           {
-            rg "^SET SESSION sql_mode='STRICT_ALL_TABLES" db/testdata/empty-schema.sql
+            grep "^SET SESSION sql_mode='STRICT_ALL_TABLES" db/testdata/empty-schema.sql
             printf '%s\n' 'DELIMITER $$'
-            rg '^CREATE TRIGGER `company_applications_max_10` ' db/testdata/empty-schema.sql
+            grep '^CREATE TRIGGER `company_applications_max_10` ' db/testdata/empty-schema.sql
             printf '%s\n' 'DELIMITER ;'
           } | docker exec -i '${{ job.services.mariadb.id }}' mariadb -u root -pci_only_disposable_root itmap_ci
       - name: Verify task writes ONLY in disposable CI
