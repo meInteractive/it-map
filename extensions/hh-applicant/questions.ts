@@ -9,7 +9,11 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     trace(reason, details);
     return { questions: [], filled: 0, manual: false };
   };
-  if (location.origin !== 'https://hh.ru' || !['/vacancy/' + id, '/vacancy/' + id + '/'].includes(location.pathname)) {
+  const vacancyPage = ['/vacancy/' + id, '/vacancy/' + id + '/'].includes(location.pathname);
+  const responseIDs = new URLSearchParams(location.search).getAll('vacancyId');
+  const responsePage = /^\/applicant\/vacancy_response\/?$/.test(location.pathname) &&
+    responseIDs.length === 1 && responseIDs[0] === id;
+  if (location.origin !== 'https://hh.ru' || !/^[1-9][0-9]{0,11}$/.test(id) || (!vacancyPage && !responsePage)) {
     return unavailable('wrong_vacancy');
   }
   const visible = (element: Element) => element.getClientRects().length > 0;

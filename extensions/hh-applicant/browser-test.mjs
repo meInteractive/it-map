@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 const extension = resolve(process.argv[2] ?? 'dist/hh-applicant');
 const profile = await mkdtemp(join(tmpdir(), 'itmap-hh-browser-'));
 const dev = 'https://m-dev.startmobile.us';
+const salaryQuestion = 'От какой суммы рассматриваешь предложения? (укажи в net - на руки)';
 const commandID = 'a'.repeat(32);
 const letter = 'Первый абзац\n\nВторой абзац';
 const vacancyURL = (id) => 'https://hh.ru/vacancy/' + id;
@@ -45,8 +46,8 @@ try {
       return;
     }
     if (url.pathname === '/api/hh/question-drafts') {
-      assert.deepEqual(route.request().postDataJSON(), { questions: ['Какие задачи вы хотите решать?'] });
-      await route.fulfill({ json: { answers: [{ index: 0, answer: 'Хочу улучшать онбординг.', needsReview: false }] } });
+      assert.deepEqual(route.request().postDataJSON(), { questions: [salaryQuestion] });
+      await route.fulfill({ json: { answers: [{ index: 0, answer: '250 000 рублей на руки', needsReview: false }] } });
       return;
     }
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
@@ -460,11 +461,20 @@ try {
   const [worker] = context.serviceWorkers();
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
   assert.ok(traces.some(([stage, loggedVersion]) => stage === 'bridge_received' && loggedVersion === version));
-  await questionPage.setContent(`<form>
-    <h2>Ответьте на вопросы</h2>
-    <input id="login-marker" autocomplete="current-password">
-    <label>Какие задачи вы хотите решать? <textarea></textarea></label>
-  </form>`);
+  const responseURL = 'https://hh.ru/applicant/vacancy_response?vacancyId=506&hhtmFrom=vacancy';
+  await questionPage.route(responseURL, (route) => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<main><h1>Отклик на вакансию</h1><form>
+      <h2>Ответьте на вопросы</h2>
+      <input id="login-marker" autocomplete="current-password">
+      <div><div>${salaryQuestion}</div><div><textarea name="field-7" aria-labelledby="salary-placeholder"></textarea>
+        <label id="salary-placeholder">Писать тут</label></div></div>
+      <h2>Резюме для отклика</h2>
+      <textarea name="letter"></textarea>
+      <button type="button" onclick="window.submitted = true">Откликнуться</button>
+    </form></main>`,
+  }));
+  await questionPage.goto(responseURL);
   const popup = await context.newPage();
   await popup.exposeFunction('executeOnQuestionPage', async ({ source, args }) => [{
     documentId: 'question-fixture',
@@ -478,14 +488,19 @@ try {
   await popup.goto(new URL('popup.html', worker.url()).href);
   await popup.waitForFunction((expected) => document.querySelector('#version')?.textContent === expected, 'Версия ' + version, { timeout: 5000 });
   assert.equal(await popup.locator('#version').textContent(), 'Версия ' + version);
-  await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Завершите вход'));
+  await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Анкета отклика открыта'));
   assert.equal(await popup.locator('#draft-questions').isVisible(), true);
   await popup.locator('#draft-questions').click();
   await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('не найдены'));
   await questionPage.locator('#login-marker').evaluate((element) => element.remove());
   await popup.locator('#draft-questions').click();
   await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Заполнено 1 из 1'));
-  assert.equal(await questionPage.locator('textarea').inputValue(), 'Хочу улучшать онбординг.');
+  assert.equal(await questionPage.locator('textarea[name="field-7"]').inputValue(), '250 000 рублей на руки');
+  assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), '');
+  assert.equal(await questionPage.evaluate(() => Boolean(window.submitted)), false);
+  assert.deepEqual((await questionPage.evaluate(questionnaire, '507')).questions, []);
+  await questionPage.evaluate(() => history.replaceState(null, '', location.href + '&vacancyId=506'));
+  assert.deepEqual((await questionPage.evaluate(questionnaire, '506')).questions, []);
   assert.equal(await popup.locator('#focus-apply').count(), 0);
   const [download] = await Promise.all([
     popup.waitForEvent('download'),
@@ -500,7 +515,7 @@ try {
   assert.ok(report.events.some(({ stage, commandId }) => stage === 'worker_received' && commandId === commandID));
   assert.ok(report.events.every((event) => Object.keys(event).every((key) =>
     ['at', 'version', 'stage', 'commandId'].includes(key))));
-  assert.ok(!rawReport.includes('hh.ru') && !rawReport.includes('Хочу улучшать онбординг'));
+  assert.ok(!rawReport.includes('hh.ru') && !rawReport.includes('250 000 рублей на руки'));
 
   console.log('Chromium: connection, denied claim, single basic click and automatic letter fill passed');
 } finally {

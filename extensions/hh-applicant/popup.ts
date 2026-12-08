@@ -3,7 +3,7 @@ import { hhExtensionDevOrigin, hhExtensionDraftQuestions, hhExtensionProtocol } 
 import { questionnaireSnapshot } from './questionnaire-snapshot';
 import { questionnaire, type QuestionDraft } from './questions';
 import { fillLetter, type LetterFillResult } from './letter';
-import { inspectVacancy, isNegotiationsPage, vacancyID, type VacancyState } from './vacancy';
+import { inspectVacancy, isNegotiationsPage, responseVacancyID, vacancyID, type VacancyState } from './vacancy';
 
 declare const chrome: {
   runtime: { getManifest(): { version: string } };
@@ -61,19 +61,21 @@ async function inspect() {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
     snapshotAction.hidden = !tab?.url || new URL(tab.url).origin !== 'https://hh.ru';
     const id = vacancyID(tab?.url ?? '');
-    questionTarget = tab?.id != null && id ? { tabId: tab.id, vacancyID: id } : undefined;
+    const responseID = responseVacancyID(tab?.url ?? '');
+    const questionID = id ?? responseID;
+    questionTarget = tab?.id != null && questionID ? { tabId: tab.id, vacancyID: questionID } : undefined;
     questionsAction.hidden = !questionTarget;
     const history = isNegotiationsPage(tab?.url ?? '');
     const state = tab?.id != null && (id !== null || history)
       ? (await chrome.scripting.executeScript({target: {tabId: tab.id}, func: inspectVacancy, args: [id, false]}))[0]?.result
       : 'wrong_page';
     const result = state ?? 'unverified';
-    status.textContent = labels[result];
+    status.textContent = responseID && questionTarget ? 'Анкета отклика открыта.' : labels[result];
     if (result === 'vacancy_unavailable') {
       questionTarget = undefined;
       questionsAction.hidden = true;
     }
-    letterTarget = !['wrong_page', 'vacancy_unavailable', 'login', 'challenge', 'unverified'].includes(result) ? questionTarget : undefined;
+    letterTarget = id !== null && !['wrong_page', 'vacancy_unavailable', 'login', 'challenge', 'unverified'].includes(result) ? questionTarget : undefined;
     form.hidden = !letterTarget;
   } catch {
     status.textContent = labels.unverified;
