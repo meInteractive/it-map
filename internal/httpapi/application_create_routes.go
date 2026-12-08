@@ -92,9 +92,6 @@ func ApplicationCreateHandler(m *auth.Manager, repo ApplicationCreator) http.Han
 				status = 410
 				code = 5
 				message = "Созданный отклик уже удалён. Повтор не создаст его заново."
-			case errors.Is(err, applications.ErrApplicationLimit):
-				status = 400
-				message = "У компании уже сохранено 10 откликов."
 			case errors.Is(err, applications.ErrDuplicateVacancy):
 				status = 400
 				message = "Для этой вакансии отклик уже создан."

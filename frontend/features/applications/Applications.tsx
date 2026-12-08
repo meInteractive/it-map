@@ -675,7 +675,7 @@ export function CompanyApplications({
             <span className="company-applications-limit">{q.data?.records.length || 0}</span>
             <button
               className="company-application-new"
-              disabled={locked || (q.data?.records.length || 0) >= 10}
+              disabled={locked}
               onClick={() => {
                 if (!confirmNavigation()) return;
                 setFormRecord(undefined);

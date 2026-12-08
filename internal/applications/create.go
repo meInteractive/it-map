@@ -25,7 +25,6 @@ var (
 	ErrIntentConflict          = errors.New("idempotency key was used for different application data")
 	ErrIncompleteReceipt       = errors.New("application receipt is incomplete")
 	ErrApplicationDeleted      = errors.New("created application has been deleted")
-	ErrApplicationLimit        = errors.New("application limit reached")
 	ErrGenerationUnavailable   = errors.New("runtime generation not initialized")
 	ErrVacancyOwnerChanged     = errors.New("vacancy owner changed")
 	ErrShortcutVacancyMissing  = errors.New("shortcut vacancy missing")
@@ -315,15 +314,6 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 				return CreationResult{}, err
 			}
 			return r.finishCreateForMode(ctx, user, in.CompanyName, gen, linkedID, false, true)
-		}
-	}
-	if !shortcut {
-		var count int
-		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM company_applications WHERE user_name=? AND company_name=?`, user, in.CompanyName).Scan(&count); err != nil {
-			return CreationResult{}, err
-		}
-		if count >= 10 {
-			return CreationResult{}, ErrApplicationLimit
 		}
 	}
 	if in.VacancyID != nil {

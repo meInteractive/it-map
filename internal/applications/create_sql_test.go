@@ -23,7 +23,6 @@ type receiptState struct {
 	creates, commits, rollbacks    int
 	failHistory                    bool
 	rotateDuringTx                 bool
-	limit                          int
 	pending                        bool
 	pendingHash, pendingGen        string
 	shortcutOwner                  string
@@ -116,8 +115,6 @@ func (c *receiptConn) QueryContext(_ context.Context, q string, _ []driver.Named
 			return rows([]string{"count", "min_id"}, []driver.Value{s.shortcutLinkedCount, int64(41)})
 		}
 		return rows([]string{"count", "min_id"}, []driver.Value{int64(0), int64(0)})
-	case strings.Contains(q, "SELECT COUNT(*) FROM company_applications"):
-		return rows([]string{"count"}, []driver.Value{int64(s.limit)})
 	default:
 		return nil, errors.New("unexpected query: " + q)
 	}
@@ -193,29 +190,16 @@ func TestCreateReceiptCommitRetryAndConflict(t *testing.T) {
 	}
 }
 func TestCreateReceiptRollback(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		failHistory bool
-		limit       int
-	}{
-		{"history write fails", true, 0}, {"ten applications", false, 10},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			state := &receiptState{generation: testGeneration, failHistory: tc.failHistory, limit: tc.limit}
-			repo := Repository{DB: newReceiptDB(t, state), CreationSecret: []byte(strings.Repeat("k", 64))}
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			token, _ := repo.CreationContext(ctx, "Demo")
-			input := creationInput()
-			input.CreationContext = token
-			_, err := repo.CreateWithReceipt(ctx, "Demo", input)
-			if err == nil || state.creates != 0 || state.receipt || state.commits != 0 || state.rollbacks == 0 {
-				t.Fatalf("unexpected write: %v %+v", err, state)
-			}
-			if tc.limit == 10 && !errors.Is(err, ErrApplicationLimit) {
-				t.Fatal(err)
-			}
-		})
+	state := &receiptState{generation: testGeneration, failHistory: true}
+	repo := Repository{DB: newReceiptDB(t, state), CreationSecret: []byte(strings.Repeat("k", 64))}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	token, _ := repo.CreationContext(ctx, "Demo")
+	input := creationInput()
+	input.CreationContext = token
+	_, err := repo.CreateWithReceipt(ctx, "Demo", input)
+	if err == nil || state.creates != 0 || state.receipt || state.commits != 0 || state.rollbacks == 0 {
+		t.Fatalf("unexpected write: %v %+v", err, state)
 	}
 }
 

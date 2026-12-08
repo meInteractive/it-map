@@ -162,8 +162,8 @@ func TestMariaDBApplicationShortcutDisposable(t *testing.T) {
 		}
 		overflow := f.input
 		overflow.IdempotencyKey = receiptKey(100)
-		h.error(h.call(h.demo, "POST", "/api/applications/create", overflow, 400), "")
-		f.assertCounts(10, 11, 11)
+		h.call(h.demo, "POST", "/api/applications/create", overflow, 201)
+		f.assertCounts(11, 12, 12)
 	})
 	t.Run("ordinary create races shortcut", func(t *testing.T) {
 		f := openReceiptFixture(t)

@@ -73,8 +73,8 @@ func VacancyApplyHandler(m *auth.Manager, repo VacancyApplicationCreator) http.H
 			jsonReply(w, 410, map[string]string{"error": "Ранее созданный отклик удалён.", "code": "application_deleted"})
 		case errors.Is(err, applications.ErrShortcutVacancyMissing):
 			jsonReply(w, 404, map[string]string{"error": "Вакансия не найдена."})
-		case errors.Is(err, applications.ErrApplicationLimit), errors.Is(err, applications.ErrDuplicateVacancy):
-			jsonReply(w, 400, map[string]string{"error": "Невозможно создать ещё один отклик."})
+		case errors.Is(err, applications.ErrDuplicateVacancy):
+			jsonReply(w, 400, map[string]string{"error": "Для этой вакансии отклик уже создан."})
 		case errors.Is(err, applications.ErrInvalidInput):
 			jsonReply(w, 400, map[string]string{"error": "Некорректные данные отклика."})
 		default:
