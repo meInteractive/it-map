@@ -126,7 +126,13 @@ export function ClassificationPrompts() {
   const q = useApi<ClassificationSettings>('/api/classification/settings');
   return (
     <section>
-      <h2>Классификация вакансий</h2>
+      <div className="resume-card">
+        <h2>Модель классификации</h2>
+        <p>
+          OpenRouter · JEV (typesafe/jev-1.13). Для классификации заголовков используется
+          фиксированная модель.
+        </p>
+      </div>
       {q.error && (
         <button className="settings-button secondary" onClick={q.reload}>
           Повторить загрузку

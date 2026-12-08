@@ -57,8 +57,12 @@ func defaultValues() defaultDocument {
 // Each caller receives its own maps; modifying a response never changes defaults.
 func DefaultResume() Resume { return defaultValues().Resume }
 
-func DefaultPrompts() PromptCollection { return defaultValues().Prompts }
-func DefaultModels() map[string]Model  { return defaultValues().Models }
+func DefaultPrompts() PromptCollection {
+	prompts := defaultValues().Prompts
+	prompts.MaxLengths["cover_letter"] = PromptLimit("cover_letter")
+	return prompts
+}
+func DefaultModels() map[string]Model { return defaultValues().Models }
 
 type Column struct {
 	Name         string  `json:"name"`
