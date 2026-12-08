@@ -18,7 +18,7 @@ import {
   isHHExtensionLetter,
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
-import { diagnosticsKey, type DiagnosticEvent } from './diagnostics';
+import { diagnosticsKey, isQuestionFillStage, questionFillReport, questionFillStages, type DiagnosticEvent } from './diagnostics';
 import { responseVacancyID, vacancyID } from './vacancy';
 
 type Draft = { vacancyID: string; letter?: string; apply?: true; sendLetter?: true; expiresAt: number };
@@ -48,7 +48,7 @@ declare const chrome: {
     getManifest(): { version: string };
     onMessage: {
       addListener(listener: (
-        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown; questions?: unknown } | null,
+        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown; questions?: unknown; stages?: unknown } | null,
         sender: { origin?: string; url?: string; frameId?: number; tab?: { id?: number } },
         respond: (result: unknown) => void,
       ) => true | undefined): void;
@@ -219,6 +219,22 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       respond(hhExtensionProtocol);
     }
     return;
+  }
+  if (message?.type === questionFillReport) {
+    const url = sender.url ?? '';
+    const id = responseVacancyID(url) ?? vacancyID(url);
+    if (sender.origin !== 'https://hh.ru' || id === null || !Array.isArray(message.stages) ||
+        message.stages.length > questionFillStages.length || !message.stages.every(isQuestionFillStage)) return;
+    const stages = new Set<string>(message.stages);
+    const key = receiptKey(sender.tab.id);
+    void chrome.storage.session.get(key).then((stored) => {
+      const receipt = stored[key];
+      if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== id ||
+          !receipt.claimed || receipt.expiresAt <= Date.now()) return false;
+      for (const stage of stages) recordDiagnostic(stage, receipt.commandID);
+      return true;
+    }).then(respond, () => respond(false));
+    return true;
   }
   if (message?.type === hhExtensionDraftQuestions) {
     const url = sender.url ?? '';

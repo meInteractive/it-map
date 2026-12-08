@@ -1,10 +1,12 @@
 export type QuestionDraft = { index: number; answer: string; needsReview: boolean };
 
 // Chrome serializes this function for execution in the open vacancy document.
-export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[], quiet = false) {
+export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[], quiet = false, onStage?: (stage: string) => void) {
   const phase = expected ? 'fill' : 'scan';
-  const trace = (stage: string, details: Record<string, string | number | boolean> = {}) =>
-    { if (!quiet) console.info('[IT Map HH анкета]', { phase, stage, ...details }); };
+  const trace = (stage: string, details: Record<string, string | number | boolean> = {}) => {
+    onStage?.(stage);
+    if (!quiet) console.info('[IT Map HH анкета]', { phase, stage, ...details });
+  };
   const unavailable = (reason: string, details?: Record<string, string | number | boolean>) => {
     trace(reason, details);
     return { questions: [], filled: 0, manual: false };

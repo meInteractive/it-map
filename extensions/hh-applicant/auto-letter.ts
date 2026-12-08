@@ -3,6 +3,7 @@ import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol'
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { applicationLetterDialog, canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
 import { fillLetter } from './letter';
+import { isQuestionFillStage, questionFillReport } from './diagnostics';
 import { questionnaire, type QuestionDraft } from './questions';
 import { inspectVacancy, responseVacancyID, vacancyID } from './vacancy';
 
@@ -42,16 +43,29 @@ async function fillApplicationQuestions(id: string) {
   let active = true;
   const stop = () => { active = false; };
   window.addEventListener('pagehide', stop, { once: true });
+  const stages = new Set<string>();
+  const collectStage = (stage: string) => { if (isQuestionFillStage(stage)) stages.add(stage); };
+  const report = () => chrome.runtime.sendMessage({ type: questionFillReport, stages: [...stages] });
   try {
     while (active && Date.now() < deadline) {
-      const { questions } = questionnaire(id, undefined, undefined, true);
+      stages.clear();
+      const { questions } = questionnaire(id, undefined, undefined, true, collectStage);
       if (questions.length) {
         const reply = await chrome.runtime.sendMessage({ type: hhExtensionDraftQuestions, questions }) as
           { answers?: QuestionDraft[] } | null;
-        if (active && Array.isArray(reply?.answers)) questionnaire(id, questions, reply.answers);
+        if (active && Array.isArray(reply?.answers)) {
+          const { filled } = questionnaire(id, questions, reply.answers, false, collectStage);
+          if (filled > 0) stages.add('auto_questions_filled');
+          await report();
+        }
         return;
       }
       await new Promise((resolve) => window.setTimeout(resolve, 300));
+    }
+    // На карточке анкета появляется лишь у части вакансий.
+    if (active && responseVacancyID(location.href) === id) {
+      stages.add('auto_questions_no_supported_fields');
+      await report();
     }
   } finally {
     window.removeEventListener('pagehide', stop);

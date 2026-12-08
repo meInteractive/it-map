@@ -8,6 +8,8 @@ import { build } from 'esbuild';
 const extension = resolve(process.argv[2] ?? 'dist/hh-applicant');
 const profile = await mkdtemp(join(tmpdir(), 'itmap-hh-browser-'));
 const dev = 'https://m-dev.startmobile.us';
+const confirmation = 'Настоящим подтверждаю достоверность сведений.';
+const choiceQuestion = confirmation + '\nВарианты ответа (верни точный текст одного варианта): ["Да","Нет"]';
 const salaryQuestion = 'От какой суммы рассматриваешь предложения? (укажи в net - на руки)';
 const commandID = 'a'.repeat(32);
 const letter = 'Первый абзац\n\nВторой абзац';
@@ -25,6 +27,7 @@ try {
   const observed = [];
   const traces = [];
   let draftRequests = 0;
+  let confirmAccuracy = true;
   await context.route('**/*', (route) => new URL(route.request().url()).protocol === "chrome-extension:" ? route.continue() : route.abort());
   await context.route(dev + '/**', async (route) => {
     const url = new URL(route.request().url());
@@ -48,7 +51,13 @@ try {
     }
     if (url.pathname === '/api/hh/question-drafts') {
       draftRequests++;
-      assert.deepEqual(route.request().postDataJSON(), { questions: [salaryQuestion] });
+      const payload = route.request().postDataJSON();
+      if (payload.questions?.[0] === choiceQuestion) {
+        assert.deepEqual(payload, { questions: [choiceQuestion] });
+        await route.fulfill({ json: { answers: [{ index: 0, answer: confirmAccuracy ? 'Да' : '', needsReview: !confirmAccuracy }] } });
+        return;
+      }
+      assert.deepEqual(payload, { questions: [salaryQuestion] });
       await route.fulfill({ json: { answers: [{ index: 0, answer: '250 000 рублей на руки', needsReview: false }] } });
       return;
     }
@@ -148,7 +157,10 @@ try {
     contentType: 'text/html; charset=utf-8',
     body: `<form>
       <h2>Ответьте на вопросы</h2>
-      <label>${salaryQuestion}<textarea></textarea></label>
+      <div><div><div><p>${confirmation}</p></div></div><div></div><div>
+        <label><div><span><input type="checkbox" name="field-7"></span><div><span>Да</span></div></div></label>
+        <label><div><span><input type="checkbox" name="field-7"></span><div><span>Нет</span></div></div></label>
+      </div></div>
       <button type="button" onclick="window.submitted = true">Откликнуться</button>
     </form>`,
   }));
@@ -480,9 +492,18 @@ try {
   assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '511', commandID })).opened, true);
   const autoTab = await autoTabPromise;
   await autoTab.waitForURL(autoResponseURL);
-  await autoTab.waitForFunction(() => document.querySelector('textarea')?.value === '250 000 рублей на руки');
+  await autoTab.waitForFunction(() => document.querySelector('input[type=checkbox]')?.checked === true);
   assert.equal(draftRequests, 1);
   assert.equal(await autoTab.evaluate(() => Boolean(window.submitted)), false);
+  confirmAccuracy = false;
+  const declinedTabPromise = context.waitForEvent('page');
+  assert.equal((await request('itmap:hh-extension:start-application', { vacancyID: '511', commandID })).opened, true);
+  const declinedTab = await declinedTabPromise;
+  await declinedTab.waitForURL(autoResponseURL);
+  await declinedTab.waitForEvent('console', { predicate: (message) => message.text().includes('model_requests_review') });
+  assert.equal(await declinedTab.locator('input:checked').count(), 0);
+  assert.equal(draftRequests, 2);
+
 
   const responseURL = 'https://hh.ru/applicant/vacancy_response?vacancyId=506&hhtmFrom=vacancy';
   await questionPage.route(responseURL, (route) => route.fulfill({
@@ -513,14 +534,14 @@ try {
   assert.equal(await popup.locator('#version').textContent(), 'Версия ' + version);
   await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Анкета отклика открыта'));
   assert.equal(await popup.locator('#draft-questions').isVisible(), true);
-  assert.equal(draftRequests, 1);
+  assert.equal(draftRequests, 2);
   await popup.locator('#draft-questions').click();
   await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('не найдены'));
   await questionPage.locator('#login-marker').evaluate((element) => element.remove());
   await popup.locator('#draft-questions').click();
   await popup.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Заполнено 1 из 1'));
   assert.equal(await questionPage.locator('textarea[name="field-7"]').inputValue(), '250 000 рублей на руки');
-  assert.equal(draftRequests, 2);
+  assert.equal(draftRequests, 3);
   assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), '');
   assert.equal(await questionPage.evaluate(() => Boolean(window.submitted)), false);
   assert.deepEqual((await questionPage.evaluate(questionnaire, '507')).questions, []);
@@ -538,6 +559,8 @@ try {
   assert.ok(report.itmapTabs.includes('connected'));
   assert.ok(report.events.some(({ stage }) => stage === 'worker_ping_received'));
   assert.ok(report.events.some(({ stage }) => stage === 'auto_questions_received'));
+  assert.ok(report.events.some(({ stage }) => stage === 'auto_questions_filled'));
+  assert.ok(report.events.some(({ stage }) => stage === 'model_requests_review'));
   assert.ok(report.events.some(({ stage, commandId }) => stage === 'worker_received' && commandId === commandID));
   assert.ok(report.events.every((event) => Object.keys(event).every((key) =>
     ['at', 'version', 'stage', 'commandId'].includes(key))));
