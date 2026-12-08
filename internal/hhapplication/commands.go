@@ -26,10 +26,15 @@ type Command struct {
 }
 
 func (r Repository) Prepare(ctx context.Context, user string, vacancy int64) (Command, error) {
+	return r.PrepareRetry(ctx, user, vacancy, "")
+}
+
+// PrepareRetry заменяет только указанную истёкшую попытку.
+func (r Repository) PrepareRetry(ctx context.Context, user string, vacancy int64, retryID string) (Command, error) {
 	if r.DB == nil || user == "" {
 		return Command{}, errors.New("HH command storage unavailable")
 	}
-	tx, err := r.DB.BeginTx(ctx, nil)
+	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return Command{}, err
 	}
@@ -46,21 +51,42 @@ func (r Repository) Prepare(ctx context.Context, user string, vacancy int64) (Co
 	if !valid {
 		return Command{}, ErrVacancy
 	}
+	var recorded bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM company_applications a
+		WHERE a.user_name=? AND (a.vacancy_id=? OR a.vacancy_id=(
+			SELECT c.vacancy_id FROM hh_application_commands c WHERE c.user_name=? AND c.hh_vacancy_id=?
+		)))`, user, vacancy, user, hhID).Scan(&recorded)
+	if err != nil {
+		return Command{}, err
+	}
+	if recorded {
+		return Command{VacancyID: vacancy, HHVacancyID: hhID, Status: "already_recorded"}, nil
+	}
 	var random [16]byte
 	if _, err = rand.Read(random[:]); err != nil {
 		return Command{}, err
 	}
-	// Повтор из другой вкладки возвращает ту же команду. Только
-	// неподхваченное подтверждение можно обновить после истечения срока.
-	_, err = tx.ExecContext(ctx, `INSERT INTO hh_application_commands
-		(id,user_name,vacancy_id,hh_vacancy_id,confirmed_at,expires_at)
-		VALUES(?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE)
-		ON DUPLICATE KEY UPDATE
-		id=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(id),id),
-		confirmed_at=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(confirmed_at),confirmed_at),
-		expires_at=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(expires_at),expires_at),
-		status=IF(status='vacancy_unavailable' AND id=VALUES(id),'prepared',status)`,
-		hex.EncodeToString(random[:]), user, vacancy, hhID)
+	if retryID == "" {
+		// Повтор из другой вкладки возвращает ту же команду. Только
+		// неподхваченное подтверждение можно обновить после истечения срока.
+		_, err = tx.ExecContext(ctx, `INSERT INTO hh_application_commands
+			(id,user_name,vacancy_id,hh_vacancy_id,confirmed_at,expires_at)
+			VALUES(?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE)
+			ON DUPLICATE KEY UPDATE
+			id=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(id),id),
+			confirmed_at=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(confirmed_at),confirmed_at),
+			expires_at=IF(status IN ('prepared','vacancy_unavailable') AND expires_at<=UTC_TIMESTAMP(3),VALUES(expires_at),expires_at),
+			status=IF(status='vacancy_unavailable' AND id=VALUES(id),'prepared',status)`,
+			hex.EncodeToString(random[:]), user, vacancy, hhID)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE hh_application_commands
+			SET id=?, vacancy_id=?, status='prepared', confirmed_at=UTC_TIMESTAMP(3),
+				expires_at=UTC_TIMESTAMP(3)+INTERVAL 10 MINUTE
+			WHERE id=? AND user_name=? AND hh_vacancy_id=? AND expires_at<=UTC_TIMESTAMP(3)
+				AND status IN ('awaiting_hh','action_blocked','started')`,
+			hex.EncodeToString(random[:]), vacancy, retryID, user, hhID)
+	}
 	if err != nil {
 		return Command{}, err
 	}
@@ -80,9 +106,10 @@ func (r Repository) Claim(ctx context.Context, user, id, hhVacancyID string) err
 	if r.DB == nil || user == "" {
 		return errors.New("HH command storage unavailable")
 	}
-	result, err := r.DB.ExecContext(ctx, `UPDATE hh_application_commands
+	result, err := r.DB.ExecContext(ctx, `UPDATE hh_application_commands c
 		SET status='started'
-		WHERE id=? AND user_name=? AND hh_vacancy_id=? AND status='prepared' AND expires_at>UTC_TIMESTAMP(3)`, id, user, hhVacancyID)
+		WHERE id=? AND user_name=? AND hh_vacancy_id=? AND status='prepared' AND expires_at>UTC_TIMESTAMP(3)
+			AND NOT EXISTS (SELECT 1 FROM company_applications a WHERE a.user_name=c.user_name AND a.vacancy_id=c.vacancy_id)`, id, user, hhVacancyID)
 	if err != nil {
 		return err
 	}

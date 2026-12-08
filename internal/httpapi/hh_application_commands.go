@@ -39,7 +39,8 @@ func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.Handler
 			return
 		}
 		var input struct {
-			Confirmed bool `json:"confirmed"`
+			Confirmed bool   `json:"confirmed"`
+			RetryID   string `json:"retryCommandId"`
 		}
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		dec.DisallowUnknownFields()
@@ -47,9 +48,13 @@ func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.Handler
 			fail(400, "Подтвердите конкретный отклик.")
 			return
 		}
+		if input.RetryID != "" && !hhTraceCommandID.MatchString(input.RetryID) {
+			fail(400, "Некорректная команда повтора.")
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		command, err := (hhapplication.Repository{DB: db}).Prepare(ctx, user.Name, id)
+		command, err := (hhapplication.Repository{DB: db}).PrepareRetry(ctx, user.Name, id, input.RetryID)
 		switch {
 		case errors.Is(err, hhapplication.ErrVacancy):
 			slog.InfoContext(ctx, "hh application prepare", "vacancy_id", id, "result", "vacancy_unavailable")

@@ -97,6 +97,24 @@ func TestMariaDBApplicationShortcutDisposable(t *testing.T) {
 		h.error(h.call(h.demo, "POST", alias, second, 410), "application_deleted")
 		f.assertCounts(0, 2, 0)
 	})
+	t.Run("mark a distinct vacancy at the company limit", func(t *testing.T) {
+		f := openReceiptFixture(t)
+		for i := 0; i < 10; i++ {
+			seed := f.input
+			seed.IdempotencyKey = receiptKey(100 + i)
+			if _, err := f.repo.CreateWithReceipt(f.ctx, receiptUser, seed); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h := openReceiptHTTP(f, f.repo)
+		shortcut := applications.VacancyApplyInput{CompanyName: receiptCompany, IdempotencyKey: receiptKey(111), CreationContext: h.creationContext(h.demo)}
+		created := receiptHTTPJSON[applications.VacancyApplyResult](t, h.call(h.demo, "POST", "/api/vacancies/1/apply", shortcut, 200))
+		replayed := receiptHTTPJSON[applications.VacancyApplyResult](t, h.call(h.demo, "POST", "/api/vacancies/1/apply", shortcut, 200))
+		if !replayed.Replayed || replayed.CreatedApplicationID != created.CreatedApplicationID {
+			t.Fatal("manual status retry created a duplicate")
+		}
+		f.assertCounts(11, 11, 11)
+	})
 	t.Run("claim edited application at ten limit", func(t *testing.T) {
 		f := openReceiptFixture(t)
 		vacancy := int64(1)

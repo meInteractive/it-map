@@ -317,12 +317,14 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 			return r.finishCreateForMode(ctx, user, in.CompanyName, gen, linkedID, false, true)
 		}
 	}
-	var count int
-	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM company_applications WHERE user_name=? AND company_name=?`, user, in.CompanyName).Scan(&count); err != nil {
-		return CreationResult{}, err
-	}
-	if count >= 10 {
-		return CreationResult{}, ErrApplicationLimit
+	if !shortcut {
+		var count int
+		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM company_applications WHERE user_name=? AND company_name=?`, user, in.CompanyName).Scan(&count); err != nil {
+			return CreationResult{}, err
+		}
+		if count >= 10 {
+			return CreationResult{}, ErrApplicationLimit
+		}
 	}
 	if in.VacancyID != nil {
 		var id int64

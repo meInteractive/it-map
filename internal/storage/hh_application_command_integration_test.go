@@ -55,7 +55,7 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	wg.Wait()
 	a, b := <-results, <-results
 	if a.error != nil || b.error != nil || a.command.ID != b.command.ID || a.command.HHVacancyID != "991122" {
-		t.Fatalf("dedupe failed: %v %v", a, b)
+		t.Fatalf("dedupe failed: %v %v", a.error, b.error)
 	}
 	other, err := repo.Prepare(ctx, "CI applicant B", 993301)
 	if err != nil || other.ID == a.command.ID || other.Status != "prepared" {
@@ -118,6 +118,22 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	observed, err := repo.Prepare(ctx, "CI applicant A", 993301)
 	if err != nil || observed.Status != "awaiting_hh" {
 		t.Fatal("browser click was not recorded once", observed.Status, err)
+	}
+	repeated, err := repo.PrepareRetry(ctx, "CI applicant A", 993301, observed.ID)
+	if err != nil || repeated.Status != "prepared" || repeated.ID == observed.ID {
+		t.Fatal("explicit retry did not renew expired command", repeated, err)
+	}
+	if err := repo.Claim(ctx, "CI applicant A", observed.ID, "991122"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+		t.Fatal("retry authorized previous command", err)
+	}
+	exec("INSERT INTO company_applications(user_name,company_name,vacancy_id) VALUES('CI applicant A','CI HH application',993301)")
+	defer exec("DELETE FROM company_applications WHERE user_name='CI applicant A'")
+	if err := repo.Claim(ctx, "CI applicant A", repeated.ID, "991122"); !errors.Is(err, hhapplication.ErrClaimUnavailable) {
+		t.Fatal("manual mark after preparation still allowed an automatic claim", err)
+	}
+	recorded, err := repo.Prepare(ctx, "CI applicant A", 993302)
+	if err != nil || recorded.Status != "already_recorded" {
+		t.Fatal("linked manual response did not block a new automatic attempt", recorded, err)
 	}
 	for _, id := range []int64{993303, 993304} {
 		if _, err := repo.Prepare(ctx, "CI applicant A", id); !errors.Is(err, hhapplication.ErrVacancy) {

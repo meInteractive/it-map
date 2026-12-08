@@ -85,13 +85,22 @@ export function HHApplicationPilot({
       window.removeEventListener('message', receive);
     };
   }, []);
+  const [retryID, setRetryID] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   if (typeof location === 'undefined' || location.origin !== hhExtensionDevOrigin) return null;
 
-  async function prepare() {
+  async function prepare(retryCommandId?: string) {
     if (disabled || pending.current) return;
     if (
+      retryCommandId &&
+      !window.confirm(
+        'Повторить автоматический отклик? Подтверди, что вакансии ещё нет в «Моих откликах» на HH.',
+      )
+    )
+      return;
+    if (
+      !retryCommandId &&
       !letter &&
       !window.confirm(
         'Отправить отклик без письма из текущего аккаунта HH? HH может отправить его сразу.',
@@ -102,6 +111,7 @@ export function HHApplicationPilot({
     pending.current = true;
     setBusy(true);
     setMessage('');
+    setRetryID(undefined);
     setUnavailable(false);
     commandID.current = undefined;
     try {
@@ -119,11 +129,16 @@ export function HHApplicationPilot({
         );
         return;
       }
-      const command = await mutate<{ id: string; hhVacancyId: string; status: string }>(
-        '/api/vacancies/' + id + '/hh-command',
-        'POST',
-        { confirmed: true },
-      );
+      const command = await mutate<{
+        id: string;
+        hhVacancyId: string;
+        status: string;
+        expiresAt: string;
+      }>('/api/vacancies/' + id + '/hh-command', 'POST', { confirmed: true, retryCommandId });
+      if (command.status === 'already_recorded') {
+        setMessage('Отклик на эту вакансию уже отмечен в IT Map.');
+        return;
+      }
       const trace = (stage: string) => {
         const query = new URLSearchParams({
           stage,
@@ -139,6 +154,17 @@ export function HHApplicationPilot({
         return;
       }
       if (command.status !== 'prepared') {
+        if (
+          isHHCommandID(command.id) &&
+          Date.parse(command.expiresAt) <= Date.now() &&
+          ['awaiting_hh', 'action_blocked', 'started'].includes(command.status)
+        ) {
+          setRetryID(command.id);
+          setMessage(
+            'Предыдущая попытка завершилась без подтверждения. Проверь «Мои отклики» на HH.',
+          );
+          return;
+        }
         const message =
           command.status === 'action_blocked'
             ? 'Расширение не нажало кнопку. Проверьте вход и доступность отклика на HH.'
@@ -191,6 +217,16 @@ export function HHApplicationPilot({
       >
         {letter ? 'Откликнуться на HH с письмом' : 'Откликнуться на HH без письма'}
       </button>
+      {retryID && (
+        <button
+          type="button"
+          className="vacancy-source-button"
+          disabled={disabled || busy}
+          onClick={() => void prepare(retryID)}
+        >
+          Повторить отклик на HH
+        </button>
+      )}
       {(message || unavailable) && (
         <p className="vacancy-editor-hint" role="status">
           {unavailable ? unavailableMessage : message}

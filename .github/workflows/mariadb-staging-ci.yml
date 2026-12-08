@@ -126,6 +126,7 @@ jobs:
           # The complete empty-schema suite and readonly business tests already
           # ran. This additional tagged business gate commits only guarded
           # synthetic Demo rows and removes them before HTTP/browser smoke.
+          docker exec -i '${{ job.services.mariadb.id }}' mariadb -u root -pci_only_disposable_root itmap_ci < db/migrations/2026-12-08-hh-manual-application-limit.sql
           result_file="$(mktemp)"
           trap 'rm -f "$result_file"' EXIT
           go test -race -tags mariadb,receiptwrites ./internal/storage -run '^TestMariaDBApplication(Receipts|Concurrency|Faults|Crash|CAS|HTTP|Shortcut|Mixed)Disposable$' -count=1 -json | tee "$result_file"
