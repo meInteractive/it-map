@@ -1,7 +1,8 @@
 export type QuestionDraft = { index: number; answer: string; needsReview: boolean };
 
 // Chrome serializes this function for execution in the open vacancy document.
-export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[], quiet = false, onStage?: (stage: string) => void) {
+export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[], quiet = false, onStage?: (stage: string) => void,
+  onReady?: (form: HTMLFormElement) => void) {
   const phase = expected ? 'fill' : 'scan';
   const trace = (stage: string, details: Record<string, string | number | boolean> = {}) => {
     onStage?.(stage);
@@ -141,7 +142,7 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     'textarea,input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="tel"]',
   )) {
     if (!inQuestions(field) || !visible(field) || field.readOnly || !enabled(field) ||
-      field.matches('[name="letter"],[data-qa="vacancy-response-popup-form-letter-input"]')) continue;
+      field.matches('[name="letter"],[data-qa="vacancy-response-popup-form-letter-input"],[placeholder="Сопроводительное письмо" i]')) continue;
     const label = controlLabel(field);
     const question = label && !genericLabel(label) ? label : precedingPrompt(field);
     if (!question) trace('text_prompt_missing', { control: field.tagName.toLowerCase() });
@@ -156,6 +157,25 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
   if (!expected || !drafts) return { questions, filled: 0, manual };
   if (expected.length !== questions.length || expected.some((question, index) => questions[index] !== question)) {
     trace('questions_changed', { expected: expected.length, current: questions.length });
+    return { questions, filled: 0, manual };
+  }
+
+  if (onReady) {
+    const known = new Set<Element>(fields.flatMap((item) => 'options' in item ? item.options : [item.field]));
+    const unknown = Array.from(scope.querySelectorAll(
+      'input:not([type="hidden"]):not([type="submit"]):not([type="button"]),textarea,select,[contenteditable="true"],[role="combobox"],[role="checkbox"],[role="radio"]',
+    )).some((control) => inQuestions(control) && visible(control) && !known.has(control) &&
+      !control.matches('[name="letter"],[data-qa="vacancy-response-popup-form-letter-input"],[placeholder="Сопроводительное письмо" i],[aria-label="Сопроводительное письмо" i]'));
+    const matches = fields.every((item, index) => {
+      const answers = drafts.filter((draft) => draft.index === index);
+      if (answers.length !== 1 || answers[0].needsReview || !answers[0].answer?.trim()) return false;
+      const { answer } = answers[0];
+      if (!('options' in item)) return item.field.value === answer;
+      const checked = item.options.filter((option) => option.checked);
+      return checked.length === 1 && controlLabel(checked[0]).toLowerCase() === normalize(answer).toLowerCase();
+    });
+    if (responsePage && scope instanceof HTMLFormElement && fields.length > 0 && drafts.length === fields.length &&
+        !manual && !unknown && matches) onReady(scope);
     return { questions, filled: 0, manual };
   }
 

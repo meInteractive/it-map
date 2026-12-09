@@ -40,7 +40,7 @@ try {
       assert.equal(route.request().method(), 'POST');
       const id = url.searchParams.get('hhVacancyId');
       claims.push(id);
-      await route.fulfill({ status: ['101', '303', '404', '507', '508', '509', '510', '511'].includes(id) ? 204 : 409 });
+      await route.fulfill({ status: ['101', '303', '404', '507', '508', '509', '510', '511', '512', '513', '514'].includes(id) ? 204 : 409 });
       return;
     }
     if (url.pathname === '/api/hh-application-commands/' + commandID + '/browser-result') {
@@ -548,6 +548,54 @@ try {
   await questionPage.evaluate(() => history.replaceState(null, '', location.href + '&vacancyId=506'));
   assert.deepEqual((await questionPage.evaluate(questionnaire, '506')).questions, []);
   assert.equal(await popup.locator('#focus-apply').count(), 0);
+  for (const [vacancyID, mode] of [['512', 'plain'], ['513', 'letter'], ['514', 'unsupported']]) {
+    const url = 'https://hh.ru/applicant/vacancy_response?vacancyId=' + vacancyID;
+    await context.route(vacancyURL(vacancyID), (route) => route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<button data-qa="vacancy-response-link-top" onclick="location.href='${url}'">Откликнуться</button>`,
+    }));
+    await context.route(url, (route) => route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<main><h1>Отклик на вакансию</h1><form>
+        <h2>Ответьте на вопросы</h2>
+        <div><div>${salaryQuestion}</div><div><textarea name="answer" required></textarea></div></div>
+        ${mode === 'unsupported' ? '<label>Город <select><option>Москва</option></select></label>' : ''}
+        <h2>Резюме для отклика</h2>
+        <div role="button" data-qa="vacancy-response-letter-toggle">Сопроводительное письмо Добавить</div>
+        <button type="submit" data-qa="vacancy-response-submit-popup" disabled><span>Откликнуться</span></button>
+        </form><button type="submit" onclick="window.unexpectedClick = true">Откликнуться</button></main>
+        <script>
+          const form = document.querySelector('form');
+          form.querySelector('[role=button]').onclick = (event) => {
+            const field = document.createElement('textarea');
+            field.name = 'letter';
+            event.currentTarget.replaceWith(field);
+          };
+          form.elements.answer.oninput = () => setTimeout(() => { form.querySelector('button').disabled = false; }, 250);
+          form.onsubmit = (event) => {
+            event.preventDefault();
+            window.submissions = [...(window.submissions || []), Object.fromEntries(new FormData(form))];
+          };
+        </script>`,
+    }));
+    const opened = context.waitForEvent('page');
+    const command = mode === 'letter' ? 'itmap:hh-extension:start-with-letter' : 'itmap:hh-extension:start-application';
+    assert.equal((await request(command, { vacancyID, commandID, ...(mode === 'letter' ? { letter } : {}) })).opened, true);
+    const tab = await opened;
+    await tab.waitForURL(url);
+    const submitted = mode !== 'unsupported';
+    if (submitted) await tab.waitForFunction(() => window.submissions?.length === 1);
+    else await tab.waitForFunction(() => document.querySelector('form button')?.disabled === false);
+    assert.deepEqual(await tab.evaluate(() => window.submissions ?? []), submitted
+      ? [{ answer: '250 000 рублей на руки', ...(mode === 'letter' ? { letter } : {}) }] : []);
+    assert.equal(await tab.evaluate(() => Boolean(window.unexpectedClick)), false);
+    if (submitted) {
+      const beforeReload = draftRequests;
+      await tab.reload();
+      assert.deepEqual(await tab.evaluate(() => window.submissions ?? []), []);
+      assert.equal(draftRequests, beforeReload);
+    }
+  }
   const [download] = await Promise.all([
     popup.waitForEvent('download'),
     popup.locator('#download-diagnostics').click(),
@@ -561,12 +609,13 @@ try {
   assert.ok(report.events.some(({ stage }) => stage === 'auto_questions_received'));
   assert.ok(report.events.some(({ stage }) => stage === 'auto_questions_filled'));
   assert.ok(report.events.some(({ stage }) => stage === 'model_requests_review'));
+  assert.equal(report.events.filter(({ stage }) => stage === 'questionnaire_submit_clicked').length, 2);
   assert.ok(report.events.some(({ stage, commandId }) => stage === 'worker_received' && commandId === commandID));
   assert.ok(report.events.every((event) => Object.keys(event).every((key) =>
     ['at', 'version', 'stage', 'commandId'].includes(key))));
   assert.ok(!rawReport.includes('hh.ru') && !rawReport.includes('250 000 рублей на руки'));
 
-  console.log('Chromium: connection, denied claim, single basic click and automatic letter fill passed');
+  console.log('Chromium: connection, application, automatic letter fill and questionnaire submission passed');
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

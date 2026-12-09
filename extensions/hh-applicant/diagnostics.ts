@@ -9,9 +9,13 @@ export type DiagnosticEvent = {
 };
 
 export const questionFillReport = 'itmap:hh-extension:question-fill-report';
+export const reserveQuestionSubmit = 'itmap:hh-extension:reserve-question-submit';
 export const questionFillStages = [
   'auto_questions_filled',
   'auto_questions_no_supported_fields',
+  'questionnaire_submit_clicked',
+  'questionnaire_submit_not_ready',
+  'questionnaire_submit_denied',
   'questions_changed',
   'model_requests_review',
   'empty_model_answer',

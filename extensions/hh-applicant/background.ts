@@ -18,11 +18,11 @@ import {
   isHHExtensionLetter,
   isHHVacancyID,
 } from '../../shared/hh-extension-protocol';
-import { diagnosticsKey, isQuestionFillStage, questionFillReport, questionFillStages, type DiagnosticEvent } from './diagnostics';
+import { diagnosticsKey, isQuestionFillStage, questionFillReport, questionFillStages, reserveQuestionSubmit, type DiagnosticEvent } from './diagnostics';
 import { responseVacancyID, vacancyID } from './vacancy';
 
 type Draft = { vacancyID: string; letter?: string; apply?: true; sendLetter?: true; expiresAt: number };
-type Receipt = { vacancyID: string; commandID: string; source: number; expiresAt: number; claimed?: true; questionsRequested?: true };
+type Receipt = { vacancyID: string; commandID: string; source: number; expiresAt: number; claimed?: true; questionsRequested?: true; questionnaireReserved?: true; withLetter?: true };
 type Stored = Draft | Receipt;
 
 declare const chrome: {
@@ -48,7 +48,7 @@ declare const chrome: {
     getManifest(): { version: string };
     onMessage: {
       addListener(listener: (
-        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown; questions?: unknown; stages?: unknown } | null,
+        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown; questions?: unknown; stages?: unknown; withLetter?: unknown } | null,
         sender: { origin?: string; url?: string; frameId?: number; tab?: { id?: number } },
         respond: (result: unknown) => void,
       ) => true | undefined): void;
@@ -107,7 +107,7 @@ async function openWithDraft(id: string, draft: Pick<Draft, 'letter' | 'apply' |
     const expiresAt = Date.now() + 5 * 60_000;
     await chrome.storage.session.set({
       [keyForTab(tabID)]: { vacancyID: id, ...draft, expiresAt },
-      ...(receipt ? { [receiptKey(tabID)]: { vacancyID: id, ...receipt, expiresAt } } : {}),
+      ...(receipt ? { [receiptKey(tabID)]: { vacancyID: id, ...receipt, expiresAt, withLetter: draft.sendLetter } } : {}),
     });
     failureStage = 'worker_tab_navigate_failed';
     await chrome.tabs.update(tabID, { url: 'https://hh.ru/vacancy/' + id, active: true });
@@ -152,6 +152,29 @@ async function reserveLetter(tabID: number, vacancy: string) {
     if (!draft || 'commandID' in draft || !draft.sendLetter || draft.apply ||
         draft.vacancyID !== vacancy || draft.expiresAt <= Date.now()) return false;
     await chrome.storage.session.remove(key);
+    return true;
+  } finally {
+    pendingReads.delete(tabID);
+  }
+}
+
+async function reserveQuestionnaire(tabID: number, id: string, withLetter: boolean) {
+  if (pendingReads.has(tabID)) return false;
+  pendingReads.add(tabID);
+  try {
+    const key = receiptKey(tabID);
+    const receipt = (await chrome.storage.session.get(key))[key];
+    if (!receipt || !('commandID' in receipt) || receipt.vacancyID !== id ||
+        !receipt.claimed || !receipt.questionsRequested || receipt.questionnaireReserved ||
+        receipt.expiresAt <= Date.now() || Boolean(receipt.withLetter) !== withLetter) return false;
+    if (withLetter) {
+      const draftKey = keyForTab(tabID);
+      const draft = (await chrome.storage.session.get(draftKey))[draftKey];
+      if (!draft || 'commandID' in draft || draft.vacancyID !== id ||
+          draft.expiresAt <= Date.now() || !draft.sendLetter || draft.apply) return false;
+      await chrome.storage.session.remove(draftKey);
+    }
+    await chrome.storage.session.set({ [key]: { ...receipt, questionnaireReserved: true } });
     return true;
   } finally {
     pendingReads.delete(tabID);
@@ -245,6 +268,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     void draftApplicationQuestions(sender.tab.id, id, message.questions).then(respond, () => respond(null));
     return true;
   }
+  if (message?.type === reserveQuestionSubmit) {
+    const id = responseVacancyID(sender.url ?? '');
+    if (sender.origin !== 'https://hh.ru' || id === null || typeof message.withLetter !== 'boolean') return;
+    void reserveQuestionnaire(sender.tab.id, id, message.withLetter).then(respond, () => respond(false));
+    return true;
+  }
   if (message?.type === hhExtensionTrace && isHHTraceStage(message.stage)) {
     const id = vacancyID(sender.url ?? '');
     if (sender.origin !== 'https://hh.ru' || id === null) return;
@@ -273,7 +302,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (message?.type === hhExtensionTakeLetter || message?.type === hhExtensionReserveLetter) {
-    const id = vacancyID(sender.url ?? '');
+    const url = sender.url ?? '';
+    const id = vacancyID(url) ?? (message.type === hhExtensionTakeLetter ? responseVacancyID(url) : null);
     if (sender.origin !== 'https://hh.ru' || id === null) return;
     const read = message.type === hhExtensionReserveLetter ? reserveLetter : takeLetter;
     void read(sender.tab.id, id).then(respond, () => respond(null));
