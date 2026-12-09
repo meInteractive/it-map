@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 )
 
-const HHKeywordLimit = 30
+const HHKeywordLimit = 100
 
 // HHKeywordText builds a disjunction limited to the vacancy title and description.
 func HHKeywordText(phrases []string) (string, bool) {

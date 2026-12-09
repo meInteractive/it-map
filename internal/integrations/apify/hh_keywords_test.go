@@ -31,14 +31,14 @@ func TestHHKeywordInputReplacesRoleAndTextFilters(t *testing.T) {
 	}
 }
 
-func TestHHKeywordQueryUsesAllThirtyPhrases(t *testing.T) {
+func TestHHKeywordQueryUsesAllHundredPhrases(t *testing.T) {
 	phrases := make([]string, HHKeywordLimit)
 	for i := range phrases {
 		phrases[i] = fmt.Sprintf("Фраза %02d", i)
 	}
 	query, ok := HHKeywordText(phrases)
 	if !ok {
-		t.Fatal("thirty phrases rejected")
+		t.Fatal("100 phrases rejected")
 	}
 	for _, phrase := range phrases {
 		if strings.Count(query, `"`+phrase+`"`) != 2 {
@@ -46,6 +46,6 @@ func TestHHKeywordQueryUsesAllThirtyPhrases(t *testing.T) {
 		}
 	}
 	if _, ok := HHKeywordText(append(phrases, "лишняя")); ok {
-		t.Fatal("31 phrases accepted")
+		t.Fatal("101 phrases accepted")
 	}
 }
