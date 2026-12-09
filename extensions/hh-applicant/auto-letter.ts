@@ -3,7 +3,7 @@ import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol'
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { applicationLetterDialog, canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
 import { fillLetter } from './letter';
-import { isQuestionFillStage, questionFillReport } from './diagnostics';
+import { isQuestionFillStage, questionFillReport, reserveQuestionSubmit } from './diagnostics';
 import { questionnaire, type QuestionDraft } from './questions';
 import { inspectVacancy, responseVacancyID, vacancyID } from './vacancy';
 
@@ -38,7 +38,7 @@ async function waitForApply(id: string, expiresAt: number) {
   }
 }
 
-async function fillApplicationQuestions(id: string) {
+async function fillApplicationQuestions(id: string, submitResponse = false) {
   const deadline = Date.now() + 12_000;
   let active = true;
   const stop = () => { active = false; };
@@ -54,9 +54,14 @@ async function fillApplicationQuestions(id: string) {
         const reply = await chrome.runtime.sendMessage({ type: hhExtensionDraftQuestions, questions }) as
           { answers?: QuestionDraft[] } | null;
         if (active && Array.isArray(reply?.answers)) {
-          const { filled } = questionnaire(id, questions, reply.answers, false, collectStage);
+          const { filled, manual } = questionnaire(id, questions, reply.answers, false, collectStage);
           if (filled > 0) stages.add('auto_questions_filled');
-          await report();
+          if (submitResponse && (filled !== questions.length || manual)) stages.add('questionnaire_submit_not_ready');
+          await report().catch(() => {});
+          if (submitResponse && filled === questions.length && !manual && active) {
+            const stage = await submitQuestionnaire(id, questions, reply.answers, () => active);
+            await chrome.runtime.sendMessage({ type: questionFillReport, stages: [stage] });
+          }
         }
         return;
       }
@@ -70,6 +75,68 @@ async function fillApplicationQuestions(id: string) {
   } finally {
     window.removeEventListener('pagehide', stop);
   }
+}
+
+async function submitQuestionnaire(id: string, questions: string[], answers: QuestionDraft[], active: () => boolean) {
+  const draft = await chrome.runtime.sendMessage({ type: hhExtensionTakeLetter }) as
+    { letter?: string; sendLetter?: boolean; expiresAt: number } | null;
+  const letter = draft?.sendLetter ? draft.letter : undefined;
+  const deadline = Math.min(draft?.expiresAt ?? Infinity, Date.now() + 4_000);
+  const valid = () => active() && Date.now() < deadline && responseVacancyID(location.href) === id;
+  const letterSelector = 'textarea[name="letter"],textarea[data-qa="vacancy-response-popup-form-letter-input"],' +
+    'textarea[placeholder="Сопроводительное письмо" i],textarea[aria-label="Сопроводительное письмо" i]';
+  let expanded = false;
+  let written = false;
+
+  function readForm() {
+    let form: HTMLFormElement | undefined;
+    if (valid()) questionnaire(id, questions, answers, true, undefined, (ready) => { form = ready; });
+    return form;
+  }
+
+  function letterFields(form: HTMLFormElement) {
+    return Array.from(form.querySelectorAll<HTMLTextAreaElement>(letterSelector)).filter((field) => field.getClientRects().length > 0);
+  }
+
+  function submitButton(form: HTMLFormElement | undefined) {
+    if (!form?.matches(':valid')) return;
+    const buttons = Array.from(form.querySelectorAll<HTMLButtonElement>('button[type="submit"][data-qa="vacancy-response-submit-popup"]'))
+      .filter((button) => button.form === form && button.getClientRects().length > 0 &&
+        button.textContent?.trim().replace(/\s+/g, ' ') === 'Откликнуться');
+    if (buttons.length !== 1 || !canSendLetter(buttons[0])) return;
+    const fields = letterFields(form);
+    if (letter ? !written || fields.length !== 1 || fields[0].value !== letter : fields.some((field) => field.value)) return;
+    return buttons[0];
+  }
+
+  if (draft?.sendLetter && !isHHExtensionLetter(letter)) return 'questionnaire_submit_not_ready';
+  while (valid()) {
+    const form = readForm();
+    if (letter && form && !written) {
+      const fields = letterFields(form);
+      if (fields.length === 1 && !fields[0].readOnly && !fields[0].matches(':disabled,[aria-disabled="true"]')) {
+        if (!writeLetter(fields[0], letter)) return 'questionnaire_submit_not_ready';
+        written = true;
+      } else if (fields.length === 0 && !expanded) {
+        const toggles = Array.from(form.querySelectorAll<HTMLElement>('[data-qa="vacancy-response-letter-toggle"]'))
+          .filter((toggle) => toggle.getClientRects().length > 0 && !toggle.matches(':disabled,[aria-disabled="true"]'));
+        if (toggles.length === 1) {
+          expanded = true;
+          toggles[0].click();
+        }
+      }
+    }
+    if (submitButton(form)) {
+      const reserved = await chrome.runtime.sendMessage({ type: reserveQuestionSubmit, withLetter: Boolean(letter) });
+      if (reserved !== true) return 'questionnaire_submit_denied';
+      const current = submitButton(readForm());
+      if (!current) break;
+      current.click();
+      return 'questionnaire_submit_clicked';
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 150));
+  }
+  return 'questionnaire_submit_not_ready';
 }
 
 async function observeLetterForm() {
@@ -255,6 +322,6 @@ function sendApplicationLetter(id: string, letter: string, expiresAt: number) {
 
 if (window.top === window) {
   const responseID = responseVacancyID(location.href);
-  if (responseID) void fillApplicationQuestions(responseID).catch(() => {});
+  if (responseID) void fillApplicationQuestions(responseID, true).catch(() => {});
   else void observeLetterForm().catch(() => {});
 }
