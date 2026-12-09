@@ -215,7 +215,12 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for direction, revision := range map[string]int64{"root-it-manager": 2, "root-journalist": 3} {
+	for _, spec := range []struct {
+		direction string
+		revision  int64
+		delay     time.Duration
+	}{{"root-it-manager", 2, 6 * time.Hour}, {"root-journalist", 3, 7 * time.Hour}} {
+		direction, revision := spec.direction, spec.revision
 		var created, due int64
 		var count int
 		var raw string
@@ -225,7 +230,7 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 			t.Fatal(err)
 		}
 		payload := hhScanPayload(Job{Payload: []byte(raw)})
-		if count != 1 || due != start+(6*time.Hour).Milliseconds() || created != start+3600000 ||
+		if count != 1 || due != start+spec.delay.Milliseconds() || created != start+3600000 ||
 			payload.Transport != "rss" || payload.SourceRevision != 7 || payload.Keyword == nil ||
 			payload.Keyword.Direction != direction || payload.Keyword.Revision != revision || !payload.Keyword.valid() {
 			t.Fatalf("invalid delayed keyword job: count=%d due=%d payload=%+v", count, due, payload)

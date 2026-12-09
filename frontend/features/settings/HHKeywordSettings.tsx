@@ -3,7 +3,7 @@ import { mutate, useApi } from '../../api/client';
 import { ActionForm, Field, State } from '../../components/Common';
 import { useDirty } from '../../hooks/useDirty';
 
-const keywordLimit = 30;
+const keywordLimit = 100;
 
 const directions = [
   ['root-it-manager', 'IT Manager'],

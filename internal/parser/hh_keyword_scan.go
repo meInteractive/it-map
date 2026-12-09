@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-const hhKeywordDelay = 6 * time.Hour
-
 type hhKeywordScan struct {
 	Direction string   `json:"direction"`
 	Revision  int64    `json:"revision"`
@@ -83,8 +81,15 @@ func scheduleHHKeywords(ctx context.Context, tx *sql.Tx, job Job, cursor hhListi
 			return ErrSettingsStorage
 		}
 	}
-	due := started.Int64 + hhKeywordDelay.Milliseconds()
-	for _, direction := range []string{"root-it-manager", "root-journalist"} {
+	for _, schedule := range []struct {
+		direction string
+		delay     time.Duration
+	}{
+		{"root-it-manager", 6 * time.Hour},
+		{"root-journalist", 7 * time.Hour},
+	} {
+		direction := schedule.direction
+		due := started.Int64 + schedule.delay.Milliseconds()
 		selection := directions[direction]
 		if len(selection.Phrases) == 0 {
 			continue
