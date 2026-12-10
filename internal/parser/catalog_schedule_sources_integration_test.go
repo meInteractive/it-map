@@ -11,7 +11,6 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
-	"itmap/internal/apifysettings"
 )
 
 func TestMariaDBCatalogScheduleSourcesDisposable(t *testing.T) {
@@ -200,7 +199,7 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 			at := start + (time.Duration(step.hours) * time.Hour).Milliseconds()
 			settings := DefaultSettings()
 			settings.OwnerName, settings.SourceIDs = "CI", []string{"hh"}
-			if err := queueHHStreams(ctx, tx, expected, apifysettings.NewRepository(db, ""), settings, settingsRow{raw: raw}, at); err != nil {
+			if err := queueHHStreams(ctx, tx, expected, settings, settingsRow{raw: raw}, at); err != nil {
 				t.Fatal(err)
 			}
 			var roles, keywords int
