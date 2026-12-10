@@ -11,7 +11,6 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
-	"itmap/internal/apifysettings"
 )
 
 func TestMariaDBCatalogScheduleSourcesDisposable(t *testing.T) {
