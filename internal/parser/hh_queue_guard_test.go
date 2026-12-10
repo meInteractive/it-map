@@ -65,10 +65,10 @@ func TestHHOldScanDoesNotRunInGlobalCycle(t *testing.T) {
 	job := Job{ID: "old", Status: "pending", Type: "scan_source", SourceID: &hh, Payload: json.RawMessage(`{}`)}
 	view := claimView{blockedHHScans: map[string]bool{"old": true}}
 	types := map[string]bool{"scan_source": true}
-	if ok, _, err := claimEligible(job, 1, DefaultSettings(), ClaimOptions{VerifiedHHOnly: true}, types, view); err != nil || ok {
+	if ok, _, err := claimEligible(job, int64(9*60*60*1000), DefaultSettings(), ClaimOptions{VerifiedHHOnly: true}, types, view); err != nil || ok {
 		t.Fatalf("old scan admitted: %v %v", ok, err)
 	}
-	if ok, _, err := claimEligible(job, 1, DefaultSettings(), ClaimOptions{}, types, view); err != nil || !ok {
+	if ok, _, err := claimEligible(job, int64(9*60*60*1000), DefaultSettings(), ClaimOptions{}, types, view); err != nil || !ok {
 		t.Fatalf("explicit resume changed: %v %v", ok, err)
 	}
 }

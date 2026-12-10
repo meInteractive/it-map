@@ -5,9 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-
-	"itmap/internal/apifyruns"
-	"itmap/internal/apifysettings"
 	"reflect"
 	"time"
 )
@@ -20,8 +17,9 @@ type hhKeywordScan struct {
 
 type hhScheduledScan struct {
 	hhRSSPayload
-	Manual  *bool          `json:"manual"`
-	Keyword *hhKeywordScan `json:"hhKeyword"`
+	Direction string         `json:"hhDirection,omitempty"`
+	Manual    *bool          `json:"manual"`
+	Keyword   *hhKeywordScan `json:"hhKeyword"`
 }
 
 func hhScanPayload(job Job) (p hhScheduledScan) {
@@ -44,101 +42,13 @@ func hhKeywordWindow(now time.Time) (*string, *string) {
 	return &from, &to
 }
 
-// Schedule the follow-up from the first executed role attempt for this job.
-// The follow-up survives a later scan failure; replay cannot move it.
-func scheduleHHKeywords(ctx context.Context, tx *sql.Tx, job Job, cursor hhListingCursor, row settingsRow, priority, now int64) error {
-	parent := hhScanPayload(job)
-	if parent.Manual == nil || *parent.Manual || parent.Keyword != nil ||
-		!hhCurrentScanFilter(cursor) || cursor.TitleQuery != nil || apifysettings.HHRSSSourceEmployer(cursor.Operation.SourceURL) == "" {
-		return nil
-	}
-	directions, err := readHHKeywordSelections(row.raw)
-	if err != nil {
-		return err
-	}
-	if len(directions["root-it-manager"].Phrases) == 0 && len(directions["root-journalist"].Phrases) == 0 {
-		return nil
-	}
-	var started sql.NullInt64
-	if cursor.Profile != "rss" {
-		options := cursor.options()
-		options.Page = 0
-		operation := cursor.Operation
-		if cursor.PreviousOperation != nil {
-			operation = *cursor.PreviousOperation
-		}
-		key, err := apifyruns.HHOperationIdentity(operation, "listing:go399:"+job.ID+":0", options)
-		if err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, "SELECT MIN(created_at) FROM apify_runs WHERE generation=? AND operation_key=?", job.Generation, key).Scan(&started); err != nil {
-			return ErrSettingsStorage
-		}
-	}
-	if !started.Valid {
-		if err := tx.QueryRowContext(ctx, `SELECT MIN(started_at) FROM scheduler_attempts
-			WHERE job_id=? AND status IN ('running','completed')`, job.ID).Scan(&started); err != nil || !started.Valid {
-			return ErrSettingsStorage
-		}
-	}
-	for _, schedule := range []struct {
-		direction string
-		delay     time.Duration
-	}{
-		{"root-it-manager", 6 * time.Hour},
-		{"root-journalist", 7 * time.Hour},
-	} {
-		direction := schedule.direction
-		due := started.Int64 + schedule.delay.Milliseconds()
-		selection := directions[direction]
-		if len(selection.Phrases) == 0 {
-			continue
-		}
-		payload, err := json.Marshal(hhScheduledScan{
-			hhRSSPayload: hhRSSPayload{Transport: parent.Transport, SourceRevision: cursor.Operation.SourceRevision, SourceURL: cursor.Operation.SourceURL},
-			Manual:       parent.Manual,
-			Keyword:      &hhKeywordScan{Direction: direction, Revision: selection.Revision, Phrases: selection.Phrases},
-		})
-		if err != nil {
-			return ErrJobInput
-		}
-		id, err := stageToken()
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO scheduler_jobs
-			(id,generation,dedupe_key,type,company_id,source_id,payload,priority,run_after,max_attempts,created_at,updated_at)
-			VALUES(?,?,?,'scan_source',?,'hh',?,?,?,4,?,?) ON DUPLICATE KEY UPDATE id=id`,
-			id, job.Generation, stageHash("hh-keywords:"+job.ID+":"+direction), job.CompanyID, string(payload), priority, due, now, now)
-		if err != nil {
-			return ErrSettingsStorage
-		}
-	}
-	return nil
-}
-
-func scheduleHHKeywordsOwned(ctx context.Context, tx *sql.Tx, job Job, cursor hhListingCursor) error {
-	parent := hhScanPayload(job)
-	if parent.Manual == nil || *parent.Manual || parent.Keyword != nil {
-		return nil
-	}
-	row, err := readSettingsRow(ctx, tx, true)
-	if err != nil {
-		return ErrSettingsStorage
-	}
-	settings := DefaultSettings()
-	if json.Unmarshal(row.raw, &settings) != nil {
-		return ErrSettingsStorage
-	}
-	now, err := runClock(ctx, tx)
-	if err != nil {
-		return err
-	}
-	return scheduleHHKeywords(ctx, tx, job, cursor, row, settings.Priorities["scan_source"], now)
-}
-
 func validateHHKeywordSource(job Job, sourceURL string, sourceRevision int64) error {
 	payload := hhScanPayload(job)
+	if payload.Direction != "" && (payload.SourceURL != sourceURL || payload.SourceRevision != sourceRevision ||
+		(payload.Direction != "root-it-manager" && payload.Direction != "root-journalist") ||
+		(payload.Keyword != nil && payload.Keyword.Direction != payload.Direction)) {
+		return ErrHHListingChanged
+	}
 	if payload.Keyword == nil {
 		return nil
 	}

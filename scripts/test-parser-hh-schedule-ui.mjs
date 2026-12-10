@@ -16,7 +16,7 @@ const base={
 };
 assert.equal(isHHScanScheduleReport(base),true);
 const html=render(HHScanScheduleView,{report:base});
-for(const text of ['Срок проверки наступил','раз в 1 дн.','Ожидают срока','МСК',
+for(const text of ['Срок проверки наступил','Ожидают срока','МСК',
  'только избранные','есть задание по ролям','на основе последней успешной проверки']){
  assert.match(html,new RegExp(text,'i'));
 }
@@ -66,9 +66,9 @@ for(const bad of [
 ]){
  assert.equal(isHHScanScheduleReport(bad),false,'invalid HH confirmed-coverage report accepted');
 }
-const warning={...base,intervalDays:7,vacancyAgeDays:3};
-assert.match(render(HHScanScheduleView,{report:warning}),/часть вакансий может быть пропущена/);
-assert.doesNotMatch(render(HHScanScheduleView,{report:base}),/часть вакансий может быть пропущена/);
+assert.match(html,/08:00 до 01:00/);
+assert.match(html,/2 часа 30 минут/);
+assert.match(html,/Журналист.*11 часов.*14 часов/);
 assert.match(render(HHScanScheduleView,{report:{...base,enabled:false}}),/Диспетчер на паузе/);
 assert.match(render(HHScanScheduleView,{report:{...base,sourceSelected:false}}),/Источник HH не выбран/);
 assert.match(render(HHScanScheduleView,{report:{...base,summary:{configured:0,disabled:0,outsideScope:0,

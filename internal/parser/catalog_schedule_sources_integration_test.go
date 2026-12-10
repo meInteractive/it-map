@@ -187,53 +187,35 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 		if err := db.QueryRowContext(ctx, "SELECT next_run_at FROM vacancy_source_parsing WHERE company_id=782202 AND source_id='hh'").Scan(&next); err != nil || next != 98765 {
 			t.Fatal("role scan schedule changed", next, err)
 		}
+		exec("UPDATE scheduler_jobs SET status='completed' WHERE id=?", first.JobID)
+		raw := []byte(`{"hhKeywordSearch":{"root-journalist":{"revision":2,"phrases":["репортёр"]}},
+			"hhProfessionalRoles":{"782202":{"revision":1,"roleIds":["156"]}}}`)
+		start := time.Date(2026, time.December, 10, 8, 0, 0, 0, moscow).UnixMilli()
+		for _, step := range []struct{ hours, roles, keywords int }{{0, 1, 1}, {0, 1, 1}, {11, 2, 1}, {14, 2, 2}} {
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = tx.Rollback() })
+			at := start + (time.Duration(step.hours) * time.Hour).Milliseconds()
+			settings := DefaultSettings()
+			settings.OwnerName, settings.SourceIDs = "CI", []string{"hh"}
+			if err := queueHHStreams(ctx, tx, expected, apifysettings.NewRepository(db, ""), settings, settingsRow{raw: raw}, at); err != nil {
+				t.Fatal(err)
+			}
+			var roles, keywords int
+			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(JSON_TYPE(JSON_EXTRACT(payload,'$.hhKeyword'))='NULL'),0),
+				COALESCE(SUM(JSON_TYPE(JSON_EXTRACT(payload,'$.hhKeyword'))='OBJECT'),0) FROM scheduler_jobs
+				WHERE company_id=782202 AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.hhDirection'))='root-journalist'`).Scan(&roles, &keywords); err != nil || roles != step.roles || keywords != step.keywords {
+				t.Fatalf("hour %d: roles=%d keywords=%d err=%v", step.hours, roles, keywords, err)
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE scheduler_jobs SET status='completed',updated_at=? WHERE company_id=782202 AND status='pending'", at); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+		}
+
 	})
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	start := time.Now().Add(-time.Hour).UnixMilli()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO scheduler_attempts(id,job_id,run_id,type,started_at,status)
-		VALUES('ci-keyword-attempt','ci-role-job','ci-run','scan_source',?,'running')`, start); err != nil {
-		t.Fatal(err)
-	}
-	company := int64(782201)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO scheduler_jobs
-		(id,generation,dedupe_key,type,company_id,source_id,status,priority,run_after,created_at,updated_at)
-		VALUES('ci-role-job',?,'ci-role','scan_source',?,'hh','running',80,?,?,?)`, expected, company, start, start, start); err != nil {
-		t.Fatal(err)
-	}
-	job := Job{ID: "ci-role-job", Generation: expected, CompanyID: &company,
-		Payload: []byte(`{"manual":false,"hhTransport":"rss"}`)}
-	cursor := hhListingCursor{Profile: "rss", ProfessionalRoles: []string{"73"}, Operation: apifysettings.OperationVersion{
-		SourceURL: "https://hh.ru/employer/456", SourceRevision: 7,
-	}}
-	row := settingsRow{raw: []byte(`{"hhKeywordSearch":{"root-it-manager":{"revision":2,"phrases":["AI","LLM"]},"root-journalist":{"revision":3,"phrases":["редактор"]}}}`)}
-	for _, offset := range []int64{0, 100000} {
-		if err := scheduleHHKeywords(ctx, tx, job, cursor, row, 80, start+3600000+offset); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, spec := range []struct {
-		direction string
-		revision  int64
-		delay     time.Duration
-	}{{"root-it-manager", 2, 6 * time.Hour}, {"root-journalist", 3, 7 * time.Hour}} {
-		direction, revision := spec.direction, spec.revision
-		var created, due int64
-		var count int
-		var raw string
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(MIN(run_after),0),COALESCE(MIN(created_at),0),COALESCE(MIN(payload),'{}')
-			FROM scheduler_jobs WHERE company_id=? AND generation=? AND status='pending'
-				AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.hhKeyword.direction'))=?`, company, expected, direction).Scan(&count, &due, &created, &raw); err != nil {
-			t.Fatal(err)
-		}
-		payload := hhScanPayload(Job{Payload: []byte(raw)})
-		if count != 1 || due != start+spec.delay.Milliseconds() || created != start+3600000 ||
-			payload.Transport != "rss" || payload.SourceRevision != 7 || payload.Keyword == nil ||
-			payload.Keyword.Direction != direction || payload.Keyword.Revision != revision || !payload.Keyword.valid() {
-			t.Fatalf("invalid delayed keyword job: count=%d due=%d payload=%+v", count, due, payload)
-		}
-	}
 }
