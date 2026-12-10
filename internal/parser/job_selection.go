@@ -179,6 +179,9 @@ func claimEligible(job Job, now int64, settings Settings, options ClaimOptions, 
 	if options.SourceID != nil && (job.SourceID == nil || *job.SourceID != *options.SourceID) {
 		return false, false, nil
 	}
+	if job.Type == "scan_source" && !vacancySearchOpen(now) {
+		return false, false, nil
+	}
 	hh := job.SourceID != nil && *job.SourceID == "hh"
 	if options.VerifiedHHOnly && hh && job.Type == "scan_source" && view.blockedHHScans[job.ID] {
 		return false, false, nil

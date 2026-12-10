@@ -133,7 +133,7 @@ func (e HHListingExecutor) hhRSSScope(ctx context.Context, tx *sql.Tx, job Job, 
 		return "", "", nil, ErrSettingsStorage
 	}
 	roles, err := hhProfessionalRoleUnion(row.raw, roots)
-	if err != nil || len(roles) < 2 {
+	if err != nil || (hhScanPayload(job).Direction == "" && len(roles) < 2) {
 		return "", "", nil, ErrHHRoleFilter
 	}
 	return name, hash, roles, nil
@@ -195,9 +195,6 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 			MoscowFilter: true, DateFilterApplied: true, DateFrom: from, DateTo: to,
 		}
 		cursor.setSearchMode()
-		if err := scheduleHHKeywordsOwned(ctx, tx, job, cursor); err != nil {
-			return err
-		}
 		return persistHHListingCursor(ctx, tx, cursorID, e.Owner, job, cursor, true)
 	})
 	if err != nil || cursor.Done {

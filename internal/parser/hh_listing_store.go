@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	"itmap/internal/apifyruns"
@@ -93,6 +94,12 @@ func (e HHListingExecutor) hhScopeForTransport(ctx context.Context, tx *sql.Tx, 
 	rows.Close()
 	if err != nil {
 		return "", "", nil, ErrSettingsStorage
+	}
+	if direction := hhScanPayload(job).Direction; direction != "" {
+		if !slices.Contains(keys, direction) {
+			return "", "", nil, ErrHHRoleFilter
+		}
+		keys = []string{direction}
 	}
 	return name, stageHash(string(view.PublicJSON())), keys, nil
 }
@@ -201,7 +208,7 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 			} else if cur.ProfessionalRoles == nil {
 				filterUnchanged = reflect.DeepEqual(cur.TitleQuery, hhTitleQuery(keys))
 			} else {
-				roles, roleErr := hhCurrentProfessionalRoles(ctx, tx)
+				roles, roleErr := hhCurrentProfessionalRoles(ctx, tx, hhScanPayload(job).Direction)
 				filterUnchanged = roleErr == nil && cur.TitleQuery == nil && reflect.DeepEqual(cur.ProfessionalRoles, roles)
 			}
 			if !e.ResumePrevious || cur.Done || cur.RunID == "" || cur.DatasetID == "" || cur.Metadata == nil || old.Generation != v.Generation || old.CompanyID != v.CompanyID || old.SourceURL != v.SourceURL || old.Profile != v.Profile || old.CandidateID != 0 || v.CandidateID != 0 || old.SourceRevision > v.SourceRevision || old.SettingsRevision > v.SettingsRevision || !filterUnchanged {
@@ -241,7 +248,7 @@ func (e HHListingExecutor) prepareHHListing(ctx context.Context, tx *sql.Tx, job
 			from, to = hhKeywordWindow(now)
 		} else {
 			var roleErr error
-			roles, roleErr = hhCurrentProfessionalRoles(ctx, tx)
+			roles, roleErr = hhCurrentProfessionalRoles(ctx, tx, hhScanPayload(job).Direction)
 			if roleErr != nil {
 				return plan, roleErr
 			}

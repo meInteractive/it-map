@@ -184,7 +184,7 @@ export function HHScanScheduleView({ report: r }: { report: HHScanScheduleReport
         <strong>{status}</strong>
       </p>
       <p className="resume-hint">
-        Сохранённые правила: раз в {r.intervalDays} дн., вакансии за{' '}
+        Окно запуска по Москве с 08:00 до 01:00. Вакансии за{' '}
         {r.vacancyAgeDays === 0 ? 'все даты' : r.vacancyAgeDays + ' полных дн.'},{' '}
         {r.favoritesOnly ? 'только избранные компании' : 'все компании'}.
       </p>
@@ -196,12 +196,11 @@ export function HHScanScheduleView({ report: r }: { report: HHScanScheduleReport
           {n(r.favoriteCoverage.missingSetting)}.
         </p>
       )}
-      {r.intervalDays > r.vacancyAgeDays && r.vacancyAgeDays !== 0 && (
-        <p role="alert" className="error">
-          Интервал проверки больше окна публикаций. Между сканированиями часть вакансий может быть
-          пропущена.
-        </p>
-      )}
+      <ul className="resume-hint">
+        <li>IT Manager, RSS — роли каждые 2 часа, фразы каждые 2 часа 30 минут.</li>
+        <li>IT Manager, Apify — роли каждые 12 часов, фразы каждые 13 часов.</li>
+        <li>Журналист, RSS и Apify — роли каждые 11 часов, фразы каждые 14 часов.</li>
+      </ul>
       <div className="parser-funnel-totals">
         <div>
           <span>Потенциально пора проверить</span>

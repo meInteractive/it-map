@@ -134,7 +134,7 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 				return validateHHKeywordCurrent(active, tx, cur.Keyword)
 			}
 			if requireCurrentRoles {
-				roles, roleErr := hhCurrentProfessionalRoles(active, tx)
+				roles, roleErr := hhCurrentProfessionalRoles(active, tx, hhScanPayload(job).Direction)
 				if roleErr != nil || cur.TitleQuery != nil || cur.ProfessionalRoles == nil || !reflect.DeepEqual(roles, cur.ProfessionalRoles) {
 					return ErrHHRoleFilter
 				}
@@ -194,14 +194,6 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 	}
 	if err != nil {
 		return hhListingProgress(cur), err
-	}
-	if cur.Keyword == nil && cur.Page == 0 && !e.ResumePrevious && record.RunID != "" {
-		err := lease.WithinOwned(ctx, func(tx *sql.Tx) error {
-			return scheduleHHKeywordsOwned(ctx, tx, job, cur)
-		})
-		if err != nil {
-			return hhListingProgress(cur), err
-		}
 	}
 	if record.State != "succeeded" && record.State != "failed" {
 		return hhListingProgress(cur), nil

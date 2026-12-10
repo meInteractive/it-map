@@ -44,7 +44,9 @@ func TestMariaDBSchedulerSourcesDisposable(t *testing.T) {
 				s.exec("DELETE FROM vacancy_source_parsing WHERE company_id=991302 AND source_id='hh'")
 			}
 			if tc.known {
-				s.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,payload,status,priority,run_after,created_at,updated_at) VALUES('CI_KNOWN_SCAN',?,?,'scan_source',991302,'hh','{}','failed',20,0,0,0)`, s.repo.Generation, testStageHash("scan:991302:hh:1:0:0"))
+				s.exec(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,payload,status,priority,run_after,created_at,updated_at) VALUES('CI_KNOWN_SCAN',?,'CI_KNOWN_SCAN','scan_source',991302,'hh',
+					'{"manual":false,"hhDirection":"root-it-manager","sourceRevision":1,"sourceUrl":"https://hh.ru/employer/456"}',
+					'failed',20,0,0,CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS SIGNED))`, s.repo.Generation)
 			}
 			if tc.favorites {
 				s.exec("UPDATE firecrawl_settings SET favorites_only=1 WHERE id=1")
