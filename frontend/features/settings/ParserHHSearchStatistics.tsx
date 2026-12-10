@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApi } from '../../api/client';
-import { State } from '../../components/Common';
+import { Field, State } from '../../components/Common';
 
 interface SearchMethodStats {
   runs: number;
@@ -42,47 +42,59 @@ export default function ParserHHSearchStatistics() {
   const error =
     q.error ?? (data && !stats ? new Error('Некорректный ответ статистики поиска HH.') : undefined);
   return (
-    <section>
-      <h3>Результаты поиска HH</h3>
-      <label>
-        Период{' '}
-        <select value={days} onChange={(event) => setDays(event.target.value)}>
-          <option value="1">Последние 24 часа</option>
-          <option value="7">Последние 7 дней</option>
-          <option value="30">Последние 30 дней</option>
-        </select>
-      </label>
+    <section className="parser-hh-search-statistics" aria-labelledby="hh-search-statistics-title">
+      <div className="parser-line">
+        <h3 id="hh-search-statistics-title">Результаты поиска HH</h3>
+        <Field label="Период">
+          <select
+            className="settings-select"
+            value={days}
+            onChange={(event) => setDays(event.target.value)}
+          >
+            <option value="1">Последние 24 часа</option>
+            <option value="7">Последние 7 дней</option>
+            <option value="30">Последние 30 дней</option>
+          </select>
+        </Field>
+      </div>
       <State loading={q.loading && !stats} error={error}>
         {stats && (
           <>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Способ поиска</th>
-                  <th scope="col">Запуски</th>
-                  <th scope="col">Найдено уникальных</th>
-                  <th scope="col">Впервые опубликовано</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(
-                  [
-                    ['По ролям HH', stats.roles],
-                    ['По ключевым фразам', stats.keywords],
-                    ['Способ неизвестен', stats.unknown],
-                  ] as const
-                ).map(([name, method]) => (
-                  <tr key={name}>
-                    <th scope="row">{name}</th>
-                    <td>{method.runs}</td>
-                    <td>{method.found}</td>
-                    <td>{method.published}</td>
+            <div
+              className="parser-hh-search-table-scroll"
+              role="region"
+              aria-label="Статистика по способам поиска HH"
+              tabIndex={0}
+            >
+              <table className="parser-history-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Способ поиска</th>
+                    <th scope="col">Запуски</th>
+                    <th scope="col">Найдено уникальных</th>
+                    <th scope="col">Впервые опубликовано</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <p>
-              Найдено обоими способами за период <strong>{stats.overlap}</strong>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      ['По ролям HH', stats.roles],
+                      ['По ключевым фразам', stats.keywords],
+                      ['Способ неизвестен', stats.unknown],
+                    ] as const
+                  ).map(([name, method]) => (
+                    <tr key={name}>
+                      <th scope="row">{name}</th>
+                      <td>{method.runs}</td>
+                      <td>{method.found}</td>
+                      <td>{method.published}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="parser-hh-search-overlap">
+              <span>Найдено обоими способами за период</span> <strong>{stats.overlap}</strong>
             </p>
             <p className="resume-hint">
               Публикация засчитывается способу, которым вакансию нашли впервые. Для старых записей
