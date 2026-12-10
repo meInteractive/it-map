@@ -1,8 +1,8 @@
 {
-  "revision": 229,
+  "revision": 230,
   "updatedAt": "2026-12-10",
   "versions": {
-    "api": "Go, срез 3ea7d0b (10.12.2026)",
+    "api": "Go, срез 5134c19 (10.12.2026)",
     "schema": "MariaDB: baseline + миграции; без сверки live",
     "backup": 39,
     "rating": 5,
@@ -12,22 +12,26 @@
     {
       "id": "user",
       "title": "Для соискателя",
-      "file": "USER_GUIDE.md"
+      "file": "USER_GUIDE.md",
+      "source": "USER_GUIDE_GO.md"
     },
     {
       "id": "admin",
       "title": "Для администратора",
-      "file": "ADMIN_GUIDE.md"
+      "file": "ADMIN_GUIDE.md",
+      "source": "ADMIN_GUIDE_GO.md"
     },
     {
       "id": "transfer",
       "title": "Импорт и экспорт",
-      "file": "TRANSFER_FORMATS.md"
+      "file": "TRANSFER_FORMATS.md",
+      "source": "TRANSFER_FORMATS_GO.md"
     },
     {
       "id": "code",
       "title": "Устройство кода",
-      "file": "CODE_GUIDE.md"
+      "file": "CODE_GUIDE.md",
+      "source": "CODE_GUIDE_GO.md"
     },
     {
       "id": "api",
@@ -44,12 +48,14 @@
     {
       "id": "changelog",
       "title": "Журнал изменений",
-      "file": "CHANGELOG.md"
+      "file": "CHANGELOG.md",
+      "source": "CHANGELOG_GO.md"
     },
     {
       "id": "maintenance",
       "title": "Обновление документации",
-      "file": "MAINTENANCE.md"
+      "file": "MAINTENANCE.md",
+      "source": "MAINTENANCE_GO.md"
     }
   ]
 }

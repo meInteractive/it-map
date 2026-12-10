@@ -70,9 +70,19 @@ func TestDocumentationRoutes(t *testing.T) {
 	}
 	for _, section := range manifest.Sections {
 		path := "/api/docs/" + section.ID
+		expectedSources := map[string]string{
+			"user":        "USER_GUIDE_GO.md",
+			"admin":       "ADMIN_GUIDE_GO.md",
+			"transfer":    "TRANSFER_FORMATS_GO.md",
+			"code":        "CODE_GUIDE_GO.md",
+			"api":         "API_GO.md",
+			"database":    "DATABASE_MARIADB.md",
+			"changelog":   "CHANGELOG_GO.md",
+			"maintenance": "MAINTENANCE_GO.md",
+		}
 		source := section.Source
-		if source == "" {
-			source = section.File
+		if source == "" || source != expectedSources[section.ID] {
+			t.Fatalf("раздел %s: неверный источник Go %q", section.ID, source)
 		}
 		want, err := userdocs.Files.ReadFile(source)
 		if section.ID == "api" && !strings.Contains(string(want), "Методы API — Go") || section.ID == "database" && !strings.Contains(string(want), "База данных — MariaDB") {
