@@ -2919,7 +2919,7 @@
     {
       "id": "1743cf9de612aaa5",
       "file": "frontend/features/vacancies/RoleTree.tsx",
-      "line": 75,
+      "line": 77,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2935,7 +2935,7 @@
     {
       "id": "1743cf9de612aaa5-2",
       "file": "frontend/features/vacancies/RoleTree.tsx",
-      "line": 97,
+      "line": 109,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

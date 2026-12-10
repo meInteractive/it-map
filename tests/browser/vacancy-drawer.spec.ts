@@ -284,7 +284,8 @@ test('S11-B04-18: загрузка дерева после клавиатурн�
   await expect(trigger).toBeFocused();
   await expect(page.getByText('Загрузка ролей…')).toBeVisible();
   release();
-  await expect(page.getByRole('checkbox', { name: 'Разработка' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Разработчик', exact: true })).toHaveCount(2);
+  await expect(page.getByRole('checkbox', { name: 'Разработка', exact: true })).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
 

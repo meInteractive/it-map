@@ -148,7 +148,9 @@ test('S11-B04-04/05: категория включает конечного по
   await expect(page.getByRole('button', { name: 'CI product designer', exact: true })).toBeVisible();
   await page.locator('.vacancy-search input').fill('CI');
   await page.getByRole('button', { name: /Роль · Все/ }).click();
-  await page.getByRole('checkbox', { name: /Инженерия/ }).check();
+  await expect(page.getByRole('checkbox', { name: /IT Manager/ })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Бэкенд' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Инженерия' }).check();
   await expect(page.getByRole('button', { name: 'CI backend engineer', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'CI product designer', exact: true })).toHaveCount(0);
   await page.getByRole('checkbox', { name: /Инженерия/ }).uncheck();
@@ -268,6 +270,7 @@ test('направление переключает вакансии и дост
   await expect(page.getByRole('button', {name: 'CI IT Manager vacancy', exact: true})).toHaveCount(0);
   await page.getByRole('button', {name: 'Роль · Все'}).click();
   await expect(page.getByRole('checkbox', {name: 'Репортёр'})).toBeVisible();
+  await expect(page.getByRole('checkbox', {name: /Журналист/})).toHaveCount(0);
   await expect(page.getByRole('checkbox', {name: 'Бэкенд'})).toHaveCount(0);
   await page.reload();
   await page.addScriptTag({ content: script });
