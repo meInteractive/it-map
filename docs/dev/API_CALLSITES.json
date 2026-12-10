@@ -1699,7 +1699,7 @@
     {
       "id": "d121acc08c4213cc",
       "file": "frontend/features/settings/ParserHHScanSchedule.tsx",
-      "line": 299,
+      "line": 298,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
