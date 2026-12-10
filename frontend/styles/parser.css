@@ -376,3 +376,54 @@
 .parser-funnel-states strong {font-size:23px;}
 .parser-funnel-states .error {background:#fff0f2;color:#922a3e;}
 @media(max-width:600px){.parser-funnel-filters,.parser-funnel-totals,.parser-funnel-states {grid-template-columns:1fr;}}
+
+/* Статистика поиска HH в карточке расписания. */
+.parser-hh-search-statistics {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.parser-hh-search-statistics h3 {font-size:16px;}
+.parser-hh-search-statistics .task-form-field {flex:0 1 220px;}
+.parser-hh-search-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.parser-hh-search-table-scroll:focus-visible {outline:2px solid #2563eb;outline-offset:2px;}
+.parser-hh-search-statistics .parser-history-table {min-width:520px;font-size:13px;}
+.parser-hh-search-statistics .parser-history-table th,
+.parser-hh-search-statistics .parser-history-table td {padding:10px 12px;vertical-align:middle;}
+.parser-hh-search-statistics .parser-history-table thead th {
+  background: #f2f6fb;
+  color: #526079;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.parser-hh-search-statistics .parser-history-table tbody th {font-weight:500;}
+.parser-hh-search-statistics .parser-history-table td,
+.parser-hh-search-statistics .parser-history-table thead th:not(:first-child) {text-align:right;}
+.parser-hh-search-statistics .parser-history-table tbody tr:last-child > * {border-bottom:0;}
+.parser-hh-search-statistics .parser-hh-search-overlap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f2f6fb;
+  color: #43516a;
+  font-size: 13px;
+}
+.parser-hh-search-overlap strong {color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums;}
+@media(max-width:500px) {
+  .parser-hh-search-statistics > .parser-line {align-items:stretch;flex-direction:column;gap:8px;}
+  .parser-hh-search-statistics .task-form-field {flex:auto;}
+}

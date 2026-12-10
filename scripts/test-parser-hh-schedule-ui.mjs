@@ -107,6 +107,18 @@ try {
  await act(async()=>{root=create(h(ParserHHScanSchedule,{isAuthorized:()=>authorized,onOpenServices:()=>opened++}));});await flush();await flush();
  assert.equal(calls,1);
  assert.match(view(),/Найдено обоими способами за период/);
+ // GO-484: штатные стили, семантика таблицы и доступный контейнер прокрутки.
+ const statistics=root.root.findByProps({className:'parser-hh-search-statistics'});
+ assert.equal(statistics.findByType('select').props.className,'settings-select');
+ const scroll=statistics.findByProps({className:'parser-hh-search-table-scroll'});
+ assert.equal(scroll.props.tabIndex,0);
+ assert.equal(scroll.props.role,'region');
+ const table=scroll.findByType('table');
+ assert.equal(table.props.className,'parser-history-table');
+ assert.equal(table.findAllByProps({scope:'col'}).length,4);
+ assert.equal(table.findAllByProps({scope:'row'}).length,3);
+ assert.deepEqual(table.findAllByType('td').map(cell=>cell.props.children),[2,5,3,1,2,1,0,0,1]);
+ assert.equal(statistics.findByProps({className:'parser-hh-search-overlap'}).findByType('strong').props.children,1);
  await act(async()=>root.root.findByType('select').props.onChange({target:{value:'30'}}));await flush();
  assert.match(view(),/Некорректный ответ статистики поиска HH/);
  assert.match(view(),/Срок проверки наступил/);
