@@ -167,7 +167,7 @@ func (w Worker) Cycle(ctx context.Context, options WorkerOptions) (result Worker
 	}
 	owner := settings.OwnerName
 	if w.ScheduleSources {
-		if err := scheduleHH(bounded, w.Runs, w.Settings, start.Run.ID, owner); err != nil {
+		if err := scheduleHH(bounded, w.Runs, start.Run.ID, owner); err != nil {
 			status = "partial"
 			return result, err
 		}

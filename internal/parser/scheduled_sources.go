@@ -6,13 +6,11 @@ import (
 	"encoding/json"
 	"slices"
 	"time"
-
-	"itmap/internal/apifysettings"
 )
 
 // scheduleHH добавляет источники из каталога в выбранной области.
 // Блокировки поколения и run не выпускаются до записи заданий.
-func scheduleHH(ctx context.Context, runs RunRepository, settingsRepo apifysettings.Repository, runID, owner string) error {
+func scheduleHH(ctx context.Context, runs RunRepository, runID, owner string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	tx, err := runs.lockGeneration(ctx)
@@ -39,7 +37,7 @@ func scheduleHH(ctx context.Context, runs RunRepository, settingsRepo apifysetti
 	if !slices.Contains(settings.SourceIDs, "hh") || !vacancySearchOpen(now) {
 		return nil
 	}
-	if err := queueHHStreams(ctx, tx, runs.Generation, settingsRepo, settings, row, now); err != nil {
+	if err := queueHHStreams(ctx, tx, runs.Generation, settings, row, now); err != nil {
 		return err
 	}
 	if _, err := activeRun(ctx, tx, runs.Generation, runID); err != nil {

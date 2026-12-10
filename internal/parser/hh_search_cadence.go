@@ -41,25 +41,25 @@ type hhStream struct {
 	keyword              bool
 }
 
-func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, repo apifysettings.Repository, settings Settings, row settingsRow, now int64) error {
+func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings Settings, row settingsRow, now int64) error {
 	links, err := syncCatalogScheduleSources(ctx, tx, settings, row.favorite, "hh")
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT s.company_id FROM vacancy_source_parsing s JOIN company_identity c ON c.id=s.company_id
+	rows, err := tx.QueryContext(ctx, `SELECT s.company_id,s.revision,s.source_url,s.config_json FROM vacancy_source_parsing s JOIN company_identity c ON c.id=s.company_id
  JOIN `+catalogScheduleLinksTable+` l ON BINARY l.name=BINARY c.company_name AND BINARY l.url=BINARY s.source_url
  WHERE s.source_id='hh' AND s.enabled=1 AND (?=0 OR EXISTS(SELECT 1 FROM company_user_state u
  WHERE u.company_name=c.company_name AND u.user_name=? AND u.favorite=1)) ORDER BY s.company_id FOR UPDATE`, links, row.favorite, settings.OwnerName)
 	if err != nil {
 		return err
 	}
-	var companies []int64
+	var sources []apifysettings.HHSource
 	for rows.Next() {
-		var id int64
-		if err = rows.Scan(&id); err != nil {
+		var source apifysettings.HHSource
+		if err = rows.Scan(&source.CompanyID, &source.Revision, &source.URL, &source.Config); err != nil {
 			break
 		}
-		companies = append(companies, id)
+		sources = append(sources, source)
 	}
 	if err == nil {
 		err = rows.Err()
@@ -175,15 +175,9 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, repo api
 		due    int64
 	}
 	var due []dueSearch
-	for _, company := range companies {
-		if legacyActive[company] {
-			continue
-		}
-		source, err := repo.ReadHHSourceTx(ctx, tx, company)
-		if err != nil {
-			return err
-		}
-		if !source.Enabled || !source.Supported || apifysettings.HHRSSSourceEmployer(source.URL) == "" {
+	for _, source := range sources {
+		company := source.CompanyID
+		if legacyActive[company] || apifysettings.HHRSSSourceEmployer(source.URL) == "" {
 			continue
 		}
 		transport := ""
