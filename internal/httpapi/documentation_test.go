@@ -70,7 +70,14 @@ func TestDocumentationRoutes(t *testing.T) {
 	}
 	for _, section := range manifest.Sections {
 		path := "/api/docs/" + section.ID
-		want, err := userdocs.Files.ReadFile(section.File)
+		source := section.Source
+		if source == "" {
+			source = section.File
+		}
+		want, err := userdocs.Files.ReadFile(source)
+		if section.ID == "api" && !strings.Contains(string(want), "Методы API — Go") || section.ID == "database" && !strings.Contains(string(want), "База данных — MariaDB") {
+			t.Fatalf("раздел %s должен выдавать справочник Go", section.ID)
+		}
 		if err != nil || !strings.HasPrefix(string(want), "# ") || strings.Contains(string(want), "{{DATABASE_TABLES}}") {
 			t.Fatalf("не готов Markdown раздела %s", section.ID)
 		}

@@ -1,0 +1,55 @@
+{
+  "revision": 229,
+  "updatedAt": "2026-12-10",
+  "versions": {
+    "api": "Go, срез 3ea7d0b (10.12.2026)",
+    "schema": "MariaDB: baseline + миграции; без сверки live",
+    "backup": 39,
+    "rating": 5,
+    "excel": "Без встроенного номера; контракт 2026-10-12"
+  },
+  "sections": [
+    {
+      "id": "user",
+      "title": "Для соискателя",
+      "file": "USER_GUIDE.md"
+    },
+    {
+      "id": "admin",
+      "title": "Для администратора",
+      "file": "ADMIN_GUIDE.md"
+    },
+    {
+      "id": "transfer",
+      "title": "Импорт и экспорт",
+      "file": "TRANSFER_FORMATS.md"
+    },
+    {
+      "id": "code",
+      "title": "Устройство кода",
+      "file": "CODE_GUIDE.md"
+    },
+    {
+      "id": "api",
+      "title": "Методы API",
+      "file": "API.md",
+      "source": "API_GO.md"
+    },
+    {
+      "id": "database",
+      "title": "База данных",
+      "file": "DATABASE.md",
+      "source": "DATABASE_MARIADB.md"
+    },
+    {
+      "id": "changelog",
+      "title": "Журнал изменений",
+      "file": "CHANGELOG.md"
+    },
+    {
+      "id": "maintenance",
+      "title": "Обновление документации",
+      "file": "MAINTENANCE.md"
+    }
+  ]
+}

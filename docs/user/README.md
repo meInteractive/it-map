@@ -10,3 +10,5 @@
 - [Установка, настройка и развёртывание](deployment/README.md), включая [Ubuntu 20.04](deployment/UBUNTU-20.md).
 
 Внутренние материалы разработки и миграции находятся в [docs/dev](../dev/README.md).
+
+Go использует `manifest-go.json`: [методы Go API](API_GO.md) и [предварительная MariaDB](DATABASE_MARIADB.md). Исторические API.md и DATABASE.md сохранены для JS/D1. Остальные разделы требуют дальнейшей сверки.
