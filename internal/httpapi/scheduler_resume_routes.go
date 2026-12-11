@@ -17,6 +17,20 @@ type SchedulerResumeRunner interface {
 	PrepareResume(context.Context) (func(context.Context, string, string) (json.RawMessage, error), error)
 }
 
+// Доступность ручного HTTP-исполнителя не равна включённому расписанию.
+// Проверка не обращается к БД, не создаёт worker и не запускает провайдеров.
+func SchedulerResumeAvailabilityHandler(manager *auth.Manager, runner SchedulerResumeRunner) http.HandlerFunc {
+	return RequireSession(manager, func(w http.ResponseWriter, r *http.Request) {
+		user, _ := sessionFromRequest(manager, r)
+		if !user.IsAdmin {
+			jsonReply(w, 403, map[string]string{"error": "Доступно только администратору."})
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		jsonReply(w, 200, map[string]bool{"available": runner != nil})
+	})
+}
+
 // Возобновление доступно только администратору и одному выбранному заданию.
 func SchedulerResumeHandler(manager *auth.Manager, runner SchedulerResumeRunner) http.HandlerFunc {
 	return RequireSession(manager, func(w http.ResponseWriter, r *http.Request) {
@@ -26,7 +40,7 @@ func SchedulerResumeHandler(manager *auth.Manager, runner SchedulerResumeRunner)
 			return
 		}
 		if runner == nil {
-			jsonReply(w, 503, map[string]string{"error": "Хранилище не подключено."})
+			jsonReply(w, 503, map[string]string{"error": "Ручное продолжение HH отключено на сервере. Очередь обслуживается отдельно.", "code": "manual_resume_disabled"})
 			return
 		}
 		capture, cancel := context.WithTimeout(r.Context(), 35*time.Second)

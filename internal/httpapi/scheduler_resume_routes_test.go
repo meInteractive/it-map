@@ -75,3 +75,55 @@ func TestSchedulerResumeAuthorizationAndInput(t *testing.T) {
 		t.Fatal("unavailable dataset not reported")
 	}
 }
+
+func TestSchedulerResumeAvailability(t *testing.T) {
+	manager, err := auth.NewManager(strings.Repeat("s", 64), map[string]string{"eugene": "CI_pw", "demo": "CI_pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := &schedulerResumeProbe{}
+	for _, tc := range []struct {
+		name   string
+		runner SchedulerResumeRunner
+		status int
+		body   string
+	}{
+		{"", probe, 401, ""},
+		{"demo", probe, 403, ""},
+		{"eugene", nil, 200, `{"available":false}`},
+		{"eugene", probe, 200, `{"available":true}`},
+	} {
+		r := httptest.NewRequest("GET", "https://itmap.invalid/api/scheduler/resume", nil)
+		if tc.name != "" {
+			user, _ := manager.Authenticate(tc.name, "CI_pw")
+			token, err := manager.Issue(user, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+		}
+		w := httptest.NewRecorder()
+		SchedulerResumeAvailabilityHandler(manager, tc.runner)(w, r)
+		if w.Code != tc.status || tc.body != "" && strings.TrimSpace(w.Body.String()) != tc.body {
+			t.Fatalf("availability: status=%d body=%s", w.Code, w.Body.String())
+		}
+		if tc.status == 200 && w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatal("availability must not be cached by intermediaries")
+		}
+	}
+	if probe.calls != 0 {
+		t.Fatal("availability started a job")
+	}
+	user, _ := manager.Authenticate("eugene", "CI_pw")
+	token, err := manager.Issue(user, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "https://itmap.invalid/api/scheduler/resume", strings.NewReader("{}"))
+	r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	w := httptest.NewRecorder()
+	SchedulerResumeHandler(manager, nil)(w, r)
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "manual_resume_disabled") {
+		t.Fatalf("disabled resume: %d %s", w.Code, w.Body.String())
+	}
+}
