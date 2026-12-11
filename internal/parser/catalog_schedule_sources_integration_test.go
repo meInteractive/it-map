@@ -190,7 +190,7 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 		raw := []byte(`{"hhKeywordSearch":{"root-journalist":{"revision":2,"phrases":["репортёр"]}},
 			"hhProfessionalRoles":{"782202":{"revision":1,"roleIds":["156"]}}}`)
 		start := time.Date(2026, time.December, 10, 8, 0, 0, 0, moscow).UnixMilli()
-		for _, step := range []struct{ hours, roles, keywords int }{{0, 1, 1}, {0, 1, 1}, {11, 2, 1}, {14, 2, 2}} {
+		for _, step := range []struct{ hours, roles, keywords int }{{0, 1, 1}, {0, 1, 1}, {11, 2, 1}, {14, 2, 2}, {30, 3, 3}, {30, 3, 3}} {
 			tx, err := db.BeginTx(ctx, nil)
 			if err != nil {
 				t.Fatal(err)

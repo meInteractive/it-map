@@ -218,7 +218,14 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 		if err != nil {
 			return err
 		}
-		dedupe := stageHash(fmt.Sprintf("hh-stream:%d:%d:%s:%s:%t:%d", key.company, key.revision, key.transport, key.direction, key.keyword, entry.due))
+		slot := entry.due
+		// После долгой паузы старый запуск может выпасть из окна истории.
+		// Для такого прохода используем время постановки, чтобы не повторять
+		// ключ первого запуска. Активные задания всё равно блокируют дубль.
+		if last[key] == 0 {
+			slot = now
+		}
+		dedupe := stageHash(fmt.Sprintf("hh-stream:%d:%d:%s:%s:%t:%d", key.company, key.revision, key.transport, key.direction, key.keyword, slot))
 		if _, err = tx.ExecContext(ctx, `INSERT INTO scheduler_jobs
    (id,generation,dedupe_key,type,company_id,source_id,payload,priority,run_after,max_attempts,created_at,updated_at)
    VALUES(?,?,?,'scan_source',?,'hh',?,?,?,4,?,?) ON DUPLICATE KEY UPDATE id=id`,
