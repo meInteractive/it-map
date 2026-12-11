@@ -445,10 +445,22 @@ function Queue({ enabled, isAuthorized }: { enabled: boolean; isAuthorized: () =
   // а не только из текущей страницы. Не запускает работу парсера.
   const debugQuery = new URLSearchParams({ status, type, search: applied });
   const debug = useApi<QueueDebugResponse>('/api/scheduler/queue/debug?' + debugQuery);
+  const resume = useApi<{ available: boolean }>('/api/scheduler/resume', {
+    refreshIntervalMs: 30000,
+  });
+  const canResume = enabled && !resume.error && resume.data?.available === true;
   return (
     <details open>
       <summary>Постоянная очередь заданий</summary>
       <div className="scheduler-stack">
+        {resume.data?.available === false && !resume.error && (
+          <p className="resume-hint">
+            Ручное продолжение HH отключено на сервере. Очередь обслуживается отдельно.
+          </p>
+        )}
+        {resume.error && (
+          <p className="resume-hint">Не удалось проверить доступность ручного продолжения HH.</p>
+        )}
         <div className="scheduler-actions">
           <CopyDebugJSON
             section="scheduler_queue"
@@ -583,6 +595,7 @@ function Queue({ enabled, isAuthorized }: { enabled: boolean; isAuthorized: () =
                               <ActionForm
                                 lockWhileBusy
                                 onSubmit={async () => {
+                                  if (!canResume || !isAuthorized()) return;
                                   const result = await mutate<Run>(
                                     '/api/scheduler/resume',
                                     'POST',
@@ -600,7 +613,7 @@ function Queue({ enabled, isAuthorized }: { enabled: boolean; isAuthorized: () =
                                 {(busy) => (
                                   <button
                                     className="settings-button secondary"
-                                    disabled={busy || !enabled}
+                                    disabled={busy || !canResume || !isAuthorized()}
                                   >
                                     Продолжить HH
                                   </button>

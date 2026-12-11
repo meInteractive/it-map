@@ -27,7 +27,8 @@ globalThis.fetch=async (url,options={})=>{
   if(value==='/api/session')return Response.json({isAdmin:true,name:'Owner private'});
   if(value==='/api/scheduler')return Response.json(info);
   if(value.startsWith('/api/scheduler/queue/debug?'))return Response.json(queue);
-  if(value.startsWith('/api/scheduler/queue?'))return Response.json({jobs:[],total:0,page:1,pageSize:30});
+  if(value==='/api/scheduler/resume')return Response.json({available:false});
+  if(value.startsWith('/api/scheduler/queue?'))return Response.json({jobs:[{id:'fixture-hh',type:'scan_source',source_id:'hh',company_id:1,companyName:'Synthetic company',candidate_id:null,priority:20,status:'pending',run_after:now,attempts:0,max_attempts:4,last_error:''}],total:1,page:1,pageSize:30});
   if(value==='/api/scheduler/hh-schedule'||value.startsWith('/api/scheduler/issues')||value.startsWith('/api/scheduler/funnel'))return Response.json({error:'not ready'},{status:503});
   throw new Error('unexpected network: '+value);
 };
@@ -50,6 +51,12 @@ try{
   // старые проверки очереди, циклов и попыток остаются обязательными.
   assert.equal(buttons().length,7,'overview, HH, funnel, issues, queue, runs and attempts');
   assert.equal(buttons()[1].props.disabled,true,'недоступный HH не превращается в пустой снимок');
+  const resumeButton=root.root.findAllByType('button').find(b=>b.props.children==='Продолжить HH');
+  const cancelButton=root.root.findAllByType('button').find(b=>b.props.children==='Отменить');
+  assert.ok(resumeButton&&resumeButton.props.disabled,'manual resume must be disabled in worker-only mode');
+  assert.ok(cancelButton&&!cancelButton.props.disabled,'queue cancellation remains available');
+  assert.ok(requests.includes('/api/scheduler/resume'),'availability is read from the server');
+  assert.match(JSON.stringify(root.toJSON()),/Ручное продолжение HH отключено на сервере/);
   const before=requests.length;
   for(const b of buttons().slice(1)) await act(async()=>{await b.props.onClick();});
   assert.equal(requests.length,before,'copy does not fetch or run stages');
