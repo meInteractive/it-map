@@ -555,6 +555,27 @@ try {
     </form></main>`,
   }));
   await questionPage.goto(responseURL);
+  const history = await context.newPage();
+  await history.goto('https://hh.ru/applicant/negotiations');
+  await history.evaluate(()=>document.querySelector('a').setAttribute('data-qa','vacancy-private-person-123'));
+  const reportPopup=await context.newPage();
+  await reportPopup.exposeFunction('runOnHistory',async({source,args})=>[{
+    result:await history.evaluate(({source,args})=>(0,eval)('('+source+')')(...args),{source,args}),
+  }]);
+  await reportPopup.addInitScript(()=>{
+    chrome.tabs.query=async()=>[{id:87,url:'https://hh.ru/applicant/negotiations'}];
+    chrome.scripting.executeScript=({func,args})=>window.runOnHistory({source:func.toString(),args});
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.reportJSON=value;}}});
+  });
+  await reportPopup.goto(new URL('popup.html',worker.url()).href);
+  await reportPopup.locator('#copy-responses').click({timeout:5000});
+  await reportPopup.waitForFunction(()=>window.reportJSON);
+  const json=await reportPopup.evaluate(()=>window.reportJSON);
+  assert.equal(JSON.parse(json).counts['vacancy-link'],2);
+  assert.equal(JSON.parse(json).counts['known-status'],2);
+  assert.doesNotMatch(json,/814|815|Demo|private|123|Отказ|Просмотрен|https|hh\.ru/);
+  await reportPopup.close();
+  await history.close();
   const popup = await context.newPage();
   await popup.exposeFunction('executeOnQuestionPage', async ({ source, args }) => [{
     documentId: 'question-fixture',

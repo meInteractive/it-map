@@ -1,3 +1,4 @@
+import { responseDiagnostics, statuses } from './response-diagnostics';
 import { diagnosticsKey, diagnosticsProbe, type DiagnosticEvent } from './diagnostics';
 import { hhExtensionDevOrigin, hhExtensionDraftQuestions, hhExtensionProtocol } from '../../shared/hh-extension-protocol';
 import { questionnaireSnapshot } from './questionnaire-snapshot';
@@ -27,6 +28,7 @@ document.querySelector<HTMLSpanElement>('#version')!.textContent = 'Версия
 const form = document.querySelector<HTMLFormElement>('#letter-form')!;
 const letter = document.querySelector<HTMLTextAreaElement>('#letter-text')!;
 const fill = document.querySelector<HTMLButtonElement>('#fill-letter')!;
+const copyResponses = document.querySelector<HTMLButtonElement>('#copy-responses')!;
 const snapshotAction = document.querySelector<HTMLButtonElement>('#download-questionnaire')!;
 const questionsAction = document.querySelector<HTMLButtonElement>('#draft-questions')!;
 type VacancyTab = { tabId: number; vacancyID: string };
@@ -66,6 +68,8 @@ async function inspect() {
     questionTarget = tab?.id != null && questionID ? { tabId: tab.id, vacancyID: questionID } : undefined;
     questionsAction.hidden = !questionTarget;
     const history = isNegotiationsPage(tab?.url ?? '');
+    copyResponses.hidden = !history;
+    if (history) snapshotAction.hidden = true;
     const state = tab?.id != null && (id !== null || history)
       ? (await chrome.scripting.executeScript({target: {tabId: tab.id}, func: inspectVacancy, args: [id, false]}))[0]?.result
       : 'wrong_page';
@@ -234,6 +238,35 @@ diagnosticsButton.addEventListener('click', async () => {
     diagnosticsStatus.textContent = 'Не удалось скачать диагностику.';
   } finally {
     diagnosticsButton.disabled = false;
+  }
+});
+
+copyResponses.addEventListener('click', async () => {
+  copyResponses.disabled = true;
+  try {
+    const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+    if (tab?.id == null || !isNegotiationsPage(tab.url ?? '')) throw Error();
+    const [{result} = {}] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id }, func: responseDiagnostics, args: [Array.from(statuses)],
+    });
+    if (!result) throw Error();
+    const json = JSON.stringify({version:chrome.runtime.getManifest().version, ...result}, null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+      diagnosticsStatus.textContent = 'Диагностика откликов скопирована. Вставьте JSON в чат.';
+    } catch {
+      const url = URL.createObjectURL(new Blob([json], {type:'application/json'}));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'itmap-hh-responses.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      diagnosticsStatus.textContent = 'Буфер обмена недоступен. Диагностика откликов скачана.';
+    }
+  } catch {
+    diagnosticsStatus.textContent = 'Откройте «Мои отклики» на HH, дождитесь загрузки и повторите.';
+  } finally {
+    copyResponses.disabled = false;
   }
 });
 
