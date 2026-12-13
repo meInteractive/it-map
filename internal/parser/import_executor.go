@@ -138,6 +138,15 @@ func importSourceURL(ctx context.Context, tx *sql.Tx, job Job, settings Settings
 		if err != nil {
 			return "", err
 		}
+		if source.Supported && !source.Enabled {
+			applied, err := hasHHResponse(ctx, tx, job)
+			if err != nil {
+				return "", err
+			}
+			if applied {
+				return source.URL, nil
+			}
+		}
 		if !source.Enabled || !source.Supported {
 			return "", apifysettings.ErrDisabled
 		}

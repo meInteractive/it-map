@@ -119,6 +119,13 @@ func (s LeafStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (leafSnapsh
 			l.Matches = append(l.Matches, []any{role.Role.RoleID, role.Hash})
 		}
 	}
+	// При отклонении заголовка проверяем текст по всем активным направлениям.
+	if len(roots) == 0 && x.Title.Applied {
+		for _, role := range x.Title.Roles {
+			roots[role.Role.RoleID] = true
+			l.Matches = append(l.Matches, []any{role.Role.RoleID, role.Hash, "hh_response"})
+		}
+	}
 	catalog, e := leafRoleCatalog(ctx, tx)
 	if e != nil {
 		return l, e

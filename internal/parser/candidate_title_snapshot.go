@@ -22,7 +22,7 @@ func ReadCandidateTitleInput(ctx context.Context, tx *sql.Tx, job Job, owner str
 	if err != nil {
 		return CandidateTitleInput{}, err
 	}
-	input := CandidateStageInput{CandidateID: title.CandidateID, TitleRevision: title.Revision, TitleHash: title.Hash, CompanyID: cloneInt(job.CompanyID), AgencyID: cloneInt(job.AgencyID), SourceID: *job.SourceID, SourceSelected: true, ScopeAllowed: true}
+	input := CandidateStageInput{Applied: title.Applied, CandidateID: title.CandidateID, TitleRevision: title.Revision, TitleHash: title.Hash, CompanyID: cloneInt(job.CompanyID), AgencyID: cloneInt(job.AgencyID), SourceID: *job.SourceID, SourceSelected: true, ScopeAllowed: true}
 	for _, role := range title.Roles {
 		r := CandidateStageRole{ID: role.Role.RoleID, PromptVersion: role.Hash, ModelKey: aiproviders.JEVModelID}
 		var decision, model string

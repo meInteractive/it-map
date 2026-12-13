@@ -69,6 +69,9 @@ func prepareImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url,
 	if err != nil || len(normalized.Corrections) != 0 {
 		return importMutation{}, ErrSnapshotInvalid
 	}
+	if len(leaf.IDs) == 0 && !s.Extraction.Title.Applied {
+		return importMutation{}, ErrSnapshotInvalid
+	}
 	input, err := mapImportExtraction(company, url, s.Extraction.Snapshot.FetchedAt, leaf.IDs, normalized.Data)
 	if err != nil {
 		return importMutation{}, err
@@ -165,11 +168,14 @@ func applyImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url, c
 			}
 		}
 	}
-	rolesChanged, err := writeImportRoles(ctx, tx, target, *j.CandidateID, leaf.IDs)
-	if err != nil {
-		return HHImportResult{}, err
+	// Пустой результат не отменяет отклик и не стирает ручные роли.
+	if len(leaf.IDs) > 0 || !s.Extraction.Title.Applied {
+		rolesChanged, err := writeImportRoles(ctx, tx, target, *j.CandidateID, leaf.IDs)
+		if err != nil {
+			return HHImportResult{}, err
+		}
+		changed = changed || rolesChanged
 	}
-	changed = changed || rolesChanged
 	var oldTarget int64
 	var oldExtraction sql.NullString
 	err = tx.QueryRowContext(ctx, "SELECT vacancy_id,extraction_id FROM vacancy_publication_sources WHERE candidate_id=? FOR UPDATE", j.CandidateID).Scan(&oldTarget, &oldExtraction)

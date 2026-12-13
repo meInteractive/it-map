@@ -19,6 +19,7 @@ type CandidateStageLeaf struct {
 	RoleIDs       []int64
 }
 type CandidateStageInput struct {
+	Applied                                                                    bool
 	CandidateID, TitleRevision                                                 int64
 	CompanyID, AgencyID                                                        *int64
 	SourceID, TitleHash, TitleUpdatedAt                                        string
@@ -51,7 +52,7 @@ func stageDateMillis(value string) (int64, bool) {
 }
 
 func candidateTextRefresh(in CandidateStageInput) (bool, error) {
-	if in.Snapshot == nil || in.TitleUpdatedAt == "" {
+	if in.Applied || in.Snapshot == nil || in.TitleUpdatedAt == "" {
 		return false, nil
 	}
 	updated, ok := stageDateMillis(in.TitleUpdatedAt)
@@ -126,7 +127,7 @@ func planCandidateStage(in CandidateStageInput) (*CandidateStagePlan, string, er
 	if missing {
 		return makePlan("classify_title", version, nil), "", nil
 	}
-	if !matched {
+	if !matched && !in.Applied {
 		return nil, "no_root_role_match", nil
 	}
 	refresh, e := candidateTextRefresh(in)
@@ -155,7 +156,7 @@ func planCandidateStage(in CandidateStageInput) (*CandidateStagePlan, string, er
 	if in.Leaf.InputHash != in.LeafInputHash || in.Leaf.ID == "" {
 		return nil, "", ErrJobInput
 	}
-	if len(in.Leaf.RoleIDs) == 0 {
+	if len(in.Leaf.RoleIDs) == 0 && !in.Applied {
 		return nil, "no_leaf_match", nil
 	}
 	return makePlan("import_vacancy", in.LeafInputHash+":"+in.ExtractionID+":"+in.Leaf.ID+":auto-separate-v1", nil), "", nil

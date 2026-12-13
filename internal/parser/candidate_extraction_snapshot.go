@@ -15,7 +15,7 @@ func ReadCandidateExtractionInput(ctx context.Context, tx *sql.Tx, job Job, owne
 		return CandidateExtractionInput{}, err
 	}
 	input := CandidateStageInput(full)
-	matched := false
+	matched := input.Applied
 	for _, role := range input.Roles {
 		if role.Decision == nil {
 			return CandidateExtractionInput(input), nil

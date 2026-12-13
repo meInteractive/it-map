@@ -332,6 +332,7 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 			mux.HandleFunc("PUT /api/tasks/{id}", TaskCompletionHandler(opts.Auth, opts.TaskCompletion))
 		}
 		hhCommandDB, _ := opts.DB.(*sql.DB)
+		mux.HandleFunc("POST /api/applications/import-hh", hhResponseHandler(opts.Auth, hhCommandDB))
 		mux.HandleFunc("POST /api/vacancies/{id}/hh-command", hhApplicationCommandHandler(opts.Auth, hhCommandDB))
 		mux.HandleFunc("POST /api/vacancies/{id}/hh-queue", hhApplicationQueueHandler(opts.Auth, hhCommandDB))
 		mux.HandleFunc("GET /api/hh-application-queue/schedule", hhApplicationQueueScheduleHandler(opts.Auth, hhCommandDB))

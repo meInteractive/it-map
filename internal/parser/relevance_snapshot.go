@@ -92,7 +92,11 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	if tx.QueryRowContext(ctx, "SELECT company_name FROM company_identity WHERE id=? FOR UPDATE", x.CompanyID).Scan(&company) != nil || company == "" {
 		return x, ErrCandidateChanged
 	}
-	if row.favorite != 0 {
+	applied, err := hasHHResponse(ctx, tx, job)
+	if err != nil {
+		return x, err
+	}
+	if row.favorite != 0 && !applied {
 		var favorite int
 		err = tx.QueryRowContext(ctx, "SELECT favorite FROM company_user_state WHERE company_name=? AND user_name=? FOR UPDATE", company, owner).Scan(&favorite)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && favorite != 1 {
