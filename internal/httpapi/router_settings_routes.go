@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"itmap/internal/aiproviders"
@@ -13,6 +14,7 @@ import (
 )
 
 type RouterSettingsService interface {
+	Priorities(context.Context, aiproviders.RouterOrder) error
 	Public(context.Context, bool) (map[string]any, error)
 	Generation(context.Context) (string, error)
 	Save(context.Context, string, []byte) (map[string]any, error)
@@ -56,7 +58,7 @@ func RouterSettingsHandler(manager *auth.Manager, service RouterSettingsService,
 			return
 		}
 		action := strings.TrimPrefix(r.URL.EscapedPath(), "/api/openrouter")
-		methods := map[string]string{"": "GET", "/key": "PUT", "/check": "POST", "/refresh": "POST", "/test": "POST", "/logs": "GET", "/jev": "GET"}
+		methods := map[string]string{"": "GET", "/key": "PUT", "/priorities": "PUT", "/check": "POST", "/refresh": "POST", "/test": "POST", "/logs": "GET", "/jev": "GET"}
 		method, known := methods[action]
 		if !strings.HasPrefix(r.URL.EscapedPath(), "/api/openrouter") || !known {
 			jsonReply(w, 404, map[string]string{"error": "Метод API не найден."})
@@ -101,6 +103,16 @@ func RouterSettingsHandler(manager *auth.Manager, service RouterSettingsService,
 		var result map[string]any
 		var err error
 		switch action {
+		case "/priorities":
+			var input aiproviders.RouterOrder
+			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10))
+			dec.DisallowUnknownFields()
+			if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF || input.Expected == nil || input.Order == nil {
+				routerSettingsError(w, &aiproviders.InputError{Status: 400, Message: "Проверьте порядок моделей."})
+				return
+			}
+			err = service.Priorities(ctx, input)
+			result = map[string]any{"ok": true}
 		case "/key":
 			g, e := service.Generation(ctx)
 			if e != nil {

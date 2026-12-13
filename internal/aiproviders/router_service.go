@@ -19,6 +19,7 @@ func (e *ServiceError) Error() string { return e.Message }
 var routerSyncError = &ServiceError{Code: "sync", Status: 502, Message: "Не удалось обновить модели. Сохранён предыдущий список."}
 
 type RouterStore interface {
+	SetRouterOrder(context.Context, string, RouterOrder) error
 	KeyStore
 	ReadRouter(context.Context) (RouterSnapshot, error)
 	ResolveRouter(context.Context, int64) (string, error)
