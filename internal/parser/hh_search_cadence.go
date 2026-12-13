@@ -102,6 +102,10 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 		return err
 	}
 
+	if err := retireStaleHHScans(ctx, tx, generation, sources, now); err != nil {
+		return err
+	}
+
 	// Убираем только нетронутые отложенные задания старой схемы.
 	if _, err := tx.ExecContext(ctx, `UPDATE scheduler_jobs j SET j.status='cancelled',j.updated_at=?,
 		j.completed_at=?,j.reason_code='schedule_replaced' WHERE j.generation=? AND j.type='scan_source'
@@ -109,6 +113,8 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 		AND JSON_UNQUOTE(JSON_EXTRACT(j.payload,'$.manual'))='false'
 		AND JSON_TYPE(JSON_EXTRACT(j.payload,'$.hhKeyword'))='OBJECT'
 		AND JSON_EXTRACT(j.payload,'$.hhDirection') IS NULL
+		AND j.locked_until=0 AND j.locked_by=''
+		AND NOT EXISTS(SELECT 1 FROM vacancy_discovery_runs d WHERE d.id=CONCAT('go399:',j.id))
 		AND NOT EXISTS(SELECT 1 FROM scheduler_attempts a WHERE a.job_id=j.id)`, now, now, generation); err != nil {
 		return err
 	}
