@@ -11,6 +11,7 @@ interface Page {
   rows: Row[];
   skipped: number;
   limited?: boolean;
+  reason?: 'login' | 'challenge' | 'markup' | 'empty';
 }
 interface Details {
   title: string;
@@ -85,7 +86,20 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
       const page = await read<Page>(nonce);
       opened = true;
       if (!page.rows?.length) {
-        setText('Не нашли отклики. Проверьте вход на HH и страницу «Мои отклики».');
+        const reasons = {
+          login: 'Войдите на HH и повторите импорт.',
+          challenge: 'Пройдите проверку на HH и повторите импорт.',
+          markup:
+            'На странице HH найдены вакансии, но не распознаны статусы откликов. Количество вакансий — ' +
+            page.skipped +
+            '.',
+          empty:
+            'На странице «Мои отклики» не найдены ссылки на вакансии. Проверьте, что история загрузилась и в ней есть отклики.',
+        };
+        setText(
+          (page.reason && reasons[page.reason]) ||
+            'Не нашли отклики. Проверьте вход на HH и страницу «Мои отклики».',
+        );
         return;
       }
       const counts: Record<string, number> = {};
