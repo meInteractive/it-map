@@ -122,18 +122,16 @@ func TestHHResponsesDisposable(t *testing.T) {
 		}
 	}
 	// Проверяем вход последней стадии до выполнения внешних моделей.
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err = db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	var candidate, company, vacancy int64
 	var link string
 	if err = tx.QueryRowContext(ctx, `SELECT c.id,c.company_id,v.id,v.url FROM vacancy_candidates c JOIN company_vacancies v ON v.url=c.vacancy_url WHERE c.external_job_id='98765'`).Scan(&candidate, &company, &vacancy, &link); err != nil {
 		t.Fatal(err)
 	}
-	source := "hh"
-	job := Job{CompanyID: &company, CandidateID: &candidate, SourceID: &source}
+	job = Job{CompanyID: &company, CandidateID: &candidate, SourceID: &source}
 	if url, e := importSourceURL(ctx, tx, job, Settings{}); e != nil || url != "https://hh.ru/employer/69" {
 		t.Fatal("источник импорта", url, e)
 	}
