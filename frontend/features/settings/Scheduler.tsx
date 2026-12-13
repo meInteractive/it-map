@@ -111,6 +111,7 @@ interface Dashboard {
   lastSuccessAt?: number | null;
 }
 interface Job {
+  reason_code?: string;
   id: string;
   type: string;
   company_id: number | null;
@@ -430,6 +431,19 @@ function ScopeForm({ settings: s, options }: { settings: Settings; options: Sour
     </article>
   );
 }
+function jobProgress(j: Job) {
+  if (j.reason_code === 'schedule_replaced' && j.status === 'cancelled')
+    return 'Заменено новым расписанием';
+  if (j.status === 'failed' && j.attempts >= j.max_attempts) return 'Попытки исчерпаны';
+  if (j.status !== 'pending') return statuses[j.status] || j.status;
+  if (j.reason_code === 'apify_running') return 'Ожидает результата Apify';
+  if (j.reason_code === 'apify_budget') return 'Ожидает доступного бюджета Apify';
+  if (j.reason_code === 'apify_busy') return 'Ожидает освобождения Apify';
+  if (j.run_after > Date.now())
+    return (j.attempts ? 'Повтор с ' : 'Запланировано с ') + stamp(j.run_after);
+  return j.attempts ? 'Ожидает повторной обработки' : 'Ожидает обработки';
+}
+
 function Queue({ enabled, isAuthorized }: { enabled: boolean; isAuthorized: () => boolean }) {
   const [message, setMessage] = useState('');
   const [page, setPage] = useState(1),
@@ -542,8 +556,8 @@ function Queue({ enabled, isAuthorized }: { enabled: boolean; isAuthorized: () =
                       <th>Задание</th>
                       <th>Компания / вакансия</th>
                       <th>Приоритет / срок</th>
-                      <th>Состояние / попытки</th>
-                      <th>Ошибка / действия</th>
+                      <th>Попытки</th>
+                      <th>Состояние обработки</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -570,64 +584,74 @@ function Queue({ enabled, isAuthorized }: { enabled: boolean; isAuthorized: () =
                           <p>{stamp(j.run_after)}</p>
                         </td>
                         <td>
-                          {statuses[j.status] || j.status}
-                          <p>
-                            {j.attempts}/{j.max_attempts}
-                          </p>
+                          {j.attempts}/{j.max_attempts}
                         </td>
                         <td>
+                          {jobProgress(j)}
                           {j.last_error && <p>{j.last_error}</p>}
-                          {j.status === 'pending' &&
-                            j.type === 'scan_source' &&
-                            j.source_id === 'hh' && (
-                              <ActionForm
-                                lockWhileBusy
-                                onSubmit={async () => {
-                                  const result = await mutate<Run>(
-                                    '/api/scheduler/resume',
-                                    'POST',
-                                    { requestId: crypto.randomUUID(), jobId: j.id },
-                                  );
-                                  setMessage(
-                                    result.processed
-                                      ? 'Сохранённый список продолжен.'
-                                      : 'Задание пока не готово к продолжению.',
-                                  );
-                                  q.reload();
-                                  debug.reload();
-                                }}
-                              >
-                                {(busy) => (
-                                  <button
-                                    className="settings-button secondary"
-                                    disabled={busy || !enabled}
-                                  >
-                                    Продолжить HH
-                                  </button>
-                                )}
-                              </ActionForm>
+                          {isAuthorized() &&
+                            (j.status === 'pending' ||
+                              (enabled &&
+                                j.status === 'failed' &&
+                                j.reason_code !== 'schedule_replaced')) && (
+                              <details key={j.status}>
+                                <summary
+                                  aria-label="Действия с заданием"
+                                  title="Действия с заданием"
+                                >
+                                  ⋯
+                                </summary>
+                                <ActionForm
+                                  lockWhileBusy
+                                  onSubmit={async () => {
+                                    const cancel = j.status === 'pending';
+                                    const target = [
+                                      types[j.type] || j.type,
+                                      j.companyName,
+                                      j.candidateTitle,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ');
+                                    const warning = cancel
+                                      ? 'Отменить задание? Поиск может быть пропущен до следующего цикла. Уже запущенный внешний процесс продолжит работу.'
+                                      : 'Вернуть задание в очередь? Попытки обнулятся. Возможны расходы на внешние сервисы.';
+                                    if (!isAuthorized() || !window.confirm(target + '\n' + warning))
+                                      return;
+                                    setMessage('');
+                                    try {
+                                      await mutate(
+                                        '/api/scheduler/jobs/' +
+                                          j.id +
+                                          '/' +
+                                          (cancel ? 'checked-cancel' : 'checked-retry'),
+                                        'POST',
+                                        {},
+                                      );
+                                      setMessage(
+                                        cancel
+                                          ? 'Задание отменено.'
+                                          : 'Задание возвращено в очередь.',
+                                      );
+                                    } catch (e) {
+                                      setMessage(
+                                        e instanceof Error
+                                          ? e.message
+                                          : 'Не удалось изменить задание.',
+                                      );
+                                    } finally {
+                                      q.reload();
+                                      debug.reload();
+                                    }
+                                  }}
+                                >
+                                  {(busy) => (
+                                    <button disabled={busy} className="settings-button secondary">
+                                      {j.status === 'pending' ? 'Отменить задание' : 'Повторить'}
+                                    </button>
+                                  )}
+                                </ActionForm>
+                              </details>
                             )}
-                          {['pending', 'failed', 'cancelled'].includes(j.status) && (
-                            <ActionForm
-                              lockWhileBusy
-                              onSubmit={async () => {
-                                await mutate(
-                                  '/api/scheduler/jobs/' +
-                                    j.id +
-                                    '/' +
-                                    (j.status === 'pending' ? 'cancel' : 'retry'),
-                                  'POST',
-                                  {},
-                                );
-                              }}
-                            >
-                              {(busy) => (
-                                <button className="settings-button secondary" disabled={busy}>
-                                  {j.status === 'pending' ? 'Отменить' : 'Повторить'}
-                                </button>
-                              )}
-                            </ActionForm>
-                          )}
                         </td>
                       </tr>
                     ))}

@@ -2129,7 +2129,7 @@
     {
       "id": "ab313e001aa9f9bc",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 153,
+      "line": 154,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -2145,7 +2145,7 @@
     {
       "id": "ab313e001aa9f9bc-2",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 293,
+      "line": 294,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -2161,7 +2161,7 @@
     {
       "id": "26c1d01282d0eb28",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 441,
+      "line": 455,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2177,7 +2177,7 @@
     {
       "id": "8fdb3aa4a5579e88",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 447,
+      "line": 461,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2191,29 +2191,13 @@
       "dynamicURL": true
     },
     {
-      "id": "75e59256bf1a7125",
+      "id": "f7363bdb5a4f780f",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 586,
+      "line": 622,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
-      "urlExpression": "'/api/scheduler/resume'",
-      "literalFragments": [
-        "/api/scheduler/resume"
-      ],
-      "families": [
-        "scheduler"
-      ],
-      "dynamicURL": false
-    },
-    {
-      "id": "e3d9c236dee6d850",
-      "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 614,
-      "call": "mutate",
-      "method": "POST",
-      "methodExpression": "'POST'",
-      "urlExpression": "'/api/scheduler/jobs/' +\n                                    j.id +\n                                    '/' +\n                                    (j.status === 'pending' ? 'cancel' : 'retry')",
+      "urlExpression": "'/api/scheduler/jobs/' +\n                                          j.id +\n                                          '/' +\n                                          (cancel ? 'checked-cancel' : 'checked-retry')",
       "literalFragments": [
         "/api/scheduler/jobs/"
       ],
@@ -2225,7 +2209,7 @@
     {
       "id": "e64433429e4391ad",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 664,
+      "line": 688,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2241,7 +2225,7 @@
     {
       "id": "4b60146604c370b2",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 665,
+      "line": 689,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2257,7 +2241,7 @@
     {
       "id": "c85278915ad72425",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 666,
+      "line": 690,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2273,7 +2257,7 @@
     {
       "id": "ab313e001aa9f9bc-3",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 756,
+      "line": 780,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -2289,7 +2273,7 @@
     {
       "id": "952a1852bfcc4624",
       "file": "frontend/features/settings/Scheduler.tsx",
-      "line": 1131,
+      "line": 1155,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
