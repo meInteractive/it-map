@@ -98,6 +98,10 @@ func TestResumeLinksDisposable(t *testing.T) {
 			t.Fatalf("дубль %d: %v", slot, err)
 		}
 	}
+	legacy := VacancyApplyInput{CompanyName: "Example", CreationContext: token, IdempotencyKey: makeInput(1, 22, 1).IdempotencyKey}
+	if _, err := repo.ApplyToVacancy(ctx, "Demo", 1, legacy); !errors.Is(err, ErrAmbiguousVacancyLink) {
+		t.Fatal("требуется явное резюме", err)
+	}
 	for _, key := range []int{20, 20, 21} {
 		in := makeInput(1, key, 1)
 		res, err := repo.ApplyToVacancy(ctx, "Demo", 1, VacancyApplyInput{CompanyName: "Example", ResumeID: in.ResumeID, CreationContext: token, IdempotencyKey: in.IdempotencyKey})
@@ -124,5 +128,9 @@ func TestResumeLinksDisposable(t *testing.T) {
 	a, b := <-results, <-results
 	if !(a == nil && errors.Is(b, ErrDuplicateVacancy) || b == nil && errors.Is(a, ErrDuplicateVacancy)) {
 		t.Fatalf("гонка: %v, %v", a, b)
+	}
+	legacy.IdempotencyKey = makeInput(1, 32, 2).IdempotencyKey
+	if _, err := repo.ApplyToVacancy(ctx, "Demo", 2, legacy); err != nil {
+		t.Fatal("старый клиент должен получить единственный отклик", err)
 	}
 }

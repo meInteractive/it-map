@@ -44,13 +44,16 @@ func matchingApplications(ctx context.Context, tx *sql.Tx, user string, vacancy,
 			resume = slot
 			continue
 		}
+		if editing == 0 && resume == 0 {
+			slot = 0
+		}
 		counts[slot]++
 		ids[slot] = id
 	}
 	if err := rows.Err(); err != nil {
 		return 0, 0, err
 	}
-	if resume < 1 || resume > 3 {
+	if resume < 0 || (resume == 0 && editing != 0) || resume > 3 {
 		return 0, 0, ErrInvalidInput
 	}
 	return counts[resume], ids[resume], nil

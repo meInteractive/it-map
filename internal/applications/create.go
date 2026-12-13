@@ -324,6 +324,11 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 		if slot == 0 {
 			slot = 1
 		}
+		// Старый клиент без номера резюме повторно получает единственный
+		// отклик даже после смены основного резюме.
+		if shortcut && in.ResumeID == nil {
+			slot = 0
+		}
 		linkedCount, linkedID, err := matchingApplications(ctx, tx, user, *in.VacancyID, 0, slot)
 		if err != nil {
 			return CreationResult{}, err
