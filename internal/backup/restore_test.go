@@ -59,3 +59,13 @@ func TestRestoreCatalogCountsMatchLooseSourceLength(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreResumeSlot(t *testing.T) {
+	row := map[string]json.RawMessage{"id": []byte("18"), "user_name": []byte(`"CI"`), "created_at": []byte(`"now"`)}
+	for raw, want := range map[string]int{"": 1, `{"id":3,"applicationCreatedAt":"now"}`: 3, `{"id":2,"applicationCreatedAt":"old"}`: 1} {
+		got, err := restoreResumeSlot(row, map[string]string{"application-resume:18:CI": raw})
+		if err != nil || got != want {
+			t.Fatal(got, err)
+		}
+	}
+}

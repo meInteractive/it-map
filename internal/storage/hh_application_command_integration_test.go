@@ -30,6 +30,13 @@ func TestHHApplicationCommandDisposable(t *testing.T) {
 	}
 	exec(string(migration))
 	defer exec("DROP TABLE hh_application_commands")
+	migration, err = os.ReadFile("../../db/migrations/2026-12-13-hh-command-resumes.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(string(migration))
+	exec("ALTER TABLE company_applications ADD COLUMN resume_id TINYINT NOT NULL DEFAULT 1")
+	defer exec("ALTER TABLE company_applications DROP COLUMN resume_id")
 	exec("INSERT INTO company_crm(company_name) VALUES ('CI HH application')")
 	exec(`INSERT INTO company_vacancies(id,company_name,url,title,archived) VALUES
 		(993301,'CI HH application','https://hh.ru/vacancy/991122','CI one',0),

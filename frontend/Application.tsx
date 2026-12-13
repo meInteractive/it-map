@@ -1,4 +1,5 @@
 'use client';
+import { BrowserResumeProvider } from './features/settings/ResumeSelect';
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react';
 import { ApiError, useApi, clearCache, invalidate } from './api/client';
 import { Icon, State } from './components/Common';
@@ -662,7 +663,11 @@ export default function Application() {
   if (q.error instanceof ApiError && q.error.status === 401) return <Login />;
   return (
     <State loading={!q.data && q.loading} error={q.error}>
-      {q.data && <Workspace key={q.data.name} user={q.data} />}
+      {q.data && (
+        <BrowserResumeProvider key={q.data.name} user={q.data.name}>
+          <Workspace user={q.data} />
+        </BrowserResumeProvider>
+      )}
     </State>
   );
 }

@@ -1,13 +1,13 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 90,
+  "files": 91,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
       "id": "be54e9adfe9f6137",
       "file": "frontend/Application.tsx",
-      "line": 91,
+      "line": 92,
       "call": "form",
       "method": "POST",
       "methodExpression": "POST",
@@ -23,7 +23,7 @@
     {
       "id": "8593bf30f2abb9bd",
       "file": "frontend/Application.tsx",
-      "line": 163,
+      "line": 164,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -37,7 +37,7 @@
     {
       "id": "073edb066dcc58ad",
       "file": "frontend/Application.tsx",
-      "line": 622,
+      "line": 623,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -182,7 +182,7 @@
     {
       "id": "d8a0e318e518dd82",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 649,
+      "line": 650,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -198,7 +198,7 @@
     {
       "id": "eca04d45595059d8",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 763,
+      "line": 766,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -214,7 +214,7 @@
     {
       "id": "e40516acc87fa58c",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 779,
+      "line": 783,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1825,7 +1825,7 @@
     {
       "id": "a326c622322121d8",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 313,
+      "line": 314,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -1841,7 +1841,7 @@
     {
       "id": "bf4e046f44f9346a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 401,
+      "line": 403,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1857,7 +1857,7 @@
     {
       "id": "34ee6deb8ebf2d2a",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 430,
+      "line": 432,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1873,7 +1873,7 @@
     {
       "id": "40a12987fdc5ee54",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 433,
+      "line": 435,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1985,7 +1985,7 @@
     {
       "id": "64da3ff16f53b71a",
       "file": "frontend/features/settings/ResumeSelect.tsx",
-      "line": 18,
+      "line": 63,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2839,7 +2839,7 @@
     {
       "id": "9484e93a1e681e23",
       "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
-      "line": 132,
+      "line": 134,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2855,7 +2855,7 @@
     {
       "id": "4bec497e5f819999",
       "file": "frontend/features/vacancies/HHApplicationPilot.tsx",
-      "line": 147,
+      "line": 153,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -2935,7 +2935,7 @@
     {
       "id": "78a531860c76d49f",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 92,
+      "line": 98,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -2951,7 +2951,7 @@
     {
       "id": "ad62ed67af333723",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 119,
+      "line": 125,
       "call": "mutate",
       "method": "DYNAMIC",
       "methodExpression": "method",
@@ -2965,7 +2965,7 @@
     {
       "id": "4d43454e8fdaf721",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 426,
+      "line": 440,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -2981,7 +2981,7 @@
     {
       "id": "7f670cfffe2968c2",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 449,
+      "line": 463,
       "call": "load",
       "method": "GET",
       "methodExpression": "GET",
@@ -2997,7 +2997,7 @@
     {
       "id": "79a374e05b348366",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 541,
+      "line": 562,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -3029,7 +3029,7 @@
     {
       "id": "9aeba4c3b3b1f639",
       "file": "frontend/features/vacancies/VacancyDrawer.tsx",
-      "line": 109,
+      "line": 110,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -3137,6 +3137,22 @@
         "vacancies"
       ],
       "dynamicURL": true
+    },
+    {
+      "id": "fd1f85ba3b069bb5",
+      "file": "frontend/features/vacancies/useResumeVacancies.ts",
+      "line": 10,
+      "call": "useApi",
+      "method": "GET",
+      "methodExpression": "GET",
+      "urlExpression": "resume.multiple ? '/api/crm/applications' : null",
+      "literalFragments": [
+        "/api/crm/applications"
+      ],
+      "families": [
+        "applications"
+      ],
+      "dynamicURL": true
     }
   ],
   "bindings": [
@@ -3175,7 +3191,7 @@
     {
       "id": "59adcbdebd8a5015",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 406,
+      "line": 408,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",
@@ -3191,7 +3207,7 @@
     {
       "id": "f3d91c7483ddece9",
       "file": "frontend/features/settings/Profile.tsx",
-      "line": 452,
+      "line": 454,
       "call": "prop:RevisionEditor",
       "method": "BOUND",
       "methodExpression": "component transport",

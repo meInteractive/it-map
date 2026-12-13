@@ -5,7 +5,7 @@ import { ActionForm, State, dateLabel } from '../../components/Common';
 import { MarkdownEditor } from '../../components/Markdown';
 import { PromptModel, type PromptModelSettings } from './PromptModel';
 import RelevanceRules from './RelevanceRules';
-import type { Resumes } from './ResumeSelect';
+import { useBrowserResume, type Resumes } from './ResumeSelect';
 import { confirmNavigation, useDirty } from '../../hooks/useDirty';
 interface RevisionText {
   revision: number;
@@ -284,7 +284,8 @@ function VacancyHistory() {
 function ResumeCollection({ initial }: { initial: Resumes }) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
-  const [active, setActive] = useState(initial.primary);
+  const browser = useBrowserResume(saved);
+  const [active, setActive] = useState(browser.id ?? initial.primary);
   const [message, setMessage] = useState('');
   const item = draft.items.find((resume) => resume.id === active) ?? draft.items[0];
   const dirty = draft !== saved;
@@ -361,13 +362,14 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
             <label className="resume-primary-option">
               <input
                 type="radio"
-                checked={draft.primary === item.id}
+                disabled={item.id > saved.items.length}
+                checked={browser.id === item.id}
                 onChange={() => {
-                  setDraft({ ...draft, primary: item.id });
+                  browser.choose?.(item.id);
                   setMessage('');
                 }}
               />
-              <span>Основное резюме</span>
+              <span>Основное резюме в этом браузере</span>
             </label>
             <MarkdownEditor
               key={item.id}

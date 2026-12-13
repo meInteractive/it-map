@@ -154,11 +154,15 @@ func completeConsumerRestoreInventory(ctx context.Context, reader metadataReader
 	}
 	return actual, nil
 }
-func insertRestoreTable(ctx context.Context, tx *sql.Tx, definition v39.Table, t Table) error {
+func insertRestoreTable(ctx context.Context, tx *sql.Tx, definition v39.Table, t Table, resumes map[string]string) error {
 	if len(t.Rows) == 0 {
 		return nil
 	}
-	query := "INSERT INTO " + quote(t.Name) + " (" + quotedColumns(restoreColumns(definition)) + ") VALUES (" + strings.TrimSuffix(strings.Repeat("?,", len(definition.Columns)), ",") + ")"
+	columns := restoreColumns(definition)
+	if resumes != nil && t.Name == "company_applications" {
+		columns = append(columns, "resume_id")
+	}
+	query := "INSERT INTO " + quote(t.Name) + " (" + quotedColumns(columns) + ") VALUES (" + strings.TrimSuffix(strings.Repeat("?,", len(columns)), ",") + ")"
 	stmt, e := tx.PrepareContext(ctx, query)
 	if e != nil {
 		return e
@@ -171,6 +175,13 @@ func insertRestoreTable(ctx context.Context, tx *sql.Tx, definition v39.Table, t
 			if e != nil {
 				return e
 			}
+		}
+		if resumes != nil && t.Name == "company_applications" {
+			slot, err := restoreResumeSlot(row, resumes)
+			if err != nil {
+				return err
+			}
+			args = append(args, slot)
 		}
 		if _, e = stmt.ExecContext(ctx, args...); e != nil {
 			return e
@@ -348,8 +359,21 @@ func applyRestore(ctx context.Context, session *RestoreSession, replan restoreRe
 	for _, t := range plan.Tables {
 		tables[t.Name] = t
 	}
+	var resumes map[string]string
+	for _, col := range actual["company_applications"].Columns {
+		if col.Name != "resume_id" {
+			continue
+		}
+		resumes = map[string]string{}
+		for _, row := range tables["user_profiles"].Rows {
+			var k, v string
+			if json.Unmarshal(row["user_name"], &k) == nil && strings.HasPrefix(k, "application-resume:") && json.Unmarshal(row["resume_md"], &v) == nil {
+				resumes[k] = v
+			}
+		}
+	}
 	for _, name := range plan.InsertOrder {
-		if e = insertRestoreTable(ctx, tx, defs[name], tables[name]); e != nil {
+		if e = insertRestoreTable(ctx, tx, defs[name], tables[name], resumes); e != nil {
 			return RestoreResult{}, e
 		}
 	}
@@ -399,4 +423,28 @@ func applyRestore(ctx context.Context, session *RestoreSession, replan restoreRe
 		return RestoreResult{}, e
 	}
 	return RestoreResult{SourceVersion: plan.SourceVersion, Generation: generation, Rows: plan.Rows, Warnings: plan.Warnings, Catalog: plan.Catalog}, nil
+}
+
+// Формат v39 уже содержит снимки резюме. Порядок вставки таблиц не важен.
+func restoreResumeSlot(row map[string]json.RawMessage, resumes map[string]string) (int, error) {
+	var user, date string
+	var id int64
+	if json.Unmarshal(row["id"], &id) != nil || json.Unmarshal(row["user_name"], &user) != nil || json.Unmarshal(row["created_at"], &date) != nil {
+		return 0, invalid("Недопустимая запись отклика.")
+	}
+	var ref struct {
+		ID                   int
+		ApplicationCreatedAt string
+	}
+	raw := resumes[fmt.Sprintf("application-resume:%d:%s", id, user)]
+	if raw == "" {
+		return 1, nil
+	}
+	if json.Unmarshal([]byte(raw), &ref) != nil {
+		return 0, invalid("Повреждена привязка резюме к отклику.")
+	}
+	if ref.ApplicationCreatedAt != date || ref.ID < 1 || ref.ID > 3 {
+		return 1, nil
+	}
+	return ref.ID, nil
 }

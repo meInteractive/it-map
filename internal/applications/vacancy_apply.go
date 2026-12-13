@@ -55,7 +55,17 @@ func (r Repository) ApplyToVacancy(ctx context.Context, user string, vacancyID i
 		return VacancyApplyResult{}, ErrVacancyOwnerChanged
 	}
 	if detail.Vacancy.ApplicationID == nil || *detail.Vacancy.ApplicationID != result.CreatedApplicationID {
-		return VacancyApplyResult{}, ErrIncompleteReceipt
+		// В общей проекции может быть более свежий отклик по другому резюме.
+		var status string
+		err = r.DB.QueryRowContext(ctx, "SELECT status FROM company_applications WHERE id=? AND user_name=? AND vacancy_id=?", result.CreatedApplicationID, user, vacancyID).Scan(&status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return VacancyApplyResult{}, ErrIncompleteReceipt
+		}
+		if err != nil {
+			return VacancyApplyResult{}, err
+		}
+		detail.Vacancy.ApplicationID = &result.CreatedApplicationID
+		detail.Vacancy.ApplicationStatus = status
 	}
 	// The restore generation must remain unchanged throughout response reads.
 	generation, err := r.generation(ctx)

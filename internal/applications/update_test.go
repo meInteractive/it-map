@@ -63,7 +63,7 @@ func (r *updateRows) Next(dst []driver.Value) error {
 }
 func (n updateResult) LastInsertId() (int64, error) { return 0, nil }
 func (n updateResult) RowsAffected() (int64, error) { return int64(n), nil }
-func (c updateConn) QueryContext(_ context.Context, q string, _ []driver.NamedValue) (driver.Rows, error) {
+func (c updateConn) QueryContext(_ context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	s := c.s
 	s.queries = append(s.queries, q)
 	switch {
@@ -85,6 +85,12 @@ func (c updateConn) QueryContext(_ context.Context, q string, _ []driver.NamedVa
 			values = append(values, []driver.Value{int64(5)})
 		}
 		return &updateRows{columns: []string{"id"}, values: values}, nil
+	case strings.Contains(q, "SELECT a.id,a.created_at"):
+		values := [][]driver.Value{{args[2].Value, "now", ""}}
+		if s.linked {
+			values = append(values, []driver.Value{int64(9), "now", ""})
+		}
+		return &updateRows{columns: []string{"id", "created", "resume"}, values: values}, nil
 	case strings.Contains(q, "FROM company_applications"):
 		values := [][]driver.Value{}
 		if s.linked {

@@ -270,9 +270,7 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 			return CreationResult{}, ErrCompanyNotFound
 		}
 	}
-	// The CRM primary-key row serializes count/insert across all Go writers for
-	// a company. A database UNIQUE (user,vacancy) constraint is still needed
-	// before running a second implementation of the writer concurrently.
+	// Запись CRM и вакансия сериализуют создание откликов.
 	if _, err = tx.ExecContext(ctx, `INSERT IGNORE INTO company_crm(company_name) VALUES(?)`, in.CompanyName); err != nil {
 		return CreationResult{}, err
 	}
@@ -297,11 +295,46 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 		if owner != in.CompanyName {
 			return CreationResult{}, ErrVacancyOwnerChanged
 		}
-		// The imported schema does not guarantee uniqueness. Never silently
-		// claim an arbitrary one of multiple linked applications.
-		var linkedCount, linkedID int64
-		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(MIN(id),0) FROM company_applications WHERE user_name=? AND vacancy_id=?`, user, *in.VacancyID).Scan(&linkedCount, &linkedID); err != nil {
+	} else if in.VacancyID != nil {
+		var id int64
+		err = tx.QueryRowContext(ctx, `SELECT id FROM company_vacancies WHERE id=? AND (company_name=? OR real_company_name=?) FOR UPDATE`, *in.VacancyID, in.CompanyName, in.CompanyName).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return CreationResult{}, ErrInvalidVacancy
+		}
+		if err != nil {
 			return CreationResult{}, err
+		}
+	}
+	var resume profiles.NamedResume
+	if shortcut || in.ResumeID != nil {
+		resumeID := 0
+		if in.ResumeID != nil {
+			resumeID = *in.ResumeID
+		}
+		resume, err = profiles.ResolveResume(ctx, tx, user, resumeID)
+		if errors.Is(err, profiles.ErrResumeSelection) {
+			return CreationResult{}, ErrInvalidInput
+		}
+		if err != nil {
+			return CreationResult{}, err
+		}
+	}
+	if in.VacancyID != nil {
+		slot := resume.ID
+		if slot == 0 {
+			slot = 1
+		}
+		// Старый клиент без номера резюме повторно получает единственный
+		// отклик даже после смены основного резюме.
+		if shortcut && in.ResumeID == nil {
+			slot = 0
+		}
+		linkedCount, linkedID, err := matchingApplications(ctx, tx, user, *in.VacancyID, 0, slot)
+		if err != nil {
+			return CreationResult{}, err
+		}
+		if !shortcut && linkedCount > 0 {
+			return CreationResult{}, ErrDuplicateVacancy
 		}
 		if linkedCount > 1 {
 			return CreationResult{}, ErrAmbiguousVacancyLink
@@ -316,29 +349,24 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 			return r.finishCreateForMode(ctx, user, in.CompanyName, gen, linkedID, false, true)
 		}
 	}
-	if in.VacancyID != nil {
-		var id int64
-		err = tx.QueryRowContext(ctx, `SELECT id FROM company_vacancies WHERE id=? AND (company_name=? OR real_company_name=?) FOR UPDATE`, *in.VacancyID, in.CompanyName, in.CompanyName).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return CreationResult{}, ErrInvalidVacancy
-		}
-		if err != nil {
-			return CreationResult{}, err
-		}
-		var linked int64
-		err = tx.QueryRowContext(ctx, `SELECT id FROM company_applications WHERE user_name=? AND vacancy_id=? LIMIT 1`, user, id).Scan(&linked)
-		if err == nil {
-			return CreationResult{}, ErrDuplicateVacancy
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return CreationResult{}, err
-		}
-	}
 	sources, err := json.Marshal(in.ApplicationSources)
 	if err != nil {
 		return CreationResult{}, err
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO company_applications(user_name,company_name,vacancy_id,status,comment_md,recruiter_name,recruiter_phone,recruiter_email,recruiter_contact_type,application_sources) VALUES(?,?,?,?,?,?,?,?,?,?)`, user, in.CompanyName, in.VacancyID, in.Status, in.Comment, in.RecruiterName, in.RecruiterPhone, in.RecruiterEmail, in.RecruiterContactType, string(sources))
+	columns := "user_name,company_name,vacancy_id,status,comment_md,recruiter_name,recruiter_phone,recruiter_email,recruiter_contact_type,application_sources"
+	args := []any{user, in.CompanyName, in.VacancyID, in.Status, in.Comment, in.RecruiterName, in.RecruiterPhone, in.RecruiterEmail, in.RecruiterContactType, string(sources)}
+	// До миграции сохраняем одиночный отклик старым способом.
+	if resume.ID > 1 {
+		var migrated bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='company_applications' AND column_name='resume_id')`).Scan(&migrated); err != nil {
+			return CreationResult{}, err
+		}
+		if migrated {
+			columns += ",resume_id"
+			args = append(args, resume.ID)
+		}
+	}
+	result, err := tx.ExecContext(ctx, "INSERT INTO company_applications("+columns+") VALUES(?"+strings.Repeat(",?", len(args)-1)+")", args...)
 	if err != nil {
 		return CreationResult{}, err
 	}
@@ -347,17 +375,6 @@ func (r Repository) createWithReceipt(ctx context.Context, user string, raw Crea
 		return CreationResult{}, ErrIncompleteReceipt
 	}
 	if shortcut || in.ResumeID != nil {
-		resumeID := 0
-		if in.ResumeID != nil {
-			resumeID = *in.ResumeID
-		}
-		resume, err := profiles.ResolveResume(ctx, tx, user, resumeID)
-		if errors.Is(err, profiles.ErrResumeSelection) {
-			return CreationResult{}, ErrInvalidInput
-		}
-		if err != nil {
-			return CreationResult{}, err
-		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO user_profiles(user_name,resume_md)
 			SELECT ?,JSON_OBJECT('id',?,'name',?,'applicationCreatedAt',created_at)
 			FROM company_applications WHERE id=? AND user_name=?

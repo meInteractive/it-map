@@ -537,7 +537,7 @@ test('быстрый отклик из письма запоминает выб�
   await page.route('**/api/vacancies/851/apply/create', async (route) => {
     expect(route.request().method()).toBe('POST');
     requests.push(route.request().postDataJSON());
-    if (requests.length === 1) return json(route, { error: 'CI повторите отклик' }, 503);
+    if (requests.length <= 2) return json(route, { error: 'CI повторите отклик' }, 503);
     vacancy.applicationId = 91;
     return json(route, { ok: true, vacancy });
   });
@@ -552,16 +552,21 @@ test('быстрый отклик из письма запоминает выб�
   await expect(dialog.getByText('CI повторите отклик')).toBeVisible();
   await dialog.getByLabel('Резюме').selectOption('1');
   await apply.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await dialog.getByLabel('Резюме').selectOption('2');
+  await apply.click();
   await expect(dialog.getByRole('button', { name: 'Отклик создан' })).toBeDisabled();
   await expect(page.locator('.vacancy-apply').getByText('Отклик создан')).toBeAttached();
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(3);
   expect(requests[0]).toEqual({
     companyName: vacancy.companyName,
     creationContext,
     resumeId: 2,
     idempotencyKey: expect.stringMatching(/^[a-f0-9-]{36}$/),
   });
-  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[1]).toMatchObject({resumeId: 1});
+  expect((requests[1] as {idempotencyKey:string}).idempotencyKey).not.toEqual((requests[0] as {idempotencyKey:string}).idempotencyKey);
+  expect(requests[2]).toEqual(requests[0]);
 });
 
 test('GO-486: ручной отклик открывает карточку HH без создания записи в CRM', async ({page}) => {
@@ -660,7 +665,7 @@ for (const mode of ['empty', 'saved', 'failed'] as const) {
         vacancyID: '123456', commandID: 'a'.repeat(32),
         letter: mode === 'saved' ? 'Готовое письмо' : 'Созданное письмо',
       })]);
-      expect(commands).toEqual([{ confirmed: true }]);
+      expect(commands).toEqual([{ confirmed: true, resumeId: 2 }]);
     }
     expect(generations).toBe(mode === 'saved' ? 0 : 1);
     expect(confirms).toBe(0);
