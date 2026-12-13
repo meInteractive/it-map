@@ -5,10 +5,13 @@ package parser
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
 	"time"
+
+	"itmap/internal/apifyruns"
 
 	_ "github.com/go-sql-driver/mysql"
 )
@@ -190,6 +193,104 @@ func TestMariaDBHHKeywordScheduleDisposable(t *testing.T) {
 		raw := []byte(`{"hhKeywordSearch":{"root-journalist":{"revision":2,"phrases":["репортёр"]}},
 			"hhProfessionalRoles":{"782202":{"revision":1,"roleIds":["156"]}}}`)
 		start := time.Date(2026, time.December, 10, 8, 0, 0, 0, moscow).UnixMilli()
+		// Старый ручной поиск занимает тот же уникальный слот, что и поиск по ролям.
+		for _, tc := range []struct {
+			name, status string
+			revision     int
+			replace      bool
+		}{
+			{"old manual with failed attempt", "pending", 6, true},
+			{"current", "pending", 7, false},
+			{"running", "running", 6, false},
+			{"reserved", "pending", 6, false},
+			{"unknown payment", "pending", 6, false},
+			{"progress", "pending", 6, false},
+			{"untouched", "pending", 0, true},
+			{"keyword", "pending", 6, true},
+			{"saved run", "pending", 6, false},
+			{"missing revision", "pending", 6, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				tx, err := db.BeginTx(ctx, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Rollback()
+				write := func(q string, args ...any) {
+					t.Helper()
+					if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+						t.Fatal(err)
+					}
+				}
+				const id = "45b1d297-3ff9-49fe-a413-85ace3ac22f5"
+				const url = "https://hh.ru/employer/789"
+				write(`INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,source_id,status,payload,priority,run_after,created_at,updated_at)
+				VALUES(?,?,'old','scan_source',782202,'hh',?,JSON_OBJECT('manual',true,'sourceRevision',?,'sourceUrl',?),20,1,1,1)`, id, expected, tc.status, tc.revision, url)
+				if tc.name == "keyword" {
+					write(`UPDATE scheduler_jobs SET payload=JSON_SET(payload,'$.manual',false,'$.hhDirection','root-journalist','$.hhKeyword',JSON_OBJECT('direction','root-journalist','revision',2,'phrases',JSON_ARRAY('репортёр'))) WHERE id=?`, id)
+				}
+				if tc.name == "missing revision" {
+					write(`UPDATE scheduler_jobs SET payload=JSON_REMOVE(payload,'$.sourceRevision') WHERE id=?`, id)
+				}
+				if tc.name != "untouched" && tc.name != "keyword" && tc.name != "missing revision" {
+					var c hhListingCursor
+					c.Version = 1
+					if tc.name == "saved run" {
+						c.RunID = "saved"
+					}
+					c.Operation.Generation = expected
+					c.Operation.CompanyID = 782202
+					c.Operation.SourceRevision = int64(tc.revision)
+					c.Operation.SourceURL = url
+					if tc.name == "progress" {
+						c.Offset = 1
+					}
+					data, err := json.Marshal(c)
+					if err != nil {
+						t.Fatal(err)
+					}
+					write(`INSERT INTO vacancy_discovery_runs(id,user_name,generation,company_id,source_id,source_url,source_revision,settings_revision,result_json,created_at,expires_at)
+					VALUES(?, 'CI',?,782202,'hh',?,?,1,?,1,2)`, "go399:"+id, expected, url, tc.revision, string(data))
+					write(`INSERT INTO scheduler_attempts(id,job_id,run_id,type,started_at,finished_at,status,cost_usd)
+					VALUES('old-attempt',?,'test','scan_source',1,2,'failed',0)`, id)
+					if tc.name == "reserved" {
+						write("UPDATE scheduler_attempts SET reserved_usd=1 WHERE job_id=?", id)
+					}
+					if tc.name == "unknown payment" {
+						key, err := apifyruns.HHOperationIdentity(c.Operation, "listing:go399:"+id+":0", c.options())
+						if err != nil {
+							t.Fatal(err)
+						}
+						write(`INSERT INTO apify_runs(id,generation,operation_key,profile,account_id,key_hash,period_start,period_end,reserved_usd,state,created_at,updated_at)
+						VALUES('old-operation',?,?,'free','CI','CI','CI','CI',1,'uncertain',1,1)`, expected, key)
+					}
+				}
+				settings := DefaultSettings()
+				settings.OwnerName, settings.SourceIDs = "CI", []string{"hh"}
+				for range 2 {
+					if err := queueHHStreams(ctx, tx, expected, settings, settingsRow{raw: raw}, start); err != nil {
+						t.Fatal(err)
+					}
+				}
+				kind := "NULL"
+				if tc.name == "keyword" {
+					kind = "OBJECT"
+				}
+				var state, reason string
+				var n int
+				if err := tx.QueryRowContext(ctx, "SELECT status,reason_code FROM scheduler_jobs WHERE id=?", id).Scan(&state, &reason); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM scheduler_jobs WHERE company_id=782202 AND status='pending'
+				AND JSON_VALUE(payload,'$.hhDirection')='root-journalist' AND JSON_TYPE(JSON_EXTRACT(payload,'$.hhKeyword'))=?
+				AND JSON_VALUE(payload,'$.sourceRevision')=7`, kind).Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				if tc.replace && (state != "cancelled" || reason != "schedule_replaced" || n != 1) || !tc.replace && (state != tc.status || n != 0) {
+					t.Fatalf("status=%s reason=%s new=%d", state, reason, n)
+				}
+			})
+		}
 		for _, step := range []struct{ hours, roles, keywords int }{{0, 1, 1}, {0, 1, 1}, {11, 2, 1}, {14, 2, 2}, {30, 3, 3}, {30, 3, 3}} {
 			tx, err := db.BeginTx(ctx, nil)
 			if err != nil {
