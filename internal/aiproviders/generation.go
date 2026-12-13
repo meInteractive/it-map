@@ -294,14 +294,8 @@ func (g *Generator) router(ctx context.Context, r GenerationRequest, b Billing) 
 		}
 		candidates = candidates[:1]
 	}
-	if (r.Task == "cover_letter" || r.Task == "relevance") && s.ActiveTest != nil {
-		for i, m := range candidates {
-			if text(m["id"]) == *s.ActiveTest {
-				candidates = candidates[i:]
-				break
-			}
-		}
-	}
+	// Результат теста носит справочный характер. Все задачи best_free
+	// начинают с первой подходящей модели общего рейтинга.
 	primary := text(candidates[0]["id"])
 	attempted := []string{}
 	invalid := false

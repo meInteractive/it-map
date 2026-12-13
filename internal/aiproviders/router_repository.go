@@ -3,7 +3,6 @@ package aiproviders
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"itmap/internal/integrations/aihttp"
 	"math"
@@ -14,6 +13,7 @@ import (
 var ErrChanged = errors.New("provider settings changed during operation")
 
 type RouterSnapshot struct {
+	Manual                                                   bool
 	Configured                                               bool
 	Mask                                                     string
 	Revision                                                 int64
@@ -57,9 +57,15 @@ func (r Repository) ReadRouter(ctx context.Context) (RouterSnapshot, error) {
 	out.SyncedAt = optional(synced)
 	out.LastUsedModel = optional(lastModel)
 	out.LastUsedAt = optional(lastAt)
-	if json.Unmarshal([]byte(cache), &out.Models) != nil {
-		out.Models = []map[string]any{}
+	cached := parseRouterCache(cache)
+	out.Models = cached.Ranked
+	out.Manual = len(cached.Order) > 0
+	for _, m := range out.Models {
+		if m == nil {
+			return out, ErrStorage
+		}
 	}
+	prioritize(out.Models, cached.Order)
 	if out.Models == nil {
 		out.Models = []map[string]any{}
 	}
@@ -101,9 +107,6 @@ func (r Repository) ReadRouter(ctx context.Context) (RouterSnapshot, error) {
 		return out, ErrStorage
 	}
 	for _, m := range out.Models {
-		if m == nil {
-			return out, ErrStorage
-		}
 		m["letter_timing"] = metrics[text(m["id"])]
 		if out.ActiveTest == nil && tested.Valid && (baseID(text(m["id"])) == baseID(tested.String) || baseID(text(m["canonical_slug"])) == baseID(tested.String)) {
 			id := text(m["id"])
@@ -120,7 +123,11 @@ func (s RouterSnapshot) Public() map[string]any {
 	if s.Configured && len(s.Models) == 0 {
 		empty = "Нет бесплатных текстовых моделей с контекстом от 262 144 токенов и поддержкой рассуждений."
 	}
-	return map[string]any{"configured": s.Configured, "key_mask": s.Mask, "connection_status": s.Status, "warning": s.Warning, "models": s.Models, "primary_model_id": s.Primary, "active_test_model_id": s.ActiveTest, "models_synced_at": s.SyncedAt, "last_used_model": s.LastUsedModel, "last_used_at": s.LastUsedAt, "empty_message": empty, "cache_hours": 6}
+	out := map[string]any{"configured": s.Configured, "key_mask": s.Mask, "connection_status": s.Status, "warning": s.Warning, "models": s.Models, "primary_model_id": s.Primary, "active_test_model_id": s.ActiveTest, "models_synced_at": s.SyncedAt, "last_used_model": s.LastUsedModel, "last_used_at": s.LastUsedAt, "empty_message": empty, "cache_hours": 6}
+	if s.Manual {
+		out["manual_order"] = true
+	}
+	return out
 }
 func (r Repository) ResolveRouter(ctx context.Context, revision int64) (string, error) {
 	if r.DB == nil {
@@ -138,7 +145,7 @@ func (r Repository) ResolveRouter(ctx context.Context, revision int64) (string, 
 	}
 	return r.decryptStored(aihttp.OpenRouter, s.encrypted)
 }
-func (r Repository) routerUpdate(ctx context.Context, g string, revision int64, query string, args ...any) error {
+func (r Repository) routerUpdate(ctx context.Context, g string, revision *int64, update func(*sql.Tx, routerCache) error) error {
 	if r.DB == nil {
 		return ErrStorage
 	}
@@ -155,14 +162,15 @@ func (r Repository) routerUpdate(ctx context.Context, g string, revision int64, 
 		return ErrGeneration
 	}
 	var current int64
-	if tx.QueryRowContext(ctx, "SELECT revision FROM openrouter_settings WHERE id=1 FOR UPDATE").Scan(&current) != nil {
+	var cache string
+	if tx.QueryRowContext(ctx, "SELECT revision,cache_json FROM openrouter_settings WHERE id=1 FOR UPDATE").Scan(&current, &cache) != nil {
 		return ErrStorage
 	}
-	if current != revision {
+	if revision != nil && current != *revision {
 		return ErrChanged
 	}
-	if _, e = tx.ExecContext(ctx, query, args...); e != nil {
-		return ErrStorage
+	if e = update(tx, parseRouterCache(cache)); e != nil {
+		return e
 	}
 	if tx.Commit() != nil {
 		return ErrStorage
@@ -170,15 +178,18 @@ func (r Repository) routerUpdate(ctx context.Context, g string, revision int64, 
 	return nil
 }
 func (r Repository) CacheRouter(ctx context.Context, g string, revision int64, models []map[string]any, at time.Time) error {
-	raw, e := json.Marshal(models)
-	if e != nil {
-		return ErrStorage
-	}
-	var primary any
-	if len(models) > 0 {
-		primary = models[0]["id"]
-	}
-	return r.routerUpdate(ctx, g, revision, "UPDATE openrouter_settings SET cache_json=?,primary_model_id=?,models_synced_at=?,connection_status='connected',last_error='' WHERE id=1", string(raw), primary, at.UTC().Format("2006-01-02T15:04:05.000Z"))
+	return r.routerUpdate(ctx, g, &revision, func(tx *sql.Tx, c routerCache) error {
+		c.Ranked = models
+		raw, primary, e := c.encode()
+		if e != nil {
+			return e
+		}
+		_, e = tx.ExecContext(ctx, "UPDATE openrouter_settings SET cache_json=?,primary_model_id=?,models_synced_at=?,connection_status='connected',last_error='' WHERE id=1", raw, primary, at.UTC().Format("2006-01-02T15:04:05.000Z"))
+		if e != nil {
+			return ErrStorage
+		}
+		return nil
+	})
 }
 func (r Repository) RouterConnection(ctx context.Context, g string, revision int64, status, warning string) error {
 	switch status {
@@ -186,7 +197,12 @@ func (r Repository) RouterConnection(ctx context.Context, g string, revision int
 	default:
 		return ErrStorage
 	}
-	return r.routerUpdate(ctx, g, revision, "UPDATE openrouter_settings SET connection_status=?,last_error=? WHERE id=1", status, warning)
+	return r.routerUpdate(ctx, g, &revision, func(tx *sql.Tx, _ routerCache) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE openrouter_settings SET connection_status=?,last_error=? WHERE id=1", status, warning); err != nil {
+			return ErrStorage
+		}
+		return nil
+	})
 }
 func (r Repository) RouterLogs(ctx context.Context) ([]map[string]any, error) {
 	if r.DB == nil {

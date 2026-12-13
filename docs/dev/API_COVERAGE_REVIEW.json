@@ -584,7 +584,7 @@
     {
       "id": "openrouter",
       "implementation": "partial",
-      "level": "Status/key/check/refresh/logs, admin connection-test и read-only JEV catalog/profile choice",
+      "level": "Status/key/check/refresh/logs, ручной порядок и сброс рейтинга, admin connection-test и read-only JEV catalog/profile choice",
       "gap": "Parser orchestration и structured health/model metrics writeback ещё не подключены; live provider не проверялся.",
       "evidence": [
         {

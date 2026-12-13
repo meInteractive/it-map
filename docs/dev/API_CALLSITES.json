@@ -1571,7 +1571,7 @@
     {
       "id": "0717c6b5d29c106b",
       "file": "frontend/features/settings/OpenRouter.tsx",
-      "line": 34,
+      "line": 35,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -1585,9 +1585,25 @@
       "dynamicURL": false
     },
     {
+      "id": "a4957e928292dde3",
+      "file": "frontend/features/settings/OpenRouter.tsx",
+      "line": 66,
+      "call": "mutate",
+      "method": "PUT",
+      "methodExpression": "'PUT'",
+      "urlExpression": "'/api/openrouter/priorities'",
+      "literalFragments": [
+        "/api/openrouter/priorities"
+      ],
+      "families": [
+        "openrouter"
+      ],
+      "dynamicURL": false
+    },
+    {
       "id": "ba57098b819e04a5",
       "file": "frontend/features/settings/OpenRouter.tsx",
-      "line": 48,
+      "line": 91,
       "call": "mutate",
       "method": "POST",
       "methodExpression": "'POST'",
@@ -1603,7 +1619,7 @@
     {
       "id": "c65274930b64a151",
       "file": "frontend/features/settings/OpenRouter.tsx",
-      "line": 101,
+      "line": 142,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
