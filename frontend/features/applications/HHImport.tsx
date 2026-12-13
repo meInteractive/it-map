@@ -11,6 +11,9 @@ interface Page {
   rows: Row[];
   skipped: number;
   limited?: boolean;
+  pages?: number;
+  start?: number;
+  nextPage?: number;
   reason?: 'login' | 'challenge' | 'markup' | 'empty';
 }
 interface Details {
@@ -19,7 +22,7 @@ interface Details {
   employer: string;
   name: string;
 }
-function read<T>(nonce: string, vacancy?: string): Promise<T> {
+function read<T>(nonce: string, vacancy?: string, startPage?: number): Promise<T> {
   const requestID = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     function finish(data?: T) {
@@ -42,7 +45,7 @@ function read<T>(nonce: string, vacancy?: string): Promise<T> {
     const timer = window.setTimeout(() => finish(), vacancy ? 16000 : 75000);
     window.addEventListener('message', receive);
     window.postMessage(
-      { type: 'itmap-import-hh', nonce, requestID, vacancy },
+      { type: 'itmap-import-hh', nonce, requestID, vacancy, startPage },
       hhExtensionDevOrigin,
     );
   });
@@ -58,6 +61,13 @@ async function save(resumeId: number, row: Row, detail?: Details) {
 export function HHImport({ resumeId, locked }: { resumeId?: number; locked: boolean }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
+  const [first, setFirst] = useState('1');
+  const [continuation, setContinuation] = useState<{ resume: number; page: number }>();
+  useEffect(() => {
+    setFirst('1');
+    setContinuation(undefined);
+    setText('');
+  }, [resumeId]);
   const active = useRef('');
   useEffect(
     () => () => {
@@ -65,7 +75,11 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
     },
     [],
   );
-  async function run() {
+  async function run(start = Number(first)) {
+    if (!Number.isInteger(start) || start < 1 || start > 10000) {
+      setText('Введите номер страницы от 1 до 10000.');
+      return;
+    }
     if (active.current || locked) return;
     if (!resumeId) {
       setText('Для импорта выберите одно резюме в фильтре.');
@@ -83,8 +97,22 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
     try {
       if ((await checkHHExtensionConnection()) !== 'connected') throw Error();
       if (active.current !== nonce) return;
-      const page = await read<Page>(nonce);
+      const page = await read<Page>(nonce, undefined, start);
       opened = true;
+      if ((page.start ?? 1) !== start) {
+        setText(
+          'Не удалось открыть выбранную страницу. Обновите расширение HH до версии 0.5.28 или новее.',
+        );
+        return;
+      }
+      setContinuation(page.nextPage ? { resume: resumeId, page: page.nextPage } : undefined);
+      const summary = page.pages
+        ? 'Страниц прочитано ' +
+          page.pages +
+          ' · Найдено вакансий ' +
+          (page.rows.length + page.skipped) +
+          ' · '
+        : '';
       if (!page.rows?.length) {
         const reasons = {
           login: 'Войдите на HH и повторите импорт.',
@@ -97,8 +125,9 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
             'На странице «Мои отклики» не найдены ссылки на вакансии. Проверьте, что история загрузилась и в ней есть отклики.',
         };
         setText(
-          (page.reason && reasons[page.reason]) ||
-            'Не нашли отклики. Проверьте вход на HH и страницу «Мои отклики».',
+          summary +
+            ((page.reason && reasons[page.reason]) ||
+              'Не нашли отклики. Проверьте вход на HH и страницу «Мои отклики».'),
         );
         return;
       }
@@ -136,6 +165,10 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
         'Резюме №' +
           resumeId +
           ' · ' +
+          summary +
+          'Импортировано ' +
+          ['created', 'updated', 'vacancy', 'company'].reduce((n, k) => n + (counts[k] ?? 0), 0) +
+          ' · ' +
           Object.entries(counts)
             .map(([k, v]) => (titles[k] ?? 'Пропущено') + ' ' + v)
             .join(' · ') +
@@ -157,6 +190,21 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
   }
   return (
     <>
+      <label>
+        Начать со страницы HH{' '}
+        <input
+          type="number"
+          min={1}
+          max={10000}
+          style={{ width: 76 }}
+          value={first}
+          disabled={busy || locked}
+          onChange={(e) => {
+            setFirst(e.target.value);
+            setContinuation(undefined);
+          }}
+        />
+      </label>
       <button
         type="button"
         className="vacancy-source-button"
@@ -165,6 +213,19 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
       >
         Импорт из HH
       </button>
+      {continuation && continuation.resume === resumeId && (
+        <button
+          type="button"
+          className="vacancy-source-button"
+          disabled={busy || locked}
+          onClick={() => {
+            setFirst(String(continuation.page));
+            void run(continuation.page);
+          }}
+        >
+          Продолжить со страницы {continuation.page}
+        </button>
+      )}
       {text && (
         <small role="status" style={{ flexBasis: '100%', overflowWrap: 'anywhere' }}>
           {text}

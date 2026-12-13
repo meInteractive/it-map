@@ -180,7 +180,7 @@ async function importResponses(event:MessageEvent){
  if(typeof nonce!=='string'||nonce.length!==36||typeof requestID!=='string')return;
  if(vacancy && (nonce!==batch||!reader))return;
  if(!vacancy)batch=nonce;
- const result=await chrome.runtime.sendMessage({type:'itmap-responses',reader,vacancyID:vacancy}).catch(()=>null) as {reader?:number;data?:unknown}|null;
+ const result=await chrome.runtime.sendMessage({type:'itmap-responses',reader,vacancyID:vacancy,startPage:event.data.startPage}).catch(()=>null) as {reader?:number;data?:unknown}|null;
  if(batch!==nonce)return;
  if(!vacancy)reader=result?.reader;
  if(vacancy==='close')reader=undefined;

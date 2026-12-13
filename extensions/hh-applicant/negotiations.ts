@@ -47,6 +47,22 @@ function vacancyID(node: Element) {
 }
 const cardSelector =
   '[data-qa="negotiations-item"],[data-qa="negotiation-item"],[data-qa="negotiations-list-item"],[data-qa="negotiation"],tr,article,li';
+// Пояснение после двоеточия остаётся в браузере. Используем словарь
+// статусов, который понимает и предыдущая версия API.
+function normalizedStatus(label: string) {
+  const base = label.split(':', 1)[0].trim();
+  switch (base) {
+    case 'ожидание':
+      return 'на рассмотрении';
+    case 'выход на работу':
+      return 'оффер';
+    case 'отказ':
+    case 'приглашение':
+    case 'собеседование':
+      return base;
+  }
+  return statuses.has(label) ? label : '';
+}
 function statusOf(link: Element, vacancy: string) {
   const boundary = link.closest(cardSelector);
   for (
@@ -61,6 +77,7 @@ function statusOf(link: Element, vacancy: string) {
       })
     )
       break;
+    if (card.querySelectorAll('[data-qa*="negotiation"][data-qa*="employer"]').length > 1) break;
     const labelled = card.querySelectorAll(
       '[data-qa*="status"],[data-qa*="response-state"],[data-qa*="negotiation"][data-qa*="state"],[class*="status" i]',
     );
@@ -69,19 +86,47 @@ function statusOf(link: Element, vacancy: string) {
           node,
           ...node.querySelectorAll('span,div,p,strong'),
         ])
-      : card.querySelectorAll('span,div,p,td,strong');
+      : card.querySelectorAll('span,div,p,td,strong,label,button,b,small');
     const matches = new Set<string>();
+    const badges: Element[] = [];
     for (const el of candidates) {
       if (
         el.closest(
-          'button,nav,[role="button"],[data-qa*="message"],[data-qa*="chat"],[data-qa*="recommend"]',
+          'nav,[role="tablist"],[role="menu"],[aria-pressed],[data-qa*="filter"],[data-qa*="action"],[data-qa*="message"],[data-qa*="chat"],[data-qa*="recommend"]',
         )
       )
         continue;
       if (!labelled.length && el.closest('a[href*="/vacancy/"]')) continue;
-      const label = text(el).toLowerCase();
-      if (statuses.has(label) && (labelled.length || !['сообщение', 'отклик'].includes(label)))
+      if (badges.some((b) => b.contains(el))) continue;
+      const raw = text(el).toLowerCase();
+      const label = normalizedStatus(raw);
+      if (!label) continue;
+      // Не принимаем склеенный текст всей карточки за подпись.
+      if (
+        el.querySelector(
+          'a,button,input,[data-qa*="message"],[data-qa*="chat"],[data-qa*="filter"]',
+        )
+      )
+        continue;
+      const button = el.closest('button,[role="button"]');
+      if (button) {
+        // Подпись внутри кнопки может быть фильтром или действием.
+        // Принимаем её только в строке переговоров и без клика.
+        if (
+          !card.matches('[data-qa*="negotiation"]') &&
+          !card.querySelector('[data-qa*="negotiation"][data-qa*="employer"]')
+        )
+          continue;
+        if (
+          text(button).toLowerCase() !== raw ||
+          ['сообщение', 'отклик', 'откликнулся'].includes(label)
+        )
+          continue;
+      }
+      if (labelled.length || !['сообщение', 'отклик'].includes(label)) {
         matches.add(label);
+        if (raw.includes(':')) badges.push(el);
+      }
     }
     if (matches.size > 1) break;
     if (matches.size === 1) return [...matches][0];
@@ -95,17 +140,47 @@ function scan(doc: Document) {
     if (link.closest('aside,[data-qa*="recommend"],[data-qa*="vacancy-serp"],[data-qa*="similar"]'))
       continue;
     const vacancy = vacancyID(link);
-    if (!vacancy || allowed.has(vacancy) || found.get(vacancy)) continue;
+    if (!vacancy || found.get(vacancy)) continue;
     found.set(vacancy, statusOf(link, vacancy));
   }
   return found;
 }
+function nextLink(doc: Document, current: URL) {
+  const page = Number(current.searchParams.get('page') ?? 0);
+  const links = Array.from(doc.querySelectorAll('a[href]'));
+  const explicit = links.find(
+    (link) =>
+      link.matches('[data-qa="pager-next"],[rel~="next"]') ||
+      /^(дальше|далее|следующая( страница)?)$/i.test(link.getAttribute('aria-label') || text(link)),
+  );
+  for (const link of explicit ? [explicit, ...links] : links) {
+    const href = link.getAttribute('href');
+    if (!href || !URL.canParse(href, current)) continue;
+    const u = new URL(href, current);
+    if (!isNegotiationsPage(u.href)) continue;
+    if (u.searchParams.get('page') === String(page + 1)) return u;
+  }
+}
 async function list() {
   let doc = document;
   const rows: { vacancy: string; status: string }[] = [];
-  let skipped = 0;
+  const missing = new Set<string>();
+  const seen = new Set<string>();
+  let current = new URL(location.href);
+  const start = Number(current.searchParams.get('page') ?? 0) + 1;
+  let pages = 0;
+  function result(limited = false, nextPage?: number) {
+    return {
+      rows,
+      skipped: missing.size,
+      limited,
+      start,
+      pages,
+      nextPage,
+      reason: missing.size ? 'markup' : 'empty',
+    };
+  }
   for (let page = 0; page < 5; page++) {
-    const before = rows.length;
     let found = scan(doc);
     if (page === 0) {
       // HH может сначала показать рекомендации, затем отрисовать историю.
@@ -117,36 +192,41 @@ async function list() {
         if (ready && ready === Array.from(found.values()).filter(Boolean).length) break;
       } while (Date.now() < deadline);
     }
+    const login = doc.querySelector('input[type="password"],[data-qa="login-form"]');
+    const challenge = doc.querySelector('input[name="captcha"],[data-qa*="captcha"]');
+    if (!found.size && (login || challenge))
+      return { ...result(true), reason: challenge ? 'challenge' : 'login' };
+    if (page > 0 && !found.size) return result(true, start + page);
+    pages++;
     for (const [vacancy, status] of found) {
+      if (allowed.has(vacancy)) continue;
       if (!status) {
-        skipped++;
+        missing.add(vacancy);
         continue;
       }
+      if (rows.length === 100) return result(true, start + page);
+      missing.delete(vacancy);
       allowed.add(vacancy);
       rows.push({ vacancy, status });
-      if (rows.length === 100) return { rows, skipped, limited: true };
     }
-    if (!rows.length) {
-      const login = !!doc.querySelector('input[type="password"],[data-qa="login-form"]');
-      const challenge = !!doc.querySelector('input[name="captcha"],[data-qa*="captcha"]');
-      return {
-        rows,
-        skipped,
-        reason: challenge ? 'challenge' : login ? 'login' : found.size ? 'markup' : 'empty',
-      };
+    let next = nextLink(doc, current);
+    // HH иногда рисует навигацию без ссылок. Проверяем следующую
+    // страницу полной выдачи, если встретились новые вакансии.
+    if (!next && found.size >= 20 && Array.from(found.keys()).some((id) => !seen.has(id))) {
+      next = new URL(current);
+      next.searchParams.set('page', String(start + page));
     }
-    const next = doc.querySelector('a[data-qa="pager-next"],a[rel="next"]')?.getAttribute('href');
-    if (!next) return { rows, skipped };
-    if (rows.length === before) return { rows, skipped, limited: true };
-    const u = new URL(next, location.href);
-    if (!isNegotiationsPage(u.href) || page === 4) return { rows, skipped, limited: true };
+    for (const id of found.keys()) seen.add(id);
+    if (!next) return result();
+    if (page === 4 || rows.length === 100) return result(true, start + pages);
     try {
-      doc = await read(u.pathname + u.search);
+      doc = await read(next.pathname + next.search);
+      current = next;
     } catch {
-      return { rows, skipped, limited: true };
+      return result(true, start + pages);
     }
   }
-  return { rows, skipped };
+  return result();
 }
 async function detail(vacancy: string) {
   if (!allowed.has(vacancy)) throw Error();
