@@ -174,10 +174,12 @@ try {
     imports.push(row);
     await route.fulfill({json:{result:row.vacancy==='812'?(row.description?'company':'detail'):'updated'}});
   });
+  let unknownLayout=false;
   await context.route('https://hh.ru/applicant/negotiations*',route=>{
+    if(unknownLayout)return route.fulfill({contentType:'text/html; charset=utf-8',body:'<main><div><a href="/vacancy/814">Demo</a><span data-qa="message">Отказ</span></div><div><a href="/vacancy/815">Demo</a></div><span>Просмотрен</span></main>'});
     const second=route.request().url().includes('?page=1');
     const item=(id,status)=>`<div data-qa="negotiations-item"><a href="/vacancy/${id}?tracking=1">Demo</a><span data-qa="negotiations-item-status">${status}</span></div>`;
-    return route.fulfill({contentType:'text/html; charset=utf-8',body:item(811,'Отказ')+(second?item(812,'Приглашение'):'<a data-qa="pager-next" href="/applicant/negotiations?page=1">Далее</a>')});
+    return route.fulfill({contentType:'text/html; charset=utf-8',body:second?item(811,'Отказ')+item(812,'Приглашение'): `<main><aside><a href="/vacancy/999">Другая</a><span>Отказ</span></aside><div id="rows"></div><a data-qa="pager-next" href="?page=1">Далее</a><script>setTimeout(()=>document.querySelector('#rows').innerHTML='<div><div><a href="/vacancy/811">Demo</a></div><div><span>Отказ</span></div></div><div data-vacancy-id="813"><span>Не просмотрен</span></div>',900)</script></main>`});
   });
   await context.route(vacancyURL('812'),route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<a href="/employer/52">Рекомендация</a><h1>CI</h1><a href="/employer/42"><span data-qa="vacancy-company-name">Работодатель</span></a><div data-qa="vacancy-description"><p>Текст</p></div>'}));
   const ui=await build({stdin:{contents:`import {createRoot} from 'react-dom/client';
@@ -186,10 +188,16 @@ try {
   await page.addScriptTag({content:ui.outputFiles[0].text});
   await page.getByText('Импорт из HH').click();
   await page.getByText(/Новых компаний с вакансиями и откликами 1/).waitFor({timeout:15000});
-  assert.deepEqual(imports.map(r=>[r.vacancy,r.resumeId]),[['811',2],['812',2],['812',2]]);
-  assert.equal(imports[2].employer,'42');
-  assert.equal(imports[2].name,'Работодатель');
-  assert.equal(imports[2].description,'Текст');
+  assert.deepEqual(imports.map(r=>[r.vacancy,r.resumeId]),[['811',2],['813',2],['812',2],['812',2]]);
+  assert.deepEqual(imports.map(r=>r.status),['отказ','не просмотрен','приглашение','приглашение']);
+  assert.equal(imports[3].employer,'42');
+  assert.equal(imports[3].name,'Работодатель');
+  assert.equal(imports[3].description,'Текст');
+  await page.waitForTimeout(300);
+  unknownLayout=true;
+  await page.getByText('Импорт из HH').click();
+  await page.getByText(/не распознаны статусы откликов.*2/).waitFor({timeout:20000});
+  assert.equal(imports.length,4);
   await page.waitForTimeout(300);
   await page.reload();
   console.log('GO-494: импорт откликов через расширение прошёл');
@@ -547,6 +555,27 @@ try {
     </form></main>`,
   }));
   await questionPage.goto(responseURL);
+  const history = await context.newPage();
+  await history.goto('https://hh.ru/applicant/negotiations');
+  await history.evaluate(()=>document.querySelector('a').setAttribute('data-qa','vacancy-private-person-123'));
+  const reportPopup=await context.newPage();
+  await reportPopup.exposeFunction('runOnHistory',async({source,args})=>[{
+    result:await history.evaluate(({source,args})=>(0,eval)('('+source+')')(...args),{source,args}),
+  }]);
+  await reportPopup.addInitScript(()=>{
+    chrome.tabs.query=async()=>[{id:87,url:'https://hh.ru/applicant/negotiations'}];
+    chrome.scripting.executeScript=({func,args})=>window.runOnHistory({source:func.toString(),args});
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.reportJSON=value;}}});
+  });
+  await reportPopup.goto(new URL('popup.html',worker.url()).href);
+  await reportPopup.locator('#copy-responses').click({timeout:5000});
+  await reportPopup.waitForFunction(()=>window.reportJSON);
+  const json=await reportPopup.evaluate(()=>window.reportJSON);
+  assert.equal(JSON.parse(json).counts['vacancy-link'],2);
+  assert.equal(JSON.parse(json).counts['known-status'],2);
+  assert.doesNotMatch(json,/814|815|Demo|private|123|Отказ|Просмотрен|https|hh\.ru/);
+  await reportPopup.close();
+  await history.close();
   const popup = await context.newPage();
   await popup.exposeFunction('executeOnQuestionPage', async ({ source, args }) => [{
     documentId: 'question-fixture',
