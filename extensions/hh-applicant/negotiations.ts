@@ -76,15 +76,25 @@ async function list() {
 async function detail(vacancy: string) {
   if (!allowed.has(vacancy)) throw Error();
   const doc = await read('/vacancy/' + vacancy);
-  const company = doc.querySelector(
-    'a[data-qa="vacancy-company-name"],[data-qa="vacancy-company-name"] a,a[href*="/employer/"]',
-  );
+  // В рекомендациях на той же странице могут быть другие работодатели.
+  const label = doc.querySelector('[data-qa="vacancy-company-name"]');
+  const company =
+    label?.closest('a[href*="/employer/"]') ??
+    label?.querySelector('a[href*="/employer/"]') ??
+    doc.querySelector(
+      '[data-qa="vacancy-company"] a[href*="/employer/"], .vacancy-company a[href*="/employer/"]',
+    );
   const title = text(doc.querySelector('[data-qa="vacancy-title"],h1'));
   const description = doc.querySelector('[data-qa="vacancy-description"],.vacancy-description');
   description?.querySelectorAll('p,li,br,h2,h3').forEach((n) => n.after('\n'));
   const employer = number(company, 'employer');
   if (!employer || !title || !description?.textContent?.trim()) throw Error();
-  return { title, name: text(company), employer, description: description.textContent.trim() };
+  return {
+    title,
+    name: text(label ?? company),
+    employer,
+    description: description.textContent.trim(),
+  };
 }
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (

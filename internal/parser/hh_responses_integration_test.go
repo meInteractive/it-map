@@ -71,5 +71,61 @@ func TestHHResponsesDisposable(t *testing.T) {
 	row.Vacancy = "98765"
 	row.Employer = "69"
 	row.Name = "New"
-	check("unknownCompany", true)
+	check("adminRequired", false)
+	check("company", true)
+	check("unchanged", true)
+	row.Vacancy = "98766"
+	row.Name = "Новое название на HH"
+	check("vacancy", true)
+	for q, want := range map[string]int{
+		"SELECT COUNT(*) FROM company_identity WHERE company_name='New'":                                                  1,
+		"SELECT COUNT(*) FROM company_applications WHERE company_name='New'":                                              2,
+		"SELECT COUNT(*) FROM company_vacancies WHERE company_name='New'":                                                 2,
+		"SELECT COUNT(*) FROM vacancy_candidates WHERE company_name_raw='New' AND source_url='https://hh.ru/employer/69'": 2,
+		"SELECT COUNT(*) FROM scheduler_jobs WHERE type='classify_title'":                                                 3,
+	} {
+		if err = db.QueryRowContext(ctx, q).Scan(&n); err != nil || n != want {
+			t.Fatal(q, n, err)
+		}
+	}
+	// Проверяем вход последней стадии до выполнения внешних моделей.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var candidate, company, vacancy int64
+	var link string
+	if err = tx.QueryRowContext(ctx, `SELECT c.id,c.company_id,v.id,v.url FROM vacancy_candidates c JOIN company_vacancies v ON v.url=c.vacancy_url WHERE c.external_job_id='98765'`).Scan(&candidate, &company, &vacancy, &link); err != nil {
+		t.Fatal(err)
+	}
+	source := "hh"
+	job := Job{CompanyID: &company, CandidateID: &candidate, SourceID: &source}
+	if url, e := importSourceURL(ctx, tx, job, Settings{}); e != nil || url != "https://hh.ru/employer/69" {
+		t.Fatal("источник импорта", url, e)
+	}
+	if target, _, e := readImportTarget(ctx, tx, candidate, link, true); e != nil || target != vacancy {
+		t.Fatal("повторная карточка", target, e)
+	}
+	if snap, e := ReadRawSnapshot(ctx, tx, candidate, link, source); e != nil || snap.Markdown != strings.TrimSpace(row.Description) {
+		t.Fatal("снимок", e)
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	row.Vacancy = "98767"
+	row.Employer = "70"
+	row.Name = " NEW "
+	if _, err = ImportHHResponse(ctx, db, "Alex", true, row); err != ErrImportIdentityConflict {
+		t.Fatal("совпадение названия", err)
+	}
+	row.Name = "Rollback"
+	exec("UPDATE firecrawl_settings SET scheduler_json=JSON_SET(scheduler_json,'$.enabled',false)")
+	if _, err = ImportHHResponse(ctx, db, "Alex", true, row); err == nil {
+		t.Fatal("не сработал откат")
+	}
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM app_catalog WHERE data_json LIKE '%Rollback%'").Scan(&n); err != nil || n != 0 {
+		t.Fatal("осталась компания", n, err)
+	}
+
 }

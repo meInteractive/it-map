@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { checkHHExtensionConnection } from '../../lib/hh-extension';
-import { invalidate, request } from '../../api/client';
+import { ApiError, invalidate, request } from '../../api/client';
 import { hhExtensionDevOrigin } from '../../../shared/hh-extension-protocol';
 
 interface Row {
@@ -94,7 +94,8 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
         updated: 'Обновлено',
         vacancy: 'Новых вакансий с откликами',
         unchanged: 'Без изменений',
-        unknownCompany: 'Нет работодателя',
+        company: 'Новых компаний с вакансиями и откликами',
+        conflict: 'Конфликт вакансии или работодателя',
         unknownStatus: 'Неизвестный статус',
         adminRequired: 'Нужны права администратора',
         skipped: 'Не прочитано',
@@ -112,8 +113,8 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
             if (active.current !== nonce) return;
             result = await save(resumeId, row, detail);
           }
-        } catch {
-          result = 'errors';
+        } catch (error) {
+          result = error instanceof ApiError && error.status === 409 ? 'conflict' : 'errors';
         }
         counts[result] = (counts[result] ?? 0) + 1;
       }

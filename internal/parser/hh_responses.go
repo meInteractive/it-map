@@ -106,6 +106,7 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 		return "", e
 	}
 	newVacancy := id == 0
+	newCompany := false
 	var source string
 	if newVacancy {
 		if !admin {
@@ -132,7 +133,11 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 			}
 		}
 		if company == "" {
-			return "unknownCompany", nil
+			company, source, e = addResponseEmployer(ctx, tx, data, in)
+			if e != nil {
+				return "", e
+			}
+			newCompany = true
 		}
 		if _, e = tx.ExecContext(ctx, "INSERT IGNORE INTO company_crm(company_name) VALUES(?)", company); e != nil {
 			return "", e
@@ -184,6 +189,9 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 			return "", e
 		}
 		result = "vacancy"
+		if newCompany {
+			result = "company"
+		}
 	}
 	return result, tx.Commit()
 }
