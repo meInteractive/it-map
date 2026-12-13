@@ -79,9 +79,9 @@ export default function CoverLetter({
   const resume = useResumeSelection();
   const [customPrompt, setCustomPrompt] = useState('');
   const [applying, setApplying] = useState(false);
-  const [applied, setApplied] = useState(false);
+  const [applied, setApplied] = useState<number>();
   const [applyError, setApplyError] = useState<unknown>();
-  const applyIntent = useRef<QuickApplyIntent | undefined>(undefined);
+  const applyIntent = useRef<Record<number, QuickApplyIntent>>({});
   const applyPending = useRef(false);
   const active = useRef(false);
   useEffect(() => {
@@ -90,20 +90,21 @@ export default function CoverLetter({
       active.current = false;
     };
   }, []);
-  const applicationCreated = applied || !!v.applicationId;
+  const applicationCreated = applied === (resume.id ?? 0) || !!v.applicationId;
   async function apply() {
     if (!ready || applicationCreated || applyPending.current) return;
+
     applyPending.current = true;
     setApplying(true);
     setApplyError(undefined);
     try {
       if (
         await quickApply(
-          (applyIntent.current ??= createQuickApplyIntent(v, resume.id)),
+          (applyIntent.current[resume.id ?? 0] ??= createQuickApplyIntent(v, resume.id)),
           () => active.current,
         )
       ) {
-        setApplied(true);
+        setApplied(resume.id ?? 0);
       }
     } catch (error) {
       setApplyError(error);
@@ -171,6 +172,8 @@ export default function CoverLetter({
         {sourceAction}
         {hhHref && !v.archived && (
           <HHApplicationPilot
+            key={v.id + '-' + resume.id}
+            resumeId={resume.id}
             id={v.id}
             href={hhHref}
             letter={letterForHH}

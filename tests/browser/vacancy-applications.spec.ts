@@ -189,6 +189,7 @@ async function fixture(page: Page, options: {
       if (!id) {
         id = state.nextID++;
         const item = application(id, Number(body.vacancyId));
+        if (body.resumeId) item.resume={id:Number(body.resumeId),name:body.resumeId===2?'CI Второе':'CI Основное'};
         item.status = String(body.status);
         item.comment = String(body.comment);
         item.applicationSources = body.applicationSources as string[];
@@ -468,4 +469,47 @@ test('GO-453: скачивает три листа Excel и сохраняет �
   expect(xml).toContain('Описание вакансии — часть 2');
   expect(xml).toContain('😀Конец описания');
   expect(xml).toContain('# Полный текст резюме');
+});
+
+test('GO-452: выбор резюме в браузере, фильтр и две записи одной вакансии', async ({page,browser,baseURL})=>{
+ const state=await fixture(page,{seeded:true});
+ const select=page.locator('.vacancies-heading-actions').getByLabel('Резюме',{exact:true});
+ await select.selectOption('2');
+ await mount(page);
+ await expect(select).toHaveValue('2');
+ const dialog=await applicationTab(page);
+ await expect(dialog.getByLabel('Резюме',{exact:true})).toHaveValue('2');
+ await dialog.getByRole('checkbox',{name:'HH.ru'}).check();
+ await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+ await expect.poll(()=>state.records['CI Alice'].length).toBe(2);
+ expect(state.records['CI Alice'][1].resume?.id).toBe(2);
+ await mount(page,'/applications');
+ const filter=page.locator('.applications-heading-actions').getByLabel('Резюме',{exact:true});
+ await expect(filter).toHaveValue('2');
+ const rows=page.locator('.applications-table tbody tr');
+ await expect(rows).toHaveCount(1);
+ await expect(rows.first()).toContainText('CI Второе');
+ await filter.selectOption('');
+ await expect(rows).toHaveCount(2);
+ await filter.selectOption('1');
+ await expect(rows).toHaveCount(1);
+ await mount(page);
+ await expect(select).toHaveValue('1');
+ const card=await vacancyDrawer(page);
+ await card.getByRole('tab',{name:'Письмо'}).click();
+ await card.getByLabel('Резюме',{exact:true}).selectOption('2');
+ await expect(select).toHaveValue('2');
+ await expect(card.getByRole('button',{name:'Отклик создан'})).toBeDisabled();
+ await mount(page);
+ await expect(select).toHaveValue('2');
+ const other=await browser.newContext({baseURL});
+ try{
+  const second=await other.newPage();
+  await fixture(second);
+  await expect(second.locator('.vacancies-heading-actions').getByLabel('Резюме')).toHaveValue('1');
+ }finally{await other.close();}
+ state.user='CI Bob';
+ await mount(page);
+ await expect(select).toHaveValue('1');
+ expect(state.writes).toHaveLength(1);
 });

@@ -1,3 +1,4 @@
+import { useResumeVacancies } from './useResumeVacancies';
 import { useState } from 'react';
 import { useApi } from '../../api/client';
 import { State, dateLabel } from '../../components/Common';
@@ -108,7 +109,8 @@ export default function VacancyDrawer({
 }) {
   const q = useApi<VacancyDetailResponse>('/api/vacancies/' + id),
     [tab, setTab] = useState('description');
-  const v = q.data?.vacancy,
+  const resume = useResumeVacancies();
+  const v = q.data?.vacancy && resume.project(q.data.vacancy),
     context = v && vacancyContext(v, view),
     salary = v && vacancySalary(v, q.data?.entities || [], view),
     sourceLinks = v ? vacancySourceLinks(v) : [];
@@ -172,6 +174,7 @@ export default function VacancyDrawer({
                 <>
                   <div className="vacancy-drawer-actions vacancy-drawer-primary-actions">
                     <VacancyActions
+                      resumeId={resume.id}
                       v={v}
                       entities={q.data?.entities || []}
                       admin={admin}
@@ -240,7 +243,12 @@ export default function VacancyDrawer({
                     </p>
                   )}
                   {hhSource && !v.archived && (
-                    <HHApplicationPilot key={v.id} id={v.id} href={hhSource.href} />
+                    <HHApplicationPilot
+                      key={v.id + '-' + resume.id}
+                      resumeId={resume.id}
+                      id={v.id}
+                      href={hhSource.href}
+                    />
                   )}
                   <CompanyApplications
                     key={v.id}

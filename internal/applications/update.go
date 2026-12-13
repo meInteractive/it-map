@@ -139,15 +139,12 @@ func (r Repository) updateOnce(ctx context.Context, user string, id int64, input
 		if err != nil {
 			return "", err
 		}
-		var otherID int64
-		err = tx.QueryRowContext(ctx, `SELECT id FROM company_applications
-            WHERE user_name=? AND vacancy_id=? AND id<>? LIMIT 1`, user, vacancyID, id).
-			Scan(&otherID)
-		if err == nil {
-			return "", ErrDuplicateVacancy
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
+		count, _, err := matchingApplications(ctx, tx, user, vacancyID, id, 0)
+		if err != nil {
 			return "", err
+		}
+		if count > 0 {
+			return "", ErrDuplicateVacancy
 		}
 	}
 	sources, err := json.Marshal(in.ApplicationSources)

@@ -53,11 +53,13 @@ function openVacancy(vacancyID: string, commandID: string, letter?: string): Pro
 
 export function HHApplicationPilot({
   id,
+  resumeId,
   href,
   letter,
   disabled = false,
 }: {
   id: number;
+  resumeId?: number;
   href: string;
   letter?: () => Promise<string | undefined>;
   disabled?: boolean;
@@ -134,7 +136,11 @@ export function HHApplicationPilot({
         hhVacancyId: string;
         status: string;
         expiresAt: string;
-      }>('/api/vacancies/' + id + '/hh-command', 'POST', { confirmed: true, retryCommandId });
+      }>('/api/vacancies/' + id + '/hh-command', 'POST', {
+        confirmed: true,
+        retryCommandId,
+        resumeId,
+      });
       if (command.status === 'already_recorded') {
         setMessage('Отклик на эту вакансию уже отмечен в IT Map.');
         return;

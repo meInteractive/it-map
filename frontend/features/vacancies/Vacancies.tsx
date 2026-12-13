@@ -1,3 +1,4 @@
+import { useResumeVacancies } from './useResumeVacancies';
 import {
   defaultVacancyDirection,
   directionRoleIds,
@@ -51,6 +52,7 @@ export function VacancyActions({
   nav,
   flags = false,
   manualHH = false,
+  resumeId,
 }: {
   v: Vacancy;
   entities: Entity[];
@@ -58,13 +60,14 @@ export function VacancyActions({
   nav: Navigation;
   flags?: boolean;
   manualHH?: boolean;
+  resumeId?: number;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>();
   const pending = useRef(false),
     alive = useRef(true);
   const uncertainDeletion = useRef<{ id: number; archived: boolean } | undefined>(undefined);
-  const intent = useRef<QuickApplyIntent | undefined>(undefined);
+  const intent = useRef<Record<number, QuickApplyIntent>>({});
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -80,7 +83,10 @@ export function VacancyActions({
     let sentDelete = false;
     try {
       if (path === '/apply') {
-        await quickApply((intent.current ??= createQuickApplyIntent(v)), () => alive.current);
+        await quickApply(
+          (intent.current[resumeId ?? 0] ??= createQuickApplyIntent(v, resumeId)),
+          () => alive.current,
+        );
         return;
       }
       const url = '/api/vacancies/' + v.id + path;
@@ -207,6 +213,7 @@ export function VacancyActions({
   );
 }
 export function VacancyTable({
+  resumeId,
   records,
   entities,
   type = 'company',
@@ -214,6 +221,7 @@ export function VacancyTable({
   nav,
   admin,
 }: {
+  resumeId?: number;
   records: Vacancy[];
   entities: Entity[];
   type?: EntityType;
@@ -357,7 +365,13 @@ export function VacancyTable({
                 )}
               </td>
               <td data-label="Действия" className="vacancy-delete-cell">
-                <VacancyActions v={v} entities={entities} admin={admin} nav={nav} />
+                <VacancyActions
+                  resumeId={resumeId}
+                  v={v}
+                  entities={entities}
+                  admin={admin}
+                  nav={nav}
+                />
               </td>
             </tr>
           );
@@ -457,7 +471,8 @@ export function CompanyJobs({
       }
     }
   }
-  const vacancies = q.data?.vacancies.filter((v) => !v.hidden) || [];
+  const resume = useResumeVacancies();
+  const vacancies = q.data?.vacancies.map(resume.project).filter((v) => !v.hidden) || [];
   return (
     <>
       <div className="jobs-heading">
@@ -505,7 +520,13 @@ export function CompanyJobs({
                   {v.applicationStatus || 'Нет отклика'}
                 </span>
               </div>
-              <VacancyActions v={v} entities={q.data?.entities || []} admin={admin} nav={nav} />
+              <VacancyActions
+                resumeId={resume.id}
+                v={v}
+                entities={q.data?.entities || []}
+                admin={admin}
+                nav={nav}
+              />
               <button className="job-full" onClick={() => nav.openVacancy(v.id, type)}>
                 Полный текст
               </button>
@@ -553,11 +574,14 @@ export default function Vacancies({
     ...vacancyFilters,
     roleIds: vacancyFilters.roleIds.filter((id) => allowedRoles === null || allowedRoles.has(id)),
   };
-  const rows = (q.data?.vacancies || []).filter(
-    (v) =>
-      matchesVacancyDirection(v, allowedRoles, direction) &&
-      visibleVacancy(v, type, directory, filters, scopedFilters, query, roleTree),
-  );
+  const resume = useResumeVacancies();
+  const rows = (q.data?.vacancies || [])
+    .map(resume.project)
+    .filter(
+      (v) =>
+        matchesVacancyDirection(v, allowedRoles, direction) &&
+        visibleVacancy(v, type, directory, filters, scopedFilters, query, roleTree),
+    );
   useEffect(() => onCount(rows.length), [rows.length, onCount]);
   const comparator = (a: Vacancy, b: Vacancy) => compareVacancies(a, b, sort, type, general);
   const groups = new Map<string, Vacancy[]>();
@@ -578,6 +602,7 @@ export default function Vacancies({
         title={'Вакансии ' + { company: 'компаний', agency: 'агентств', channel: 'каналов' }[type]}
         subtitle="Сохранённые вакансии и статусы откликов"
       >
+        {resume.control}
         <label className="vacancy-date-control">
           <span>Дата публикации</span>
           <select
@@ -661,6 +686,7 @@ export default function Vacancies({
                     <span className="jobs-count">{records.length}</span>
                   </div>
                   <VacancyTable
+                    resumeId={resume.id}
                     records={[...records].sort(comparePublication)}
                     entities={entities}
                     type={type}
@@ -672,6 +698,7 @@ export default function Vacancies({
             ) : (
               <section className="vacancies-group vacancies-flat">
                 <VacancyTable
+                  resumeId={resume.id}
                   records={[...rows].sort(comparator)}
                   entities={entities}
                   type={type}

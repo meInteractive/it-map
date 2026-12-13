@@ -110,11 +110,14 @@ func (c *receiptConn) QueryContext(_ context.Context, q string, _ []driver.Named
 			return rows([]string{"company_name"})
 		}
 		return rows([]string{"company_name"}, []driver.Value{s.shortcutOwner})
-	case strings.Contains(q, "SELECT COUNT(*),COALESCE(MIN(id),0) FROM company_applications"):
-		if s.shortcutLinkedCount > 0 {
-			return rows([]string{"count", "min_id"}, []driver.Value{s.shortcutLinkedCount, int64(41)})
+	case strings.Contains(q, "LEFT JOIN user_profiles m"):
+		return rows([]string{"metadata", "v", "r", "rv", "r2", "v2", "r3", "v3"}, []driver.Value{`{"primary":1,"names":["A","B","C"]}`, int64(1), "", int64(1), "", int64(1), "", int64(1)})
+	case strings.Contains(q, "SELECT a.id,a.created_at"):
+		var data [][]driver.Value
+		for i := int64(0); i < s.shortcutLinkedCount; i++ {
+			data = append(data, []driver.Value{41 + i, "now", ""})
 		}
-		return rows([]string{"count", "min_id"}, []driver.Value{int64(0), int64(0)})
+		return rows([]string{"id", "created", "resume"}, data...)
 	default:
 		return nil, errors.New("unexpected query: " + q)
 	}

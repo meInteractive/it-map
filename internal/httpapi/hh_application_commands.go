@@ -15,6 +15,7 @@ import (
 
 	"itmap/internal/auth"
 	"itmap/internal/hhapplication"
+	"itmap/internal/profiles"
 )
 
 func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.HandlerFunc {
@@ -39,6 +40,7 @@ func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.Handler
 			return
 		}
 		var input struct {
+			ResumeID  *int   `json:"resumeId"`
 			Confirmed bool   `json:"confirmed"`
 			RetryID   string `json:"retryCommandId"`
 		}
@@ -54,8 +56,14 @@ func hhApplicationCommandHandler(manager *auth.Manager, db *sql.DB) http.Handler
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		command, err := (hhapplication.Repository{DB: db}).PrepareRetry(ctx, user.Name, id, input.RetryID)
+		slot := 1
+		if input.ResumeID != nil {
+			slot = *input.ResumeID
+		}
+		command, err := (hhapplication.Repository{DB: db}).PrepareForResume(ctx, user.Name, id, input.RetryID, slot)
 		switch {
+		case errors.Is(err, profiles.ErrResumeSelection):
+			fail(400, "Выберите своё резюме.")
 		case errors.Is(err, hhapplication.ErrVacancy):
 			slog.InfoContext(ctx, "hh application prepare", "vacancy_id", id, "result", "vacancy_unavailable")
 			fail(404, "Доступная вакансия HH не найдена.")
