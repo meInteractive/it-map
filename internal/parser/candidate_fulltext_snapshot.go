@@ -17,7 +17,7 @@ func ReadCandidateFullTextInput(ctx context.Context, tx *sql.Tx, job Job, owner 
 		return CandidateFullTextInput{}, err
 	}
 	input := CandidateStageInput(title)
-	matched := false
+	matched := input.Applied
 	for _, role := range input.Roles {
 		if role.Decision == nil {
 			return CandidateFullTextInput(input), nil

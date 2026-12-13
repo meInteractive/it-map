@@ -72,7 +72,7 @@ func (s ExtractionStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (extr
 	if e != nil {
 		return extractionSnapshot{}, e
 	}
-	matched := false
+	matched := title.Applied
 	for _, role := range title.Roles {
 		var decision string
 		e = tx.QueryRowContext(ctx, `SELECT decision FROM vacancy_classifications WHERE candidate_id=? AND root_role_id=? AND title_hash=? AND title_revision=? AND prompt_version=? AND model_key=? ORDER BY id DESC LIMIT 1 FOR UPDATE`, title.CandidateID, role.Role.RoleID, title.Hash, title.Revision, role.Hash, aiproviders.JEVModelID).Scan(&decision)

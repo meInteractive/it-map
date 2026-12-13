@@ -1,3 +1,4 @@
+import { HHImport } from './HHImport';
 import { useSectionState } from '../../hooks/useSectionState';
 import { confirmNavigation, useDirty } from '../../hooks/useDirty';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -827,6 +828,7 @@ export default function Applications({ nav }: { nav: Navigation }) {
           </select>
         </label>
         <span className="applications-count">{records.length}</span>
+        <HHImport resumeId={resume.filter} locked={editing.size > 0} />
         <ApplicationsExport />
       </Heading>
       <div className="applications-card">

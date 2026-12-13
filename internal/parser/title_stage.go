@@ -23,6 +23,7 @@ var ErrClassificationBusy = errors.New("candidate or classification slots busy")
 // Owner задаёт серверный dispatcher из владельца цикла, не из payload задания.
 type TitleStageStore struct{ Owner string }
 type titleSnapshot struct {
+	Applied               bool
 	CandidateID, Revision int64
 	Raw, Hash             string
 	Roles                 []titleRole
@@ -87,7 +88,11 @@ func (s TitleStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (titleSnap
 	} else if e != nil {
 		return titleSnapshot{}, ErrSettingsStorage
 	}
-	if row.favorite != 0 {
+	applied, e := hasHHResponse(ctx, tx, j)
+	if e != nil {
+		return titleSnapshot{}, e
+	}
+	if row.favorite != 0 && !applied {
 		var favorite int
 		e = tx.QueryRowContext(ctx, "SELECT favorite FROM company_user_state WHERE company_name=? AND user_name=? FOR UPDATE", name, s.Owner).Scan(&favorite)
 		if errors.Is(e, sql.ErrNoRows) || e == nil && favorite != 1 {
@@ -98,7 +103,7 @@ func (s TitleStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (titleSnap
 		}
 	}
 
-	x := titleSnapshot{CandidateID: *j.CandidateID}
+	x := titleSnapshot{Applied: applied, CandidateID: *j.CandidateID}
 	var company, agency, imported sql.NullInt64
 	var source sql.NullString
 	if e = tx.QueryRowContext(ctx, "SELECT title_raw,title_hash,title_revision,company_id,agency_id,source_id,main_vacancy_id FROM vacancy_candidates WHERE id=? FOR UPDATE", x.CandidateID).Scan(&x.Raw, &x.Hash, &x.Revision, &company, &agency, &source, &imported); errors.Is(e, sql.ErrNoRows) {

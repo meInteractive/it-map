@@ -1,7 +1,7 @@
 {
   "scope": "Current frontend/web direct transport sites and reviewed JSX/download bindings; no runtime/golden coverage inferred",
   "typescript": "5.9.3",
-  "files": 91,
+  "files": 92,
   "transportModule": "frontend/api/client.ts",
   "sites": [
     {
@@ -117,7 +117,7 @@
     {
       "id": "b1e282f4628a4715",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 128,
+      "line": 129,
       "call": "mutate",
       "method": "DYNAMIC",
       "methodExpression": "base ? 'PUT' : 'POST'",
@@ -134,7 +134,7 @@
     {
       "id": "93015b8a15941106",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 373,
+      "line": 374,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -150,7 +150,7 @@
     {
       "id": "64aa30be5ee9c306",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 385,
+      "line": 386,
       "call": "mutate",
       "method": "DELETE",
       "methodExpression": "'DELETE'",
@@ -166,7 +166,7 @@
     {
       "id": "9a6930d78ebc4508",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 448,
+      "line": 449,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -182,7 +182,7 @@
     {
       "id": "d8a0e318e518dd82",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 650,
+      "line": 651,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -198,7 +198,7 @@
     {
       "id": "eca04d45595059d8",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 766,
+      "line": 767,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -214,13 +214,29 @@
     {
       "id": "e40516acc87fa58c",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 783,
+      "line": 784,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
       "urlExpression": "'/api/crm/applications'",
       "literalFragments": [
         "/api/crm/applications"
+      ],
+      "families": [
+        "applications"
+      ],
+      "dynamicURL": false
+    },
+    {
+      "id": "5d090360f8557278",
+      "file": "frontend/features/applications/HHImport.tsx",
+      "line": 51,
+      "call": "request",
+      "method": "POST",
+      "methodExpression": "'POST'",
+      "urlExpression": "'/api/applications/import-hh'",
+      "literalFragments": [
+        "/api/applications/import-hh"
       ],
       "families": [
         "applications"

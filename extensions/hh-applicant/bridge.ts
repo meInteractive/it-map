@@ -102,6 +102,7 @@ window.addEventListener('message', (event) => {
     !isHHExtensionNonce(event.data?.nonce)
   ) return;
 
+  if (event.data.type === 'itmap-import-hh') return void importResponses(event);
   const { type, vacancyID, letter, commandID } = event.data;
   if (
     isHHVacancyID(vacancyID) && isHHCommandID(commandID) &&
@@ -169,3 +170,19 @@ window.addEventListener('message', (event) => {
   }
   void replyToPing();
 });
+
+// Номер временной вкладки остаётся внутри расширения.
+let reader:number|undefined;
+let batch='';
+async function importResponses(event:MessageEvent){
+ if(event.origin!==hhExtensionDevOrigin||event.source!==window||window.top!==window||event.data?.type!=='itmap-import-hh')return;
+ const {nonce,vacancy,requestID}=event.data;
+ if(typeof nonce!=='string'||nonce.length!==36||typeof requestID!=='string')return;
+ if(vacancy && (nonce!==batch||!reader))return;
+ if(!vacancy)batch=nonce;
+ const result=await chrome.runtime.sendMessage({type:'itmap-responses',reader,vacancyID:vacancy}).catch(()=>null) as {reader?:number;data?:unknown}|null;
+ if(batch!==nonce)return;
+ if(!vacancy)reader=result?.reader;
+ if(vacancy==='close')reader=undefined;
+ window.postMessage({type:'itmap-import-hh-result',requestID,nonce,data:result?.data},hhExtensionDevOrigin);
+}

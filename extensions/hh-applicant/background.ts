@@ -48,7 +48,7 @@ declare const chrome: {
     getManifest(): { version: string };
     onMessage: {
       addListener(listener: (
-        message: { type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown; questions?: unknown; stages?: unknown; withLetter?: unknown } | null,
+        message: { reader?: number; type?: unknown; vacancyID?: unknown; letter?: unknown; commandID?: unknown; result?: unknown; stage?: unknown; questions?: unknown; stages?: unknown; withLetter?: unknown } | null,
         sender: { origin?: string; url?: string; frameId?: number; tab?: { id?: number } },
         respond: (result: unknown) => void,
       ) => true | undefined): void;
@@ -236,6 +236,26 @@ async function draftApplicationQuestions(tabID: number, vacancy: string, questio
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.frameId !== 0 || sender.tab?.id == null) return;
+  if (message?.type === 'itmap-responses' && sender.origin === hhExtensionDevOrigin) {
+    const vacancy = message.vacancyID;
+    if (vacancy !== undefined && vacancy !== 'close' && !isHHVacancyID(vacancy)) return;
+    void (async () => {
+      const reader = vacancy ? message.reader : (await chrome.tabs.create({url: 'about:blank',active:false})).id;
+      if (!reader) throw Error();
+      if (!vacancy) await chrome.tabs.update(reader,{url:'https://hh.ru/applicant/negotiations',active:false});
+      for(let i=0;i<30;i++){
+        try {
+          const data=await chrome.tabs.sendMessage(reader,{type:'itmap-read-hh',vacancy},{frameId:0});
+          return {reader,data};
+        } catch {
+          if(vacancy)break;
+          await new Promise(resolve=>setTimeout(resolve,400));
+        }
+      }
+      throw Error();
+    })().then(respond,()=>respond({error:true}));
+    return true;
+  }
   if (message?.type === hhExtensionPing) {
     if (sender.origin === hhExtensionDevOrigin) {
       recordDiagnostic('worker_ping_received');

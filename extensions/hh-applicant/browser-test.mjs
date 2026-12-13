@@ -16,6 +16,7 @@ const letter = 'Первый абзац\n\nВторой абзац';
 const vacancyURL = (id) => 'https://hh.ru/vacancy/' + id;
 const launchOptions = {
   channel: 'chromium',
+  executablePath: process.env.ITMAP_BROWSER_EXECUTABLE,
   ignoreDefaultArgs: ['--disable-extensions'],
   args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
 };
@@ -166,6 +167,32 @@ try {
   }));
   const [page] = context.pages();
   await page.goto(dev);
+  // GO-494. Временная вкладка, две страницы, повтор и чтение только недостающей карточки.
+  const imports = [];
+  await context.route(dev+'/api/applications/import-hh', async route=>{
+    const row=route.request().postDataJSON();
+    imports.push(row);
+    await route.fulfill({json:{result:row.vacancy==='812'?(row.description?'vacancy':'detail'):'updated'}});
+  });
+  await context.route('https://hh.ru/applicant/negotiations*',route=>{
+    const second=route.request().url().includes('?page=1');
+    const item=(id,status)=>`<div data-qa="negotiations-item"><a href="/vacancy/${id}?tracking=1">Demo</a><span data-qa="negotiations-item-status">${status}</span></div>`;
+    return route.fulfill({contentType:'text/html; charset=utf-8',body:item(811,'Отказ')+(second?item(812,'Приглашение'):'<a data-qa="pager-next" href="/applicant/negotiations?page=1">Далее</a>')});
+  });
+  await context.route(vacancyURL('812'),route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<h1>CI</h1><a data-qa="vacancy-company-name" href="/employer/42">Работодатель</a><div data-qa="vacancy-description"><p>Текст</p></div>'}));
+  const ui=await build({stdin:{contents:`import {createRoot} from 'react-dom/client';
+    import {HHImport} from './frontend/features/applications/HHImport';
+    createRoot(document.querySelector('main')).render(<HHImport resumeId={2} locked={false}/>);`,resolveDir:process.cwd(),loader:'tsx'},write:false,jsx:'automatic',bundle:true});
+  await page.addScriptTag({content:ui.outputFiles[0].text});
+  await page.getByText('Импорт из HH').click();
+  await page.getByText(/Новых вакансий с откликами 1/).waitFor({timeout:15000});
+  assert.deepEqual(imports.map(r=>[r.vacancy,r.resumeId]),[['811',2],['812',2],['812',2]]);
+  assert.equal(imports[2].employer,'42');
+  assert.equal(imports[2].description,'Текст');
+  await page.waitForTimeout(300);
+  await page.reload();
+  console.log('GO-494: импорт откликов через расширение прошёл');
+
   async function request(type, input) {
     return page.evaluate(({ type, input }) => new Promise((resolve, reject) => {
       const nonce = crypto.randomUUID();
