@@ -5,6 +5,7 @@ package parser
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -67,6 +68,38 @@ func TestHHResponsesDisposable(t *testing.T) {
 		if err = db.QueryRowContext(ctx, q).Scan(&n); err != nil || n != want {
 			t.Fatal(q, n, err)
 		}
+	}
+	// Имитация привязки штатным импортом. Фильтр избранного не должен
+	// откатить обработку отклика на последнем шаге.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var candidate, company, vacancy int64
+	err = tx.QueryRowContext(ctx, "SELECT c.id,c.company_id,v.id FROM vacancy_candidates c JOIN company_vacancies v ON v.url=c.vacancy_url WHERE c.external_job_id='12345'").Scan(&candidate, &company, &vacancy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE vacancy_candidates SET main_vacancy_id=? WHERE id=?", vacancy, candidate); err != nil {
+		t.Fatal(err)
+	}
+	source := "hh"
+	job := Job{Generation: gen, CompanyID: &company, CandidateID: &candidate, SourceID: &source}
+	if x, e := readRelevanceSnapshot(ctx, tx, job, "Alex"); e != nil || x.VacancyID != vacancy {
+		t.Fatal("снимок релевантности", e)
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE vacancy_raw_snapshots SET diagnostics='{}' WHERE candidate_id=?", candidate); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO vacancy_source_parsing(company_id,source_id,source_url,enabled,auto_enabled,revision,next_run_at) VALUES(?,'hh','https://hh.ru/employer/45',1,1,1,1234)", company); err != nil {
+		t.Fatal(err)
+	}
+	if _, e := readRelevanceSnapshot(ctx, tx, job, "Alex"); !errors.Is(e, ErrCandidateChanged) {
+		t.Fatal("нарушен фильтр избранного", e)
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
 	}
 	row.Vacancy = "98765"
 	row.Employer = "69"
