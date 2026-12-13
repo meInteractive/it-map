@@ -175,7 +175,22 @@ try {
     await route.fulfill({json:{result:row.vacancy==='812'?(row.description?'company':'detail'):'updated'}});
   });
   let unknownLayout=false;
+  let historyMode='';
+  const visited=[];
+
   await context.route('https://hh.ru/applicant/negotiations*',route=>{
+    if(historyMode){
+      const n=Number(new URL(route.request().url()).searchParams.get('page'));
+      visited.push(n);
+      if(historyMode==='long')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<article><a href="/vacancy/'+(2000+n)+'">Demo</a><span>Ожидание: <span>Просмотрен</span></span></article>'+(n<5?'<a href="?page='+(n+1)+'">Далее</a>':'')});
+      const labels=['Отказ: не подошли','Ожидание: резюме не просмотрено','Собеседование','Приглашение','Выход на работу'];
+      const rows=Array.from({length:n===0?20:16},(_,i)=>{
+        const label=historyMode==='skip' && n===0?'Неизвестно':labels[i%labels.length];
+        const badge='<span><span><span>'+label+'</span></span></span>';
+        return '<div data-qa="negotiations-item"><div>'+(i%2?'<button>'+badge+'</button>':badge)+'</div><div><section><div><a href="/vacancy/'+(900+n*20+i)+'">Demo</a><span data-qa="negotiation-employer">CI</span></div></section></div><button data-qa="chat">Сообщение</button></div>';
+      }).join('');
+      return route.fulfill({contentType:'text/html; charset=utf-8',body:'<main><button><span>Отказ</span> 10</button>'+rows+'</main>'});
+    }
     if(unknownLayout)return route.fulfill({contentType:'text/html; charset=utf-8',body:'<main><div><a href="/vacancy/814">Demo</a><span data-qa="message">Отказ</span></div><div><a href="/vacancy/815">Demo</a></div><span>Просмотрен</span></main>'});
     const second=route.request().url().includes('?page=1');
     const item=(id,status)=>`<div data-qa="negotiations-item"><a href="/vacancy/${id}?tracking=1">Demo</a><span data-qa="negotiations-item-status">${status}</span></div>`;
@@ -194,10 +209,37 @@ try {
   assert.equal(imports[3].name,'Работодатель');
   assert.equal(imports[3].description,'Текст');
   await page.waitForTimeout(300);
+  historyMode='all';
+  await page.getByText('Импорт из HH').click();
+  await page.getByText(/Страниц прочитано 2 .*Найдено вакансий 36 .*Импортировано 36/).waitFor({timeout:20000});
+  assert.deepEqual(visited,[0,1]);
+  assert.deepEqual(imports.slice(4,9).map(r=>r.status),['отказ','на рассмотрении','собеседование','приглашение','оффер']);
+  await page.waitForTimeout(300);
+  historyMode='skip';
+  await page.getByText('Импорт из HH').click();
+  await page.getByText(/Страниц прочитано 2 .*Импортировано 16 .*Не прочитано 20/).waitFor({timeout:25000});
+  await page.waitForTimeout(300);
+  await page.getByLabel('Начать со страницы HH').fill('2');
+  await page.getByText('Импорт из HH').click();
+  await page.getByText(/Страниц прочитано 1 .*Импортировано 16/).waitFor({timeout:15000});
+  assert.deepEqual(visited,[0,1,0,1,1]);
+  await page.getByLabel('Начать со страницы HH').fill('1');
+  await page.waitForTimeout(300);
+  historyMode='long';
+  await page.getByText('Импорт из HH').click();
+  await page.getByText(/Страниц прочитано 5 .*Импортировано 5/).waitFor({timeout:15000});
+  await page.waitForTimeout(300);
+  await page.getByText('Продолжить со страницы 6').click();
+  await page.getByText(/Страниц прочитано 1 .*Импортировано 1/).waitFor({timeout:15000});
+  assert.deepEqual(visited.slice(-6),[0,1,2,3,4,5]);
+  assert.equal(imports.at(-1).vacancy,'2005');
+  await page.getByLabel('Начать со страницы HH').fill('1');
+  await page.waitForTimeout(300);
+  historyMode='';
   unknownLayout=true;
   await page.getByText('Импорт из HH').click();
   await page.getByText(/не распознаны статусы откликов.*2/).waitFor({timeout:20000});
-  assert.equal(imports.length,4);
+  assert.equal(imports.length,78);
   await page.waitForTimeout(300);
   await page.reload();
   console.log('GO-494: импорт откликов через расширение прошёл');
