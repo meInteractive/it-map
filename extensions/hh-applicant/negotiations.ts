@@ -50,7 +50,8 @@ const cardSelector =
 // Пояснение после двоеточия остаётся в браузере. Используем словарь
 // статусов, который понимает и предыдущая версия API.
 function normalizedStatus(label: string) {
-  const base = label.split(':', 1)[0].trim();
+  label = label.replace(/[\u200b-\u200f\ufeff]/g, '').trim();
+  const base = label.split(/[:：]/, 1)[0].trim();
   switch (base) {
     case 'ожидание':
       return 'на рассмотрении';
@@ -81,12 +82,10 @@ function statusOf(link: Element, vacancy: string) {
     const labelled = card.querySelectorAll(
       '[data-qa*="status"],[data-qa*="response-state"],[data-qa*="negotiation"][data-qa*="state"],[class*="status" i]',
     );
-    const candidates = labelled.length
-      ? Array.from(labelled).flatMap((node) => [
-          node,
-          ...node.querySelectorAll('span,div,p,strong'),
-        ])
-      : card.querySelectorAll('span,div,p,td,strong,label,button,b,small');
+    const candidates = card.querySelectorAll(
+      'span,div,p,td,strong,label,button,b,small,mark,em,output,[data-qa]',
+    );
+    const explicit = new Set<string>();
     const matches = new Set<string>();
     const badges: Element[] = [];
     for (const el of candidates) {
@@ -96,7 +95,8 @@ function statusOf(link: Element, vacancy: string) {
         )
       )
         continue;
-      if (!labelled.length && el.closest('a[href*="/vacancy/"]')) continue;
+      const marked = Array.from(labelled).some((node) => node.contains(el));
+      if (!marked && el.closest('a[href*="/vacancy/"]')) continue;
       if (badges.some((b) => b.contains(el))) continue;
       const raw = text(el).toLowerCase();
       const label = normalizedStatus(raw);
@@ -123,11 +123,13 @@ function statusOf(link: Element, vacancy: string) {
         )
           continue;
       }
-      if (labelled.length || !['сообщение', 'отклик'].includes(label)) {
+      if (marked || !['сообщение', 'отклик'].includes(label)) {
+        if (marked) explicit.add(label);
         matches.add(label);
         if (raw.includes(':')) badges.push(el);
       }
     }
+    if (explicit.size === 1) return [...explicit][0];
     if (matches.size > 1) break;
     if (matches.size === 1) return [...matches][0];
     if (card === boundary) break;
@@ -252,6 +254,36 @@ async function detail(vacancy: string) {
   };
 }
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (
+    sender.id === chrome.runtime.id &&
+    msg.type === 'itmap-inspect-responses' &&
+    isNegotiationsPage(location.href)
+  ) {
+    // Только текущая вкладка, без переходов, записи и доступа к карточкам.
+    const found = scan(document);
+    const labels = Array.from(found.values());
+    const refusal = (label: string) =>
+      ['отказ', 'отказано', 'отказ работодателя', 'отклонён', 'отклонен'].includes(label);
+    const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let refusalTexts = 0;
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      if (
+        node.parentElement?.closest(
+          'style,script,noscript,nav,[data-qa*="chat"],[data-qa*="message"]',
+        )
+      )
+        continue;
+      if (refusal(normalizedStatus(node.textContent?.trim().toLowerCase() ?? ''))) refusalTexts++;
+    }
+    respond({
+      vacancies: found.size,
+      recognized: labels.filter(Boolean).length,
+      refusals: labels.filter(refusal).length,
+      refusalTexts,
+    });
+    return;
+  }
   if (
     sender.id !== chrome.runtime.id ||
     msg.type !== 'itmap-read-hh' ||

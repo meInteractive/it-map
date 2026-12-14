@@ -30,6 +30,7 @@ export function applicationMatchesStatusFilter(
   record: Pick<ApplicationRecord, 'status'>,
   filter: string,
 ) {
+  if (filter === '__all__') return true;
   return filter === '__none__'
     ? !record.status
     : filter
@@ -779,7 +780,7 @@ function ApplicationsExport() {
   );
 }
 
-export default function Applications({ nav }: { nav: Navigation }) {
+export default function Applications({ nav, user }: { nav: Navigation; user: string }) {
   const resume = useResumeSelection(true, 'filter');
   const q = useApi<ApplicationsResponse>('/api/crm/applications'),
     [type, setType] = useSectionState<EntityType>('applications:type', 'company'),
@@ -820,6 +821,7 @@ export default function Applications({ nav }: { nav: Navigation }) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
+            <option value="__all__">Все статусы</option>
             <option value="">Все, кроме отказов</option>
             <option value="__none__">Нет отклика</option>
             {statuses.filter(Boolean).map((s) => (
@@ -828,7 +830,7 @@ export default function Applications({ nav }: { nav: Navigation }) {
           </select>
         </label>
         <span className="applications-count">{records.length}</span>
-        <HHImport resumeId={resume.filter} locked={editing.size > 0} />
+        <HHImport user={user} resumeId={resume.filter} locked={editing.size > 0} />
         <ApplicationsExport />
       </Heading>
       <div className="applications-card">

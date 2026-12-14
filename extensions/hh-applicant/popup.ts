@@ -250,10 +250,13 @@ copyResponses.addEventListener('click', async () => {
       target: { tabId: tab.id }, func: responseDiagnostics, args: [Array.from(statuses)],
     });
     if (!result) throw Error();
-    const json = JSON.stringify({version:chrome.runtime.getManifest().version, ...result}, null, 2);
+    const check=await chrome.tabs.sendMessage(tab.id,{type:'itmap-inspect-responses'},{frameId:0}).catch(()=>null) as {vacancies:number;recognized:number;refusals:number;refusalTexts:number}|null;
+    const json = JSON.stringify({version:chrome.runtime.getManifest().version, check, ...result}, null, 2);
     try {
       await navigator.clipboard.writeText(json);
-      diagnosticsStatus.textContent = 'Диагностика откликов скопирована. Вставьте JSON в чат.';
+      diagnosticsStatus.textContent = check
+        ? 'На странице вакансий '+check.vacancies+' · Распознано статусов '+check.recognized+' · Отказов '+check.refusals+'. Диагностика скопирована.'
+        : 'Структура скопирована. Обновите страницу HH для проверки статусов.';
     } catch {
       const url = URL.createObjectURL(new Blob([json], {type:'application/json'}));
       const a = document.createElement('a');

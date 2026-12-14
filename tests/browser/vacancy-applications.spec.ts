@@ -513,3 +513,25 @@ test('GO-452: выбор резюме в браузере, фильтр и дв�
  await expect(select).toHaveValue('1');
  expect(state.writes).toHaveLength(1);
 });
+
+test('GO-499. Все статусы включают отказы и сохраняют фильтр резюме', async ({page})=>{
+  const state=await fixture(page,{seeded:true});
+  for(const [i,status] of ['Отказ','Резерв','Нет ответа',''].entries()){
+    mine(state).push({...application(1100+i,902),status,resume:{id:2,name:'CI Второе'}});
+  }
+  await mount(page,'/applications');
+  const filter=page.getByLabel('Фильтр по статусу отклика');
+  const resume=page.locator('.applications-heading-actions').getByLabel('Резюме',{exact:true});
+  const count=page.locator('.applications-count');
+  await resume.selectOption('2');
+  await expect(count).toHaveText('1');
+  await filter.selectOption({label:'Все статусы'});
+  await expect(count).toHaveText('4');
+  await expect(page.locator('.applications-table tbody tr')).toHaveCount(4);
+  await resume.selectOption('');
+  await expect(count).toHaveText('5');
+  await filter.selectOption({label:'Отказ'});
+  await expect(count).toHaveText('1');
+  await expect(page.locator('.applications-table tbody')).toContainText('Отказ');
+  expect(state.writes).toHaveLength(0);
+});

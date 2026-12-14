@@ -490,7 +490,7 @@ function Workspace({ user }: { user: Session }) {
             {section === 'tasks' ? (
               <Tasks nav={nav} />
             ) : section === 'applications' ? (
-              <Applications nav={nav} />
+              <Applications nav={nav} user={user.name} />
             ) : section === 'vacancies' ? (
               <Vacancies
                 type={vacanciesType}

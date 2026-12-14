@@ -58,7 +58,30 @@ async function save(resumeId: number, row: Row, detail?: Details) {
     })
   ).result;
 }
-export function HHImport({ resumeId, locked }: { resumeId?: number; locked: boolean }) {
+export function HHImport({
+  user,
+  resumeId,
+  locked,
+}: {
+  user: string;
+  resumeId?: number;
+  locked: boolean;
+}) {
+  const storageKey =
+    resumeId && user ? 'itmap:hh-import:' + encodeURIComponent(user) + ':' + resumeId : '';
+  function report(message: string) {
+    const summary = 'Последний импорт · ' + new Date().toLocaleString('ru-RU') + ' · ' + message;
+    if (storageKey) {
+      try {
+        sessionStorage.setItem(storageKey, summary);
+      } catch {
+        /* Хранилище браузера недоступно. */
+      }
+    }
+    if (active.current && currentKey.current === storageKey) setText(summary);
+  }
+  const currentKey = useRef(storageKey);
+  currentKey.current = storageKey;
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
   const [first, setFirst] = useState('1');
@@ -66,8 +89,12 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
   useEffect(() => {
     setFirst('1');
     setContinuation(undefined);
-    setText('');
-  }, [resumeId]);
+    try {
+      setText(storageKey ? (sessionStorage.getItem(storageKey) ?? '') : '');
+    } catch {
+      setText('');
+    }
+  }, [storageKey]);
   const active = useRef('');
   useEffect(
     () => () => {
@@ -124,13 +151,16 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
           empty:
             'На странице «Мои отклики» не найдены ссылки на вакансии. Проверьте, что история загрузилась и в ней есть отклики.',
         };
-        setText(
-          summary +
+        report(
+          'Сохранено 0 · ' +
+            summary +
             ((page.reason && reasons[page.reason]) ||
               'Не нашли отклики. Проверьте вход на HH и страницу «Мои отклики».'),
         );
         return;
       }
+      let refusals = 0,
+        confirmed = 0;
       const counts: Record<string, number> = {};
       const titles: Record<string, string> = {
         created: 'Добавлено',
@@ -147,7 +177,8 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
       if (page.skipped) counts.skipped = page.skipped;
       for (const [i, row] of page.rows.entries()) {
         if (active.current !== nonce) return;
-        setText('Резюме №' + resumeId + ' · ' + (i + 1) + ' из ' + page.rows.length);
+        if (currentKey.current === storageKey)
+          setText('Резюме №' + resumeId + ' · ' + (i + 1) + ' из ' + page.rows.length);
         let result = 'errors';
         try {
           result = await save(resumeId, row);
@@ -159,9 +190,18 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
         } catch (error) {
           result = error instanceof ApiError && error.status === 409 ? 'conflict' : 'errors';
         }
+        if (
+          ['отказ', 'отказано', 'отказ работодателя', 'отклонён', 'отклонен'].includes(
+            row.status.toLowerCase(),
+          )
+        ) {
+          refusals++;
+          if (['created', 'updated', 'vacancy', 'company', 'unchanged'].includes(result))
+            confirmed++;
+        }
         counts[result] = (counts[result] ?? 0) + 1;
       }
-      setText(
+      report(
         'Резюме №' +
           resumeId +
           ' · ' +
@@ -172,10 +212,17 @@ export function HHImport({ resumeId, locked }: { resumeId?: number; locked: bool
           Object.entries(counts)
             .map(([k, v]) => (titles[k] ?? 'Пропущено') + ' ' + v)
             .join(' · ') +
+          ' · Отказов распознано ' +
+          refusals +
+          ' · Подтверждено в IT Map ' +
+          confirmed +
+          ' из ' +
+          refusals +
+          ' отказов' +
           (page.limited ? ' · Прочитана только часть истории.' : ''),
       );
     } catch {
-      setText('Проверьте вход на HH, установите актуальное расширение и обновите страницу.');
+      report('Проверьте вход на HH, установите актуальное расширение и обновите страницу.');
     } finally {
       if (opened) void read(nonce, 'close').catch(() => {});
       if (active.current === nonce) {
