@@ -526,3 +526,22 @@ h1{font-size:24px;margin:11px 0 6px;line-height:1.15}.sector{font-size:13px;colo
   margin: 0;
   accent-color: #2563eb;
 }
+
+.resume-emoji-picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.resume-emoji-picker legend { font-weight: 600; padding: 0; }
+.resume-emoji-picker div { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; max-width: 546px; }
+.resume-emoji-picker button {
+  width: 40px; height: 40px; padding: 0; font-size: 20px; cursor: pointer;
+  background: #f5f7fb; border: 2px solid transparent; border-radius: 10px;
+}
+.resume-emoji-picker button:hover:not(:disabled) { background: #e7eefc; }
+.resume-emoji-picker button[aria-pressed=true] { background: #e7efff; border-color: #2563eb; }
+.resume-emoji-picker button:disabled { opacity: .35; cursor: not-allowed; }
+.resume-emoji-picker small { color: #56677f; }
+.vacancy-status-badge.resume-status-badge { gap: 5px; line-height: 1.3; max-width: 100%; text-align: left; }
+.vacancy-status-badge.resume-status-badge[data-rejected=true] { background: #fff1f2; color: #a32846; }

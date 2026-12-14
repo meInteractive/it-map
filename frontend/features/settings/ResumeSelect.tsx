@@ -2,12 +2,14 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useApi } from '../../api/client';
 
 export interface NamedResume {
+  emoji?: string;
   id: number;
   name: string;
   markdown: string;
 }
 
 export interface Resumes {
+  emojiOptions?: string[];
   primary: number;
   revision: number;
   legacyRevision: number;
@@ -70,6 +72,7 @@ export function useResumeSelection(enabled = true, mode: 'active' | 'filter' | '
   return {
     id,
     filter: browser.filter,
+    items,
     multiple: items.length > 1,
     control: items.length ? (
       <label className={filter ? 'application-status-filter' : 'crm-field'}>
@@ -87,7 +90,7 @@ export function useResumeSelection(enabled = true, mode: 'active' | 'filter' | '
           {filter && <option value="">Все резюме</option>}
           {items.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.name}
+              {item.emoji ? item.emoji + ' ' + item.name : item.name}
             </option>
           ))}
         </select>

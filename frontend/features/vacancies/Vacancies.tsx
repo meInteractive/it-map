@@ -1,3 +1,4 @@
+import { ResumeStatuses } from './ResumeStatuses';
 import { useResumeVacancies } from './useResumeVacancies';
 import {
   defaultVacancyDirection,
@@ -344,9 +345,7 @@ export function VacancyTable({
               <td data-label="Статус">
                 <div className="vacancy-status-stack">
                   {v.archived && <span className="vacancy-archive-badge">Архивная</span>}
-                  <span className={'vacancy-status-badge' + (v.applicationId ? ' active' : '')}>
-                    {v.applicationStatus || 'Нет отклика'}
-                  </span>
+                  <ResumeStatuses v={v} />
                 </div>
               </td>
               <td data-label="Дата">{publicationLabel(v)}</td>
@@ -516,9 +515,7 @@ export function CompanyJobs({
                 </a>
               )}
               <div>
-                <span className={'vacancy-status-badge' + (v.applicationId ? ' active' : '')}>
-                  {v.applicationStatus || 'Нет отклика'}
-                </span>
+                <ResumeStatuses v={v} />
               </div>
               <VacancyActions
                 resumeId={resume.id}

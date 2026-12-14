@@ -1,3 +1,4 @@
+import { ResumeStatuses } from './ResumeStatuses';
 import { useResumeVacancies } from './useResumeVacancies';
 import { useState } from 'react';
 import { useApi } from '../../api/client';
@@ -85,9 +86,7 @@ export function VacancyInfo({
         <span className="job-fact">Создана: {dateLabel(v.createdAt)}</span>
         <span className="job-fact">Проверена: {dateLabel(v.lastCheckedAt)}</span>
         {v.archived && <span className="vacancy-archive-badge">Архивная</span>}
-        <span className={'vacancy-status-badge' + (v.applicationId ? ' active' : '')}>
-          {v.applicationStatus || 'Нет отклика'}
-        </span>
+        <ResumeStatuses v={v} />
       </div>
     </div>
   );

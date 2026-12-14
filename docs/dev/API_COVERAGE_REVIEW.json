@@ -237,7 +237,7 @@
     {
       "id": "profile",
       "implementation": "partial",
-      "level": "Source settings/resume + required SQL/HTTP CAS; персональное направление вакансий с выбором из двух значений",
+      "level": "Source settings/resume, эмодзи резюме и статусы по всем резюме + required SQL/HTTP CAS; персональное направление вакансий с выбором из двух значений",
       "gap": "Provider catalog/keys/backend wiring отдельно; общий golden всех методов ещё не принят.",
       "evidence": [
         {

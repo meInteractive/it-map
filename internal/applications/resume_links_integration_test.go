@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"itmap/internal/hhapplication"
+	"itmap/internal/profiles"
 )
 
 func TestResumeLinksDisposable(t *testing.T) {
@@ -43,6 +44,26 @@ func TestResumeLinksDisposable(t *testing.T) {
 	exec("INSERT INTO company_crm(company_name) VALUES('Example')")
 	exec(`INSERT INTO company_vacancies(id,company_name,url,title) VALUES(1,'Example','https://example.invalid/1','A'),(2,'Example','https://example.invalid/2','B')`)
 	exec(`INSERT INTO user_profiles(user_name,resume_md) VALUES('resumes:Demo','{"primary":1,"names":["A","B","C"]}')`)
+	resumes := profiles.Repository{DB: db}
+	list, err := resumes.ReadResumes(ctx, "Demo")
+	if err != nil || list.Items[0].Emoji != "🔵" || list.Items[1].Emoji != "🟢" {
+		t.Fatal("значки старых резюме", err)
+	}
+	list.Items[1].Emoji = "🚀"
+	saved, err := resumes.SaveResumes(ctx, "Demo", list)
+	if err != nil || saved.Items[1].Emoji != "🚀" {
+		t.Fatal("сохранение значка", err)
+	}
+	for _, bad := range []string{"🔵", "два", "🚀🚀"} {
+		saved.Items[1].Emoji = bad
+		if _, err = resumes.SaveResumes(ctx, "Demo", saved); !errors.Is(err, profiles.ErrResumeSelection) {
+			t.Fatal("недопустимый значок", bad, err)
+		}
+	}
+	saved.Items[1].Emoji = ""
+	if saved, err = resumes.SaveResumes(ctx, "Demo", saved); err != nil || saved.Items[1].Emoji != "🚀" {
+		t.Fatal("старый клиент", err)
+	}
 	repo := Repository{DB: db, CreationSecret: []byte(strings.Repeat("x", 64))}
 	token, err := repo.CreationContext(ctx, "Demo")
 	if err != nil {

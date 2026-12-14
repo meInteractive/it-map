@@ -5,13 +5,17 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
 
 var ErrResumeSelection = errors.New("invalid resume selection")
 
+var resumeEmojis = []string{"🔵", "🟢", "🟣", "🟠", "🔴", "🟡", "💼", "🚀", "💻", "🎯", "📊", "🧩", "🧠", "🌟", "📝", "🦊", "🐼", "🐳", "🌱", "🔥", "💎", "👑", "🎨", "🛠️"}
+
 type NamedResume struct {
+	Emoji    string `json:"emoji,omitempty"`
 	ID       int    `json:"id"`
 	Name     string `json:"name"`
 	Markdown string `json:"markdown"`
@@ -19,6 +23,7 @@ type NamedResume struct {
 }
 
 type Resumes struct {
+	EmojiOptions   []string      `json:"emojiOptions,omitempty"`
 	Primary        int           `json:"primary"`
 	Revision       int64         `json:"revision"`
 	LegacyRevision int64         `json:"legacyRevision"`
@@ -26,6 +31,7 @@ type Resumes struct {
 }
 
 type resumeNames struct {
+	Emojis  []string `json:"emojis,omitempty"`
 	Primary int      `json:"primary"`
 	Names   []string `json:"names"`
 }
@@ -59,9 +65,14 @@ func ReadResumeCollection(ctx context.Context, q profileRowQueryer, user string)
 	}
 	versions[0] = out.LegacyRevision
 	out.Primary = names.Primary
+	out.EmojiOptions = slices.Clone(resumeEmojis)
 	out.Items = make([]NamedResume, len(names.Names))
 	for i, name := range names.Names {
-		out.Items[i] = NamedResume{ID: i + 1, Name: name, Markdown: texts[i], Version: versions[i]}
+		emoji := resumeEmojis[i]
+		if i < len(names.Emojis) && slices.Contains(resumeEmojis, names.Emojis[i]) {
+			emoji = names.Emojis[i]
+		}
+		out.Items[i] = NamedResume{Emoji: emoji, ID: i + 1, Name: name, Markdown: texts[i], Version: versions[i]}
 	}
 	return out, nil
 }
@@ -102,10 +113,6 @@ func (r Repository) SaveResumes(ctx context.Context, user string, list Resumes) 
 		}
 		names.Names = append(names.Names, name)
 	}
-	metadata, err := json.Marshal(names)
-	if err != nil {
-		return Resumes{}, err
-	}
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return Resumes{}, err
@@ -123,6 +130,29 @@ func (r Repository) SaveResumes(ctx context.Context, user string, list Resumes) 
 	}
 	if current.Revision != list.Revision || current.LegacyRevision != list.LegacyRevision || len(list.Items) < len(current.Items) {
 		return Resumes{}, ErrConflict
+	}
+	// При сохранении из старого клиента сохраняем прежние значки.
+	for i, item := range list.Items {
+		emoji := item.Emoji
+		if emoji == "" && i < len(current.Items) {
+			emoji = current.Items[i].Emoji
+		}
+		if emoji == "" {
+			for _, option := range resumeEmojis {
+				if !slices.Contains(names.Emojis, option) {
+					emoji = option
+					break
+				}
+			}
+		}
+		if !slices.Contains(resumeEmojis, emoji) || slices.Contains(names.Emojis, emoji) {
+			return Resumes{}, ErrResumeSelection
+		}
+		names.Emojis = append(names.Emojis, emoji)
+	}
+	metadata, err := json.Marshal(names)
+	if err != nil {
+		return Resumes{}, err
 	}
 	keys := [...]string{user, Resume2Prefix + user, Resume3Prefix + user}
 	for i, item := range list.Items {
