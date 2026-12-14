@@ -296,7 +296,9 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
       Array.from(resume.markdown).length > 20000,
   );
   useDirty(dirty);
-  function changeItem(patch: Partial<Pick<Resumes['items'][number], 'name' | 'markdown'>>) {
+  function changeItem(
+    patch: Partial<Pick<Resumes['items'][number], 'name' | 'markdown' | 'emoji'>>,
+  ) {
     setMessage('');
     setDraft({
       ...draft,
@@ -329,6 +331,7 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
                 >
                   {draft.items.map((resume) => (
                     <option key={resume.id} value={resume.id}>
+                      {resume.emoji && resume.emoji + ' '}
                       {resume.name || 'Без названия'}
                     </option>
                   ))}
@@ -342,7 +345,17 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
                   const id = draft.items.length + 1;
                   setDraft({
                     ...draft,
-                    items: [...draft.items, { id, name: 'Резюме ' + id, markdown: '' }],
+                    items: [
+                      ...draft.items,
+                      {
+                        id,
+                        name: 'Резюме ' + id,
+                        markdown: '',
+                        emoji: draft.emojiOptions?.find(
+                          (icon) => !draft.items.some((r) => r.emoji === icon),
+                        ),
+                      },
+                    ],
                   });
                   setActive(id);
                   setMessage('');
@@ -359,6 +372,32 @@ function ResumeCollection({ initial }: { initial: Resumes }) {
                 onChange={(event) => changeItem({ name: event.target.value })}
               />
             </label>
+            {draft.emojiOptions?.length ? (
+              <fieldset className="resume-emoji-picker">
+                <legend>Эмодзи резюме</legend>
+                <div>
+                  {draft.emojiOptions.map((icon) => {
+                    const other = draft.items.find((r) => r.id !== item.id && r.emoji === icon);
+                    return (
+                      <button
+                        key={icon}
+                        type="button"
+                        aria-label={'Эмодзи ' + icon}
+                        aria-pressed={item.emoji === icon}
+                        disabled={busy || !!other}
+                        title={other ? 'Используется для «' + other.name + '»' : 'Выбрать ' + icon}
+                        onClick={() => changeItem({ emoji: icon })}
+                      >
+                        {icon}
+                      </button>
+                    );
+                  })}
+                </div>
+                <small>
+                  Значок будет виден рядом со статусом отклика. У каждого резюме свой значок.
+                </small>
+              </fieldset>
+            ) : null}
             <label className="resume-primary-option">
               <input
                 type="radio"

@@ -89,6 +89,8 @@ export interface Vacancy {
   createdAt: string;
   applicationId: number | null;
   applicationStatus: string;
+  // Заполняется в браузере из личных откликов и настроек резюме.
+  resumeStatuses?: { id: number; emoji: string; name: string; status: string }[];
   telegramSources: TelegramSource[];
 }
 export interface VacancyDetail extends Vacancy {

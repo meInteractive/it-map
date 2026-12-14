@@ -535,3 +535,51 @@ test('GO-499. Все статусы включают отказы и сохра�
   await expect(page.locator('.applications-table tbody')).toContainText('Отказ');
   expect(state.writes).toHaveLength(0);
 });
+
+test('GO-501. Два статуса в вакансии сохраняются при смене активного резюме',async({page})=>{
+  const state=await fixture(page,{seeded:true});
+  const second={id:2,name:'CI Второе'};
+  mine(state).push({...application(1101),status:'Отказ',resume:second},{...application(1102,902),status:'Скрининг',resume:second});
+  const items=[{id:1,name:'CI Основное',emoji:'🔵',markdown:''},{...second,emoji:'🚀',markdown:''}];
+  await page.route('**/api/profile/resumes*',route=>json(route,{items,primary:1}));
+  await mount(page);
+  const row=page.locator('tr').filter({hasText:vacancies[0].title});
+  const other=page.locator('tr').filter({hasText:vacancies[1].title});
+  const statuses=row.locator('.resume-status-badge');
+  await expect(statuses).toHaveCount(2);
+  await expect(statuses.first()).toHaveText('🔵Откликнулся');
+  await expect(statuses.last()).toHaveText('🚀Отказ');
+  await expect(statuses.last()).toHaveAttribute('title',second.name);
+  await expect(other.locator('.resume-status-badge')).toHaveText('🚀Скрининг');
+  await expect(other.locator('.vacancy-apply')).toBeEnabled();
+  await page.locator('.vacancies-heading-actions').getByLabel('Резюме',{exact:true}).selectOption('2');
+  await expect(other.locator('.vacancy-apply')).toBeDisabled();
+  await expect(statuses).toHaveCount(2);
+  const drawer=await vacancyDrawer(page);
+  await drawer.getByRole('tab',{name:'Инфо'}).click();
+  await expect(drawer.locator('.resume-status-badge')).toHaveCount(2);
+  expect(state.writes).toHaveLength(0);
+});
+
+test('GO-501. Выбор свободного эмодзи в редакторе резюме',async({page})=>{
+ const editor=await build({stdin:{contents:`import {createRoot} from 'react-dom/client';
+ import {Resume} from './frontend/features/settings/Profile';
+ createRoot(document.querySelector('main')).render(<Resume/>);`,resolveDir:process.cwd(),loader:'tsx'},loader:{'.css':'empty'},write:false,jsx:'automatic',bundle:true});
+ let data={items:[{id:1,name:'A',emoji:'🔵',markdown:''},{id:2,name:'B',emoji:'🟢',markdown:''}],primary:1,emojiOptions:['🔵','🟢','🚀']};
+ await page.route('**/*',route=>{
+   if(route.request().resourceType()==='document')return route.fulfill({contentType:'text/html',body:'<main></main>'});
+   if(route.request().url().endsWith('/api/profile/resumes')){
+     if(route.request().method()==='PUT')data=route.request().postDataJSON();
+     return json(route,data);
+   }
+   return route.abort();
+ });
+ await page.goto('/');
+ await page.addScriptTag({content:editor.outputFiles[0].text});
+ await page.getByLabel('Редактируемое резюме').selectOption('2');
+ await expect(page.getByRole('button',{name:'Эмодзи 🔵'})).toBeDisabled();
+ await page.getByRole('button',{name:'Эмодзи 🚀'}).click();
+ await page.getByRole('button',{name:'Сохранить резюме'}).click();
+ await expect(page.getByText('Сохранено.',{exact:true})).toBeVisible();
+ expect(data.items.map(r=>r.emoji)).toEqual(['🔵','🚀']);
+});
