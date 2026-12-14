@@ -69,6 +69,11 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 		return err
 	}
 
+	agencies, err := agencyStreams(ctx, tx, settings, row.favorite != 0)
+	if err != nil {
+		return err
+	}
+	sources = append(sources, agencies...)
 	selections, err := readHHKeywordSelections(row.raw)
 	if err != nil {
 		return err
@@ -122,16 +127,20 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 	if err != nil {
 		return err
 	}
-	rows, err = tx.QueryContext(ctx, `SELECT j.id,j.company_id,j.payload,j.status,j.run_after,
+	rows, err = tx.QueryContext(ctx, `SELECT j.id,COALESCE(j.company_id,-j.agency_id),j.payload,j.status,j.run_after,
  COALESCE((SELECT MIN(a.started_at) FROM scheduler_attempts a WHERE a.job_id=j.id),j.updated_at)
  FROM scheduler_jobs j WHERE j.generation=? AND j.type='scan_source' AND j.source_id='hh'
- AND j.company_id IS NOT NULL AND (j.status IN ('pending','running') OR j.updated_at>=?)`, generation, now-(14*time.Hour).Milliseconds())
+ AND (j.company_id IS NOT NULL OR j.agency_id IS NOT NULL) AND (j.status IN ('pending','running') OR j.updated_at>=?)`, generation, now-(14*time.Hour).Milliseconds())
 	if err != nil {
 		return err
 	}
 	active := map[hhStream]bool{}
 	legacyActive := map[int64]bool{}
 	last := map[hhStream]int64{}
+	eligibleAgencies := map[int64]bool{}
+	for _, s := range agencies {
+		eligibleAgencies[s.CompanyID] = true
+	}
 	pending := 0
 	for rows.Next() {
 		var company, at, runAfter int64
@@ -139,6 +148,9 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 		var id, status string
 		if err = rows.Scan(&id, &company, &raw, &status, &runAfter, &at); err != nil {
 			break
+		}
+		if company < 0 && !eligibleAgencies[company] {
+			continue
 		}
 		p := hhScanPayload(Job{Payload: raw})
 		running := status == "pending" || status == "running"
@@ -231,11 +243,15 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 		if last[key] == 0 {
 			slot = now
 		}
+		var companyID, agencyID any = key.company, nil
+		if key.company < 0 {
+			companyID, agencyID = nil, -key.company
+		}
 		dedupe := stageHash(fmt.Sprintf("hh-stream:%d:%d:%s:%s:%t:%d", key.company, key.revision, key.transport, key.direction, key.keyword, slot))
 		if _, err = tx.ExecContext(ctx, `INSERT INTO scheduler_jobs
-   (id,generation,dedupe_key,type,company_id,source_id,payload,priority,run_after,max_attempts,created_at,updated_at)
-   VALUES(?,?,?,'scan_source',?,'hh',?,?,?,4,?,?) ON DUPLICATE KEY UPDATE id=id`,
-			id, generation, dedupe, key.company, string(payload), priority, now, now, now); err != nil {
+   (id,generation,dedupe_key,type,company_id,agency_id,source_id,payload,priority,run_after,max_attempts,created_at,updated_at)
+   VALUES(?,?,?,'scan_source',?,?,'hh',?,?,?,4,?,?) ON DUPLICATE KEY UPDATE id=id`,
+			id, generation, dedupe, companyID, agencyID, string(payload), priority, now, now, now); err != nil {
 			return err
 		}
 	}

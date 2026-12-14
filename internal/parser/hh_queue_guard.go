@@ -108,7 +108,7 @@ func readVerifiedHHLineageReasons(ctx context.Context, tx *sql.Tx, generation st
 	blockedReasons := map[string]string{}
 	legacy := map[string]hhLegacyFactors{}
 	paidEvidence := map[string]hhLegacyPaidEvidence{}
-	rows, err := tx.QueryContext(ctx, `SELECT d.id,d.company_id,d.source_url,d.source_revision,d.result_json,COALESCE(s.enabled=1 AND s.revision=d.source_revision AND s.source_url=d.source_url,0) FROM vacancy_discovery_runs d LEFT JOIN vacancy_source_parsing s ON s.company_id=d.company_id AND s.source_id='hh' WHERE d.generation=? AND d.source_id='hh' AND d.company_id IS NOT NULL AND d.agency_id IS NULL`, generation)
+	rows, err := tx.QueryContext(ctx, `SELECT d.id,COALESCE(d.company_id,-d.agency_id),d.source_url,d.source_revision,d.result_json,COALESCE(s.enabled=1 AND s.revision=d.source_revision AND s.source_url=d.source_url,0) FROM vacancy_discovery_runs d LEFT JOIN vacancy_source_parsing s ON s.company_id<=>d.company_id AND s.agency_id<=>d.agency_id AND s.source_id='hh' AND (d.agency_id IS NULL OR JSON_VALUE(s.config_json,'$.hhTransport')='rss') WHERE d.generation=? AND d.source_id='hh' AND (d.company_id IS NOT NULL OR d.agency_id IS NOT NULL)`, generation)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}

@@ -17,9 +17,9 @@ func retireStaleHHScans(ctx context.Context, tx *sql.Tx, generation string, sour
 	for _, s := range sources {
 		revisions[s.CompanyID] = s.Revision
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,company_id,payload,attempts FROM scheduler_jobs
+	rows, err := tx.QueryContext(ctx, `SELECT id,COALESCE(company_id,-agency_id),payload,attempts FROM scheduler_jobs
  WHERE generation=? AND type='scan_source' AND source_id='hh' AND status='pending'
- AND company_id IS NOT NULL AND agency_id IS NULL AND candidate_id IS NULL
+ AND (company_id IS NOT NULL OR agency_id IS NOT NULL) AND candidate_id IS NULL
  AND JSON_TYPE(JSON_EXTRACT(payload,'$.sourceRevision'))='INTEGER'
  AND locked_until=0 AND locked_by='' FOR UPDATE`, generation)
 	if err != nil {
