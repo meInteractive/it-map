@@ -199,12 +199,17 @@ try {
   await context.route(vacancyURL('812'),route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<a href="/employer/52">Рекомендация</a><h1>CI</h1><a href="/employer/42"><span data-qa="vacancy-company-name">Работодатель</span></a><div data-qa="vacancy-description"><p>Текст</p></div>'}));
   const ui=await build({stdin:{contents:`import {createRoot} from 'react-dom/client';
     import {HHImport} from './frontend/features/applications/HHImport';
-    createRoot(document.querySelector('main')).render(<HHImport resumeId={2} locked={false}/>);`,resolveDir:process.cwd(),loader:'tsx'},write:false,jsx:'automatic',bundle:true});
+    createRoot(document.querySelector('main')).render(<HHImport user="CI" resumeId={2} locked={false}/>);`,resolveDir:process.cwd(),loader:'tsx'},write:false,jsx:'automatic',bundle:true});
   await page.addScriptTag({content:ui.outputFiles[0].text});
   await page.getByText('Импорт из HH').click();
   await page.getByText(/Новых компаний с вакансиями и откликами 1/).waitFor({timeout:15000});
   assert.deepEqual(imports.map(r=>[r.vacancy,r.resumeId]),[['811',2],['813',2],['812',2],['812',2]]);
   assert.deepEqual(imports.map(r=>r.status),['отказ','не просмотрен','приглашение','приглашение']);
+  assert.match(await page.getByRole('status').innerText(),/Отказов распознано 1 .*Подтверждено в IT Map 1 из 1/);
+  await page.waitForTimeout(300);
+  await page.reload();
+  await page.addScriptTag({content:ui.outputFiles[0].text});
+  await page.getByText(/Последний импорт .*Подтверждено в IT Map 1 из 1/).waitFor({timeout:5000});
   assert.equal(imports[3].employer,'42');
   assert.equal(imports[3].name,'Работодатель');
   assert.equal(imports[3].description,'Текст');
@@ -604,11 +609,14 @@ try {
   await reportPopup.exposeFunction('runOnHistory',async({source,args})=>[{
     result:await history.evaluate(({source,args})=>(0,eval)('('+source+')')(...args),{source,args}),
   }]);
-  await reportPopup.addInitScript(()=>{
-    chrome.tabs.query=async()=>[{id:87,url:'https://hh.ru/applicant/negotiations'}];
+  await history.bringToFront();
+  const tabId=await worker.evaluate(async()=> (await chrome.tabs.query({active:true,currentWindow:true}))[0]?.id);
+  assert.ok(tabId);
+  await reportPopup.addInitScript((id)=>{
+    chrome.tabs.query=async()=>[{id,url:'https://hh.ru/applicant/negotiations'}];
     chrome.scripting.executeScript=({func,args})=>window.runOnHistory({source:func.toString(),args});
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.reportJSON=value;}}});
-  });
+  },tabId);
   await reportPopup.goto(new URL('popup.html',worker.url()).href);
   await reportPopup.locator('#copy-responses').click({timeout:5000});
   await reportPopup.waitForFunction(()=>window.reportJSON);
@@ -616,6 +624,13 @@ try {
   assert.equal(JSON.parse(json).counts['vacancy-link'],2);
   assert.equal(JSON.parse(json).counts['known-status'],2);
   assert.doesNotMatch(json,/814|815|Demo|private|123|Отказ|Просмотрен|https|hh\.ru/);
+  assert.equal(JSON.parse(json).check.recognized,0);
+  await history.evaluate(()=>{document.querySelector('main').innerHTML='<article><mark>Отказ: не подошли</mark><span class="status-icon"></span><a href="/vacancy/889">Demo</a></article>';});
+  await reportPopup.evaluate(()=>{window.reportJSON='';});
+  await reportPopup.locator('#copy-responses').click();
+  await reportPopup.waitForFunction(()=>window.reportJSON);
+  assert.deepEqual(await reportPopup.evaluate(()=>JSON.parse(window.reportJSON).check),{vacancies:1,recognized:1,refusals:1,refusalTexts:1});
+  assert.equal(imports.length,78);
   await reportPopup.close();
   await history.close();
   const popup = await context.newPage();

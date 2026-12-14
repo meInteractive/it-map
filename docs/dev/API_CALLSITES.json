@@ -117,7 +117,7 @@
     {
       "id": "b1e282f4628a4715",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 129,
+      "line": 130,
       "call": "mutate",
       "method": "DYNAMIC",
       "methodExpression": "base ? 'PUT' : 'POST'",
@@ -134,7 +134,7 @@
     {
       "id": "93015b8a15941106",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 374,
+      "line": 375,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -150,7 +150,7 @@
     {
       "id": "64aa30be5ee9c306",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 386,
+      "line": 387,
       "call": "mutate",
       "method": "DELETE",
       "methodExpression": "'DELETE'",
@@ -166,7 +166,7 @@
     {
       "id": "9a6930d78ebc4508",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 449,
+      "line": 450,
       "call": "mutate",
       "method": "PUT",
       "methodExpression": "'PUT'",
@@ -182,7 +182,7 @@
     {
       "id": "d8a0e318e518dd82",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 651,
+      "line": 652,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -198,7 +198,7 @@
     {
       "id": "eca04d45595059d8",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 767,
+      "line": 768,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -214,7 +214,7 @@
     {
       "id": "e40516acc87fa58c",
       "file": "frontend/features/applications/Applications.tsx",
-      "line": 784,
+      "line": 785,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
