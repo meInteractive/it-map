@@ -136,14 +136,112 @@ function statusOf(link: Element, vacancy: string) {
   }
   return '';
 }
-function scan(doc: Document) {
+const outsideHistory =
+  'aside,[data-qa*="recommend"],[data-qa*="vacancy-serp"],[data-qa*="similar"]';
+const employerSelector = '[data-qa*="negotiation"][data-qa*="employer"]';
+const stopAt = 'body,html,main';
+const refusal = (label: string) =>
+  ['отказ', 'отказано', 'отказ работодателя', 'отклонён', 'отклонен'].includes(label);
+
+function scan(doc: Document, diagnostics?: Record<string, number>) {
   const found = new Map<string, string>();
+  // Индекс ближайших общих контейнеров. Пустая строка означает, что
+  // контейнер объединяет несколько вакансий и связывать по нему нельзя.
+  const owners = new Map<Element, string>();
+  const links = new Map<string, Element[]>();
   for (const link of doc.querySelectorAll(vacancySelector)) {
-    if (link.closest('aside,[data-qa*="recommend"],[data-qa*="vacancy-serp"],[data-qa*="similar"]'))
+    if (link.closest(outsideHistory)) continue;
+    const id = vacancyID(link);
+    if (!id) continue;
+    found.set(id, '');
+    if (!links.has(id)) links.set(id, []);
+    links.get(id)!.push(link);
+    for (
+      let parent: Element | null = link;
+      parent && !parent.matches(stopAt);
+      parent = parent.parentElement
+    ) {
+      owners.set(parent, owners.has(parent) && owners.get(parent) !== id ? '' : id);
+    }
+  }
+  const count = (key: string) => {
+    if (diagnostics) diagnostics[key] = (diagnostics[key] ?? 0) + 1;
+  };
+  const candidates = new Map<string, Set<string>>();
+  const nodes = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  while (nodes.nextNode()) {
+    const node = nodes.currentNode;
+    const el = node.parentElement;
+    if (!el || el.closest('style,script,noscript,nav,[data-qa*="chat"],[data-qa*="message"]'))
       continue;
-    const vacancy = vacancyID(link);
-    if (!vacancy || found.get(vacancy)) continue;
-    found.set(vacancy, statusOf(link, vacancy));
+    const raw = (node.textContent ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const label = normalizedStatus(raw);
+    if (!label) continue;
+    if (refusal(label)) count('refusalTexts');
+    if (
+      el.closest(
+        outsideHistory +
+          ',a[href*="/vacancy/"],[role="menu"],[role="tablist"],[aria-pressed],[data-qa*="filter"],[data-qa*="employer"],[data-qa*="title"],[hidden],[aria-hidden="true"]',
+      ) ||
+      ['отклик', 'сообщение', 'откликнулся'].includes(label)
+    ) {
+      count('excluded');
+      continue;
+    }
+    let card: Element | null = el;
+    while (card && !owners.has(card) && !card.matches(stopAt)) card = card.parentElement;
+    if (!card || !owners.has(card)) {
+      count('noCommonCard');
+      continue;
+    }
+    const id = owners.get(card);
+    if (!id) {
+      count('multipleVacancies');
+      continue;
+    }
+    // Для разнесённых блоков нужен признак строки HH. Вложенный список
+    // внутри ссылки не служит границей всей строки.
+    const ownRow = el.closest(
+      '[data-qa="negotiations-item"],[data-qa="negotiations-list-item"],[data-qa="negotiation-item"],article,tr',
+    );
+    if (ownRow && !ownRow.contains(card)) {
+      count('outsideRow');
+      continue;
+    }
+    const employer = card.querySelector(employerSelector);
+    const row = card.matches('[data-qa*="negotiation"]') || !!employer;
+    if (!row) {
+      count('noRowMarker');
+      continue;
+    }
+    const button = el.closest('button,[role="button"]');
+    if (
+      button &&
+      card.contains(button) &&
+      (button.matches('[data-qa*="action"]') ||
+        normalizedStatus(text(button).toLowerCase()) !== label)
+    ) {
+      count('control');
+      continue;
+    }
+    if (!candidates.has(id)) candidates.set(id, new Set());
+    candidates.get(id)!.add(label);
+  }
+  for (const [id, anchors] of links) {
+    const labels = candidates.get(id);
+    if (labels?.size === 1) {
+      found.set(id, [...labels][0]);
+      count('byText');
+    } else if (labels?.size) {
+      count('ambiguous');
+    } else {
+      // Старые таблицы HH и статусы, разбитые между несколькими тегами.
+      const legacy = new Set(anchors.map((link) => statusOf(link, id)).filter(Boolean));
+      if (legacy.size === 1) {
+        found.set(id, [...legacy][0]);
+        count('byElement');
+      }
+    }
   }
   return found;
 }
@@ -260,27 +358,14 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     isNegotiationsPage(location.href)
   ) {
     // Только текущая вкладка, без переходов, записи и доступа к карточкам.
-    const found = scan(document);
+    const trace: Record<string, number> = { refusalTexts: 0 };
+    const found = scan(document, trace);
     const labels = Array.from(found.values());
-    const refusal = (label: string) =>
-      ['отказ', 'отказано', 'отказ работодателя', 'отклонён', 'отклонен'].includes(label);
-    const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let refusalTexts = 0;
-    while (nodes.nextNode()) {
-      const node = nodes.currentNode;
-      if (
-        node.parentElement?.closest(
-          'style,script,noscript,nav,[data-qa*="chat"],[data-qa*="message"]',
-        )
-      )
-        continue;
-      if (refusal(normalizedStatus(node.textContent?.trim().toLowerCase() ?? ''))) refusalTexts++;
-    }
     respond({
       vacancies: found.size,
       recognized: labels.filter(Boolean).length,
       refusals: labels.filter(refusal).length,
-      refusalTexts,
+      ...trace,
     });
     return;
   }

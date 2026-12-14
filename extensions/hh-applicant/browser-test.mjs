@@ -187,6 +187,7 @@ try {
       const rows=Array.from({length:n===0?20:16},(_,i)=>{
         const label=historyMode==='skip' && n===0?'Неизвестно':labels[i%labels.length];
         const badge='<span><span><span>'+label+'</span></span></span>';
+        if(i%2===0)return '<div data-qa="negotiations-item"><header><i>'+label+'</i></header><section><li><a href="/vacancy/'+(900+n*20+i)+'">Demo</a><span data-qa="negotiation-employer">CI</span></li></section></div>';
         return '<div data-qa="negotiations-item"><div>'+(i%2?'<button>'+badge+'</button>':badge)+'</div><div><section><div><a href="/vacancy/'+(900+n*20+i)+'">Demo</a><span data-qa="negotiation-employer">CI</span></div></section></div><button data-qa="chat">Сообщение</button></div>';
       }).join('');
       return route.fulfill({contentType:'text/html; charset=utf-8',body:'<main><button><span>Отказ</span> 10</button>'+rows+'</main>'});
@@ -629,7 +630,27 @@ try {
   await reportPopup.evaluate(()=>{window.reportJSON='';});
   await reportPopup.locator('#copy-responses').click();
   await reportPopup.waitForFunction(()=>window.reportJSON);
-  assert.deepEqual(await reportPopup.evaluate(()=>JSON.parse(window.reportJSON).check),{vacancies:1,recognized:1,refusals:1,refusalTexts:1});
+  assert.deepEqual(await reportPopup.evaluate(()=>JSON.parse(window.reportJSON).check),{vacancies:1,recognized:1,refusals:1,refusalTexts:1,noRowMarker:1,byElement:1});
+  // Подпись и вложенный блок вакансии находятся в разных частях карточки.
+  await history.evaluate(()=>{
+    document.querySelector('main').innerHTML='<div role="tablist"><button>Отказ</button></div>'+Array.from({length:20},(_,i)=>
+      '<div data-qa="negotiations-item"><header><i>'+(i<7?'Отказ: не подошли':'Ожидание: ответ')+'</i></header><div><section><li><a href="/vacancy/'+(3000+i)+'">Demo</a><span data-qa="negotiation-employer">CI</span></li></section></div></div>'
+    ).join('');
+  });
+  const inspectHistory=async()=>{
+    await reportPopup.evaluate(()=>{window.reportJSON='';});
+    await reportPopup.locator('#copy-responses').click();
+    await reportPopup.waitForFunction(()=>window.reportJSON);
+    return reportPopup.evaluate(()=>JSON.parse(window.reportJSON).check);
+  };
+  assert.deepEqual(await inspectHistory(),{vacancies:20,recognized:20,refusals:7,refusalTexts:8,byText:20,excluded:1});
+  await history.evaluate(()=>{
+    document.querySelector('main').innerHTML='<div data-qa="negotiations-item"><i>Отказ</i><a href="/vacancy/3001">Demo</a><a href="/vacancy/3002">Demo</a></div><div data-qa="negotiations-item"><i>Отказ</i><i>Приглашение</i><a href="/vacancy/3003">Demo</a></div>';
+  });
+  const ambiguous=await inspectHistory();
+  assert.equal(ambiguous.recognized,0);
+  assert.equal(ambiguous.ambiguous,1);
+  assert.equal(ambiguous.multipleVacancies,1);
   assert.equal(imports.length,78);
   await reportPopup.close();
   await history.close();
