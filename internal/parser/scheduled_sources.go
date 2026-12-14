@@ -48,7 +48,7 @@ func scheduleHH(ctx context.Context, runs RunRepository, runID, owner string) er
 
 // completeScheduledHH сохраняет срок следующего сканирования в одной транзакции с receipt.
 func completeScheduledHH(ctx context.Context, tx *sql.Tx, job Job, owner string, code string) error {
-	if job.CompanyID == nil {
+	if hhOwnerKey(job) == 0 {
 		return ErrJobInput
 	}
 	cursor, exists, err := readHHListingCursor(ctx, tx, "go399:"+job.ID, owner, job)
@@ -90,7 +90,7 @@ func completeScheduledHH(ctx context.Context, tx *sql.Tx, job Job, owner string,
 	if p := hhScanPayload(job); p.Direction != "" {
 		next = now + hhSearchInterval(p.Transport, p.Direction, false).Milliseconds()
 	}
-	update, err := tx.ExecContext(ctx, `UPDATE vacancy_source_parsing SET next_run_at=?,last_attempt_at=?,last_result=?,last_error=?,last_success_at=CASE WHEN ?='success' THEN ? ELSE last_success_at END,interval_days=? WHERE company_id=? AND source_id='hh' AND enabled=1 AND revision=? AND source_url=?`, next, now, result, message, result, successAt, settings.IntervalDays, job.CompanyID, cursor.Operation.SourceRevision, cursor.Operation.SourceURL)
+	update, err := tx.ExecContext(ctx, `UPDATE vacancy_source_parsing SET next_run_at=?,last_attempt_at=?,last_result=?,last_error=?,last_success_at=CASE WHEN ?='success' THEN ? ELSE last_success_at END,interval_days=? WHERE company_id<=>? AND agency_id<=>? AND source_id='hh' AND enabled=1 AND revision=? AND source_url=?`, next, now, result, message, result, successAt, settings.IntervalDays, job.CompanyID, job.AgencyID, cursor.Operation.SourceRevision, cursor.Operation.SourceURL)
 	if err != nil {
 		return ErrSettingsStorage
 	}

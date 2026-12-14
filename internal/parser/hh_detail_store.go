@@ -21,7 +21,7 @@ type hhFullTextPlan struct {
 
 func (e HHFullTextExecutor) readHHFullTextPlan(ctx context.Context, tx *sql.Tx, j Job) (hhFullTextPlan, error) {
 	var plan hhFullTextPlan
-	if j.Type != "fetch_full_text" || j.CandidateID == nil || j.CompanyID == nil || j.AgencyID != nil || j.SourceID == nil || *j.SourceID != "hh" {
+	if j.Type != "fetch_full_text" || j.CandidateID == nil || hhOwnerKey(j) == 0 || j.SourceID == nil || *j.SourceID != "hh" {
 		return plan, ErrJobInput
 	}
 	title, err := ReadCandidateTitleInput(ctx, tx, j, e.Owner)
@@ -46,7 +46,11 @@ func (e HHFullTextExecutor) readHHFullTextPlan(ctx context.Context, tx *sql.Tx, 
 	if main.Valid || !sameHHDetailURL(plan.URL, plan.URL) {
 		return plan, ErrCandidateChanged
 	}
-	plan.Source, err = e.Settings.ReadHHSourceTx(ctx, tx, *j.CompanyID)
+	if j.AgencyID != nil {
+		plan.Source, err = agencySource(ctx, tx, j)
+	} else {
+		plan.Source, err = e.Settings.ReadHHSourceTx(ctx, tx, *j.CompanyID)
+	}
 	if err != nil {
 		return plan, err
 	}

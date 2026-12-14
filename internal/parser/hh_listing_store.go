@@ -26,11 +26,17 @@ func (e HHListingExecutor) hhScope(ctx context.Context, tx *sql.Tx, job Job, v a
 }
 
 func (e HHListingExecutor) hhScopeForTransport(ctx context.Context, tx *sql.Tx, job Job, v apifysettings.OperationVersion, rss bool) (string, string, []string, error) {
-	if e.Owner == "" || job.Type != "scan_source" || job.SourceID == nil || *job.SourceID != "hh" || job.CompanyID == nil || job.AgencyID != nil || job.CandidateID != nil || v.CompanyID != *job.CompanyID || v.Generation != job.Generation {
+	if e.Owner == "" || job.Type != "scan_source" || job.SourceID == nil || *job.SourceID != "hh" || hhOwnerKey(job) == 0 || job.AgencyID != nil && !rss || job.CandidateID != nil || v.CompanyID != hhOwnerKey(job) || v.Generation != job.Generation {
 		return "", "", nil, ErrJobInput
 	}
 	if rss {
-		source, err := e.Settings.ReadHHSourceTx(ctx, tx, v.CompanyID)
+		var source apifysettings.HHSource
+		var err error
+		if job.AgencyID != nil {
+			source, err = agencySource(ctx, tx, job)
+		} else {
+			source, err = e.Settings.ReadHHSourceTx(ctx, tx, v.CompanyID)
+		}
 		if err != nil {
 			return "", "", nil, err
 		}
@@ -56,11 +62,11 @@ func (e HHListingExecutor) hhScopeForTransport(ctx context.Context, tx *sql.Tx, 
 	for _, id := range settings.SourceIDs {
 		selected = selected || id == "hh"
 	}
-	if !selected {
+	if !selected || job.AgencyID != nil && !settings.AgenciesEnabled {
 		return "", "", nil, ErrSettingsChanged
 	}
 	var name string
-	if tx.QueryRowContext(ctx, "SELECT company_name FROM company_identity WHERE id=? FOR UPDATE", job.CompanyID).Scan(&name) != nil {
+	if ownerName(ctx, tx, job, &name) != nil {
 		return "", "", nil, ErrSettingsStorage
 	}
 	if row.favorite != 0 {
@@ -116,7 +122,7 @@ func readHHListingCursor(ctx context.Context, tx *sql.Tx, id, owner string, job 
 	if err != nil {
 		return cur, false, ErrSettingsStorage
 	}
-	if json.Unmarshal(raw, &cur) != nil || cur.Version != 1 || !cur.validLineage() || cur.Revision < 1 || user != owner || generation != job.Generation || !company.Valid || company.Int64 != *job.CompanyID || agency.Valid || source != "hh" || cur.Operation.SourceURL != url || cur.Operation.SourceRevision != sourceRev || cur.Operation.SettingsRevision != settingsRev {
+	if json.Unmarshal(raw, &cur) != nil || cur.Version != 1 || !cur.validLineage() || cur.Revision < 1 || user != owner || generation != job.Generation || !matchesOwner(job, company, agency) || source != "hh" || cur.Operation.SourceURL != url || cur.Operation.SourceRevision != sourceRev || cur.Operation.SettingsRevision != settingsRev {
 		return cur, false, ErrHHListingChanged
 	}
 	return cur, true, nil
@@ -128,7 +134,7 @@ func persistHHListingCursor(ctx context.Context, tx *sql.Tx, id, owner string, j
 	}
 	now := time.Now().UnixMilli()
 	if created {
-		_, err = tx.ExecContext(ctx, "INSERT INTO vacancy_discovery_runs(id,user_name,generation,company_id,source_id,source_url,source_revision,settings_revision,result_json,created_at,expires_at) VALUES(?,?,?,?,'hh',?,?,?,?,?,?)", id, owner, job.Generation, job.CompanyID, c.Operation.SourceURL, c.Operation.SourceRevision, c.Operation.SettingsRevision, string(raw), now, now+3600000)
+		_, err = tx.ExecContext(ctx, "INSERT INTO vacancy_discovery_runs(id,user_name,generation,company_id,agency_id,source_id,source_url,source_revision,settings_revision,result_json,created_at,expires_at) VALUES(?,?,?,?,?,'hh',?,?,?,?,?,?)", id, owner, job.Generation, job.CompanyID, job.AgencyID, c.Operation.SourceURL, c.Operation.SourceRevision, c.Operation.SettingsRevision, string(raw), now, now+3600000)
 	} else {
 		_, err = tx.ExecContext(ctx, "UPDATE vacancy_discovery_runs SET source_revision=?,settings_revision=?,result_json=?,expires_at=? WHERE id=?", c.Operation.SourceRevision, c.Operation.SettingsRevision, string(raw), now+3600000, id)
 	}

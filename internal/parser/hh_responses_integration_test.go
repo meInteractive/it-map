@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+
+	"itmap/internal/apifysettings"
 )
 
 func TestHHResponsesDisposable(t *testing.T) {
@@ -166,6 +168,80 @@ func TestHHResponsesDisposable(t *testing.T) {
 	verified, _, err := readVerifiedHHLineage(ctx, tx, gen)
 	if err != nil || !verified[hhCandidateKey{-aid, cid}] {
 		t.Fatal("происхождение отклика", err)
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	exec("UPDATE vacancy_roles SET stable_key='root-it-manager' WHERE id=1")
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	scope := Settings{Priorities: map[string]int64{"scan_source": 20}, OwnerName: "Alex", SourceIDs: []string{"hh"}, Enabled: true}
+	saved := settingsRow{raw: []byte(`{"hhProfessionalRoles":{"1":{"revision":1,"roleIds":["107"]}},"hhKeywordSearch":{"root-it-manager":{"revision":1,"phrases":["менеджер"]}}}`)}
+	now := time.Now().UnixMilli()
+	for _, step := range []struct {
+		enabled  bool
+		favorite int
+		want     int
+	}{{false, 1, 0}, {true, 1, 0}, {true, 1, 2}, {true, 1, 2}} {
+		if step.want > 0 {
+			if _, err = tx.ExecContext(ctx, "INSERT IGNORE INTO company_user_state(user_name,company_name,favorite) VALUES('Alex','Agency',1)"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scope.AgenciesEnabled = step.enabled
+		saved.favorite = int64(step.favorite)
+		if err = queueHHStreams(ctx, tx, gen, scope, saved, now); err != nil {
+			t.Fatal("расписание", err)
+		}
+		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM scheduler_jobs WHERE agency_id=? AND company_id IS NULL AND type='scan_source' AND JSON_VALUE(payload,'$.hhTransport')='rss'`, aid).Scan(&n); err != nil || n != step.want {
+			t.Fatal("потоки RSS", n, err)
+		}
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE firecrawl_settings SET scheduler_json=JSON_MERGE_PATCH(scheduler_json,?, '{"agenciesEnabled":true}')`, string(saved.raw)); err != nil {
+		t.Fatal(err)
+	}
+	scan, err := scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM scheduler_jobs WHERE agency_id=? AND type='scan_source' AND JSON_VALUE(payload,'$.hhKeyword.direction') IS NULL", aid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := agencySource(ctx, tx, scan)
+	if err != nil || !src.UsesRSS() {
+		t.Fatal("транспорт", err)
+	}
+	op := apifysettings.OperationVersion{Generation: gen, CompanyID: -aid, SourceURL: src.URL, SourceRevision: src.Revision}
+	executor := HHListingExecutor{Owner: "Alex"}
+	if _, _, _, err = executor.hhScope(ctx, tx, scan, op); err == nil {
+		t.Fatal("разрешён Apify")
+	}
+	name, hash, roles, err := executor.hhRSSScope(ctx, tx, scan, op)
+	if err != nil || name != "Agency" || len(roles) != 1 {
+		t.Fatal("проверка RSS", name, roles, err)
+	}
+	found, _, _, err := saveHHListingCandidate(ctx, tx, scan, name, src.URL, hhListingVacancy{Title: "PM", URL: "https://hh.ru/vacancy/99891", ExternalID: "99891"}, "http")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := hhKeywordWindow(time.Now())
+	cur := hhListingCursor{Version: 1, Revision: 1, LineageVersion: 1, Profile: "rss", Operation: op, SchedulerHash: hash, ProfessionalRoles: roles, VacancyAgeDays: hhRSSAgeDays, MoscowFilter: true, DateFilterApplied: true, DateFrom: from, DateTo: to, CandidateIDs: []int64{found}, Done: true}
+	cur.setSearchMode()
+	if err = persistHHListingCursor(ctx, tx, "go399:"+scan.ID, "Alex", scan, cur, true); err != nil {
+		t.Fatal(err)
+	}
+	if err = completeScheduledHH(ctx, tx, scan, "Alex", ""); err != nil {
+		t.Fatal("завершение", err)
+	}
+	verified, _, err = readVerifiedHHLineage(ctx, tx, gen)
+	if err != nil || !verified[hhCandidateKey{-aid, found}] || verified[hhCandidateKey{aid, found}] {
+		t.Fatal("проверка владельца", err)
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE vacancy_source_parsing SET config_json='{}' WHERE agency_id=?", aid); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err = executor.hhRSSScope(ctx, tx, scan, op); err == nil {
+		t.Fatal("смена транспорта во время запроса")
 	}
 	if err = tx.Rollback(); err != nil {
 		t.Fatal(err)

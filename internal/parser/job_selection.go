@@ -189,7 +189,10 @@ func claimEligible(job Job, now int64, settings Settings, options ClaimOptions, 
 	if options.VerifiedHHOnly && hh && job.CandidateID != nil && (hhOwnerKey(job) == 0 || !view.verifiedHH[hhCandidateKey{hhOwnerKey(job), *job.CandidateID}]) {
 		return false, false, nil
 	}
-	if isHHRSSJob(job) {
+	if hh && job.AgencyID != nil && job.Type == "scan_source" && !isHHRSSJob(job) {
+		return false, false, nil
+	}
+	if isHHRSSJob(job) || hh && job.AgencyID != nil && job.Type == "fetch_full_text" {
 		return !options.DeferredApifyOnly && options.HHScanPhase != "reconcile", false, nil
 	}
 	if options.DeferredApifyOnly && (!hh || job.Type != "scan_source" || (job.ReasonCode != "apify_busy" && job.ReasonCode != "apify_budget") || job.RunAfter > now-300000) {

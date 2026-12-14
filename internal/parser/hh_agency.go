@@ -104,3 +104,53 @@ func agencySource(ctx context.Context, tx *sql.Tx, j Job) (apifysettings.HHSourc
 	s.Supported = true
 	return s, nil
 }
+
+// Источники агентств участвуют только в бесплатном расписании HH.
+// Ручное отключение источника сохраняется при обновлении каталога.
+func agencyStreams(ctx context.Context, tx *sql.Tx, settings Settings, favorites bool) ([]apifysettings.HHSource, error) {
+	if !settings.AgenciesEnabled {
+		return nil, nil
+	}
+	entries, err := agencyCatalog(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	var sources []apifysettings.HHSource
+	for _, a := range entries {
+		url := a.VacancySources.HH
+		if a.Name == "" || hhEmployerID(url) == "" {
+			continue
+		}
+		if favorites {
+			var favorite bool
+			if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM company_user_state WHERE company_name=? AND user_name=? AND favorite=1)", a.Name, settings.OwnerName).Scan(&favorite); err != nil {
+				return nil, err
+			}
+			if !favorite {
+				continue
+			}
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO agency_identity(agency_name) VALUES(?) ON DUPLICATE KEY UPDATE agency_name=agency_name", a.Name); err != nil {
+			return nil, err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO vacancy_source_parsing(agency_id,source_id,source_url,enabled,auto_enabled,revision,config_json)
+ SELECT id,'hh',?,1,1,1,'{"hhTransport":"rss"}' FROM agency_identity WHERE agency_name=?
+ ON DUPLICATE KEY UPDATE revision=revision+IF(source_url<>VALUES(source_url) OR COALESCE(JSON_VALUE(config_json,'$.hhTransport'),'')<>'rss',1,0),
+ source_url=VALUES(source_url),config_json=JSON_SET(config_json,'$.hhTransport','rss')`, url, a.Name)
+		if err != nil {
+			return nil, err
+		}
+		var s apifysettings.HHSource
+		err = tx.QueryRowContext(ctx, `SELECT -s.agency_id,s.revision,s.source_url,s.config_json FROM vacancy_source_parsing s JOIN agency_identity a ON a.id=s.agency_id WHERE a.agency_name=? AND s.source_id='hh' AND s.enabled=1 FOR UPDATE`, a.Name).Scan(&s.CompanyID, &s.Revision, &s.URL, &s.Config)
+		if err == sql.ErrNoRows {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if s.UsesRSS() {
+			sources = append(sources, s)
+		}
+	}
+	return sources, nil
+}

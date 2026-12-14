@@ -145,7 +145,7 @@ func (e HHListingExecutor) executeHHRSS(ctx context.Context, lease *JobLease, so
 	if json.Unmarshal(job.Payload, &payload) != nil || payload.SourceRevision != source.Revision || payload.SourceURL != source.URL {
 		return HHListingProgress{}, ErrHHListingChanged
 	}
-	operation := apifysettings.OperationVersion{Generation: job.Generation, CompanyID: *job.CompanyID, SourceURL: source.URL, SourceRevision: source.Revision}
+	operation := apifysettings.OperationVersion{Generation: job.Generation, CompanyID: hhOwnerKey(job), SourceURL: source.URL, SourceRevision: source.Revision}
 	cursorID := "go399:" + job.ID
 	employer := apifysettings.HHRSSSourceEmployer(source.URL)
 	if employer == "" {

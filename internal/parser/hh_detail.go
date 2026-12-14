@@ -127,6 +127,9 @@ func (e HHFullTextExecutor) Execute(ctx context.Context, lease *JobLease) (resul
 		return lease.WithinOwned(active, func(tx *sql.Tx) error { return e.validateHHFullTextPlan(active, tx, job, plan) })
 	}
 	if !valid {
+		if job.AgencyID != nil {
+			return result, ErrHHDetailInvalid
+		}
 		if err := check(bounded); err != nil {
 			return result, err
 		}

@@ -61,10 +61,20 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		return HHListingProgress{}, ErrJobInput
 	}
 	job := lease.Job()
-	if job.Type != "scan_source" || job.SourceID == nil || *job.SourceID != "hh" || job.CompanyID == nil || job.AgencyID != nil || job.CandidateID != nil {
+	if job.Type != "scan_source" || job.SourceID == nil || *job.SourceID != "hh" || hhOwnerKey(job) == 0 || job.CandidateID != nil {
 		return HHListingProgress{}, ErrJobInput
 	}
-	source, err := e.Settings.ReadHHSource(ctx, *job.CompanyID)
+	var source apifysettings.HHSource
+	var err error
+	if job.AgencyID != nil {
+		p := hhScanPayload(job)
+		if !isHHRSSJob(job) || e.ResumePrevious {
+			return HHListingProgress{}, ErrHHListingChanged
+		}
+		source = apifysettings.HHSource{CompanyID: hhOwnerKey(job), URL: p.SourceURL, Revision: p.SourceRevision, Config: json.RawMessage(`{"hhTransport":"rss"}`)}
+	} else {
+		source, err = e.Settings.ReadHHSource(ctx, *job.CompanyID)
+	}
 	if err != nil {
 		return HHListingProgress{}, err
 	}
