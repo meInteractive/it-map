@@ -18,6 +18,9 @@ func ReadCandidateExtractionInput(ctx context.Context, tx *sql.Tx, job Job, owne
 	matched := input.Applied
 	for _, role := range input.Roles {
 		if role.Decision == nil {
+			if input.Applied {
+				continue
+			}
 			return CandidateExtractionInput(input), nil
 		}
 		matched = matched || *role.Decision == "match"

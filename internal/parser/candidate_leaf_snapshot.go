@@ -20,6 +20,14 @@ func ReadCandidateLeafInput(ctx context.Context, tx *sql.Tx, job Job, owner stri
 		return CandidateLeafInput{}, ErrSettingsStorage
 	}
 	input.Imported = imported.Valid && imported.Int64 != 0
+	// После раннего структурирования отклика сначала завершаем классификацию.
+	if input.Applied {
+		for _, r := range input.Roles {
+			if r.Decision == nil {
+				return CandidateLeafInput(input), nil
+			}
+		}
+	}
 	if input.ExtractionID == "" {
 		return CandidateLeafInput(input), nil
 	}
