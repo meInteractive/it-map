@@ -76,7 +76,8 @@ func prepareImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url,
 	if err != nil {
 		return importMutation{}, err
 	}
-	if target == 0 && j.AgencyID == nil && *j.SourceID == "hh" {
+	manualTarget := resolution != nil && (resolution.CreateNew || resolution.ExistingVacancyID != nil)
+	if target == 0 && j.AgencyID == nil && (!manualTarget || *j.SourceID == "hh") {
 		target, err = readImportContentTarget(ctx, tx, company, canonical, input.Title, input.DescriptionMD)
 		if err != nil {
 			return importMutation{}, err
@@ -111,6 +112,11 @@ func prepareImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url,
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return importMutation{}, ErrSettingsStorage
 			}
+		}
+		// Ссылка другой площадки сохраняется в vacancy_publication_sources.
+		if field == "url" && existing && main.URL != "" && main.URL != input.URL {
+			plans[i] = importFieldPlan{Value: main.URL}
+			continue
 		}
 		plans[i] = planImportField(current[i], incoming[i], existing, manual != 0, ledger)
 	}

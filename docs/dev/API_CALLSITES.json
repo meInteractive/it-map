@@ -3061,7 +3061,7 @@
     {
       "id": "9aeba4c3b3b1f639",
       "file": "frontend/features/vacancies/VacancyDrawer.tsx",
-      "line": 109,
+      "line": 129,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

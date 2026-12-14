@@ -33,6 +33,7 @@ export function VacancyInfo({
   nav: Navigation;
 }) {
   const salary = vacancySalary(v, entities, view);
+  const links = vacancySourceLinks(v);
   return (
     <div className="vacancy-info-card">
       <h3>Краткая информация</h3>
@@ -88,6 +89,25 @@ export function VacancyInfo({
         {v.archived && <span className="vacancy-archive-badge">Архивная</span>}
         <ResumeStatuses v={v} />
       </div>
+      {links.length > 0 && (
+        <section aria-label="Источники вакансии">
+          <h3>Источники вакансии</h3>
+          <div className="vacancy-drawer-actions">
+            {links.map((source) => (
+              <a
+                key={source.key}
+                className="vacancy-source-button"
+                href={source.href}
+                title={source.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {source.infoLabel}
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

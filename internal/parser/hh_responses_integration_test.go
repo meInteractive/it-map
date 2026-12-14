@@ -89,6 +89,12 @@ func TestHHResponsesDisposable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if target, e := readImportContentTarget(ctx, tx, "Demo", "https://career.example.org/job/1", row.Title, row.Description); e != nil || target != vacancy {
+		t.Fatal("публикация после HH", target, e)
+	}
+	if target, e := readImportContentTarget(ctx, tx, "Demo", "https://hh.ru/vacancy/66688", row.Title, row.Description); e != nil || target != 0 {
+		t.Fatal("разные ID HH", target, e)
+	}
 	if _, err = tx.ExecContext(ctx, "UPDATE vacancy_candidates SET main_vacancy_id=? WHERE id=?", vacancy, candidate); err != nil {
 		t.Fatal(err)
 	}

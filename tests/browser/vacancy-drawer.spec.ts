@@ -331,6 +331,12 @@ test('S11-B04-21/22/23: источники без дублей, пустых hre
     { href: 'https://example.invalid/second?x=a%2Fb', label: 'Дополнительный источник #21', rel: 'noopener noreferrer' },
     { href: 'https://t.me/ci/24?ref=test', label: 'Пост в CI пост', rel: 'noopener noreferrer' },
   ]);
+  await dialog.getByRole('tab',{name:'Инфо'}).click();
+  const info=dialog.getByRole('region',{name:'Источники вакансии'}).getByRole('link');
+  await expect(info).toHaveCount(3);
+  await expect(info.first()).toHaveAttribute('href',v.url);
+  await expect(info.nth(1)).toHaveAttribute('href',v.publicationSources[1].url);
+  await expect(info.last()).toHaveText('Пост в CI пост');
 });
 
 test('S11-B04-22/28/29: исчезновение связанных источников и пустые роли безопасны', async ({ page }) => {
