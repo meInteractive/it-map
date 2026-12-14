@@ -210,7 +210,11 @@ func (s ExtractionStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (A
 		}{x, cached}
 		return plan, nil
 	}
-	request, requestError := PrepareExtractionRequest(x.Prompt, x.Snapshot.Markdown, x.Source)
+	markdown := x.Snapshot.Markdown
+	if x.Title.Applied {
+		markdown = hhResponsePromptText(markdown)
+	}
+	request, requestError := PrepareExtractionRequest(x.Prompt, markdown, x.Source)
 	if requestError == nil {
 		plan.Request = request
 	} else {
@@ -344,6 +348,10 @@ func (s ExtractionStageStore) Save(ctx context.Context, tx *sql.Tx, j Job, plan 
 	_, e = tx.ExecContext(ctx, `INSERT INTO vacancy_extractions(id,candidate_id,snapshot_id,provider,model_id,config_hash,prompt_version,schema_version,extracted_data,processed_at,duration_ms,input_tokens,output_tokens,cost_usd,status,diagnostics) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'success',?)`, id, x.Title.CandidateID, x.Snapshot.ID, x.Config.Provider, out.Generation.Model, x.ConfigHash, x.PromptHash, ExtractionSchemaVersion, string(data), at, now-x.Started, in, output, cost, string(diag))
 	if e != nil {
 		return ErrSettingsStorage
+	}
+	description, _ := result.Data["description_md"].(string)
+	if e = publishHHResponseDescription(ctx, tx, x, description); e != nil {
+		return e
 	}
 	return releaseDetail(ctx, tx, j, x, false)
 }

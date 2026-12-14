@@ -140,7 +140,7 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 		if day, err := time.Parse(time.DateOnly, in.PublishedAt); err == nil && day.Year() >= 2000 && in.PublishedAt <= time.Now().In(moscow).Format(time.DateOnly) {
 			published = in.PublishedAt
 		}
-		res, e := tx.ExecContext(ctx, `INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,published_at,loaded_at) VALUES(?,?,?,?,?,?,UTC_DATE())`, company, entity, "https://hh.ru/vacancy/"+in.Vacancy, in.Title, in.Description, published)
+		res, e := tx.ExecContext(ctx, `INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,published_at,loaded_at) VALUES(?,?,?,?,?,?,UTC_DATE())`, company, entity, "https://hh.ru/vacancy/"+in.Vacancy, in.Title, "", published)
 		if e != nil {
 			return "", e
 		}

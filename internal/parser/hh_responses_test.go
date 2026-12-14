@@ -1,6 +1,9 @@
 package parser
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestHHResponsePolicy(t *testing.T) {
 	for input, want := range map[string]string{"Просмотрен": "Откликнулся", "не просмотрен": "Откликнулся", "Приглашение": "Получил ответ", "Отказ": "Отказ", "Оффер": "Офер", "новое состояние": ""} {
@@ -41,5 +44,32 @@ func TestHHResponseAgencyIdentity(t *testing.T) {
 	duplicate := []byte(`{"companies":[{"name":"Other","vacancySources":{"hh":"https://hh.ru/employer/98"}}],"agencies":[{"name":"Agency","vacancySources":{"hh":"https://hh.ru/employer/98"}}]}`)
 	if _, _, _, err = responseEmployer(duplicate, "98"); err != ErrImportIdentityConflict {
 		t.Fatal(err)
+	}
+}
+
+func TestHHResponseStructureBeforeTitle(t *testing.T) {
+	id := int64(1)
+	in := CandidateStageInput{Applied: true, CandidateID: 2, CompanyID: &id, SourceID: "hh", TitleRevision: 1, TitleHash: "hash", SourceSelected: true, ScopeAllowed: true, Roles: []CandidateStageRole{{ID: 1, PromptVersion: "a", ModelKey: "m"}}, Snapshot: &CandidateStageSnapshot{ID: "raw"}, ExtractionConfigHash: "cfg", ExtractionPromptVersion: "p"}
+	for _, want := range []string{"extract_vacancy", "classify_title"} {
+		p, err := PlanCandidateStage(in)
+		if err != nil || p == nil || p.Type != want {
+			t.Fatal(want, p, err)
+		}
+		in.ExtractionID = "structured"
+	}
+}
+func TestHHResponseTemplate(t *testing.T) {
+	raw := ".tmpl_hh_wrapper {color:red;}\n@media screen {p{display:block}}\nРазработка {API}\nwindow.jqueryMigrateLTROnLoad = function() {try {" + strings.Repeat("js();", 30000) + "} catch (e) {console.error(e);}};\nКлючевые навыки\nGo"
+	cleaned := hhResponsePromptText(raw)
+	if !strings.HasPrefix(cleaned, "Разработка {API}") || !strings.HasSuffix(cleaned, "Ключевые навыки\nGo") || strings.Contains(cleaned, "js();") {
+		t.Fatal("потеря текста или код шаблона")
+	}
+	req, err := PrepareExtractionRequest("Структурирование вакансии", cleaned, ExtractionSource{})
+	if err != nil || req.Task != "vacancy_extraction" {
+		t.Fatal(err)
+	}
+	plain := "Backend {Go} и CSS"
+	if hhResponsePromptText(plain) != plain {
+		t.Fatal("изменён обычный текст")
 	}
 }

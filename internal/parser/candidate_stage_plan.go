@@ -124,7 +124,7 @@ func planCandidateStage(in CandidateStageInput) (*CandidateStagePlan, string, er
 		}
 		return &CandidateStagePlan{Type: kind, Key: fmt.Sprintf("%s:%d:%s", kind, in.CandidateID, key), CompanyID: cloneInt(in.CompanyID), AgencyID: cloneInt(in.AgencyID), CandidateID: in.CandidateID, SourceID: in.SourceID, Payload: payload}
 	}
-	if missing {
+	if missing && !(in.Applied && in.Snapshot != nil && in.ExtractionID == "") {
 		return makePlan("classify_title", version, nil), "", nil
 	}
 	if !matched && !in.Applied {

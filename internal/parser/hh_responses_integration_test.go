@@ -72,7 +72,7 @@ func TestHHResponsesDisposable(t *testing.T) {
 	row.Status = "Отказ"
 	check("created", false)
 	var n int
-	for q, want := range map[string]int{"SELECT COUNT(*) FROM company_applications": 2, "SELECT COUNT(*) FROM company_application_status_history": 3, "SELECT COUNT(*) FROM company_applications WHERE resume_id=2 AND status='Получил ответ'": 1, "SELECT COUNT(*) FROM scheduler_jobs WHERE type='classify_title'": 1} {
+	for q, want := range map[string]int{"SELECT COUNT(*) FROM company_applications": 2, "SELECT COUNT(*) FROM company_application_status_history": 3, "SELECT COUNT(*) FROM company_applications WHERE resume_id=2 AND status='Получил ответ'": 1, "SELECT COUNT(*) FROM scheduler_jobs WHERE type='extract_vacancy'": 1} {
 		if err = db.QueryRowContext(ctx, q).Scan(&n); err != nil || n != want {
 			t.Fatal(q, n, err)
 		}
@@ -89,7 +89,24 @@ func TestHHResponsesDisposable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target, e := readImportContentTarget(ctx, tx, "Demo", "https://career.example.org/job/1", row.Title, row.Description); e != nil || target != vacancy {
+	var placeholder string
+	if err = tx.QueryRowContext(ctx, "SELECT description_md FROM company_vacancies WHERE id=?", vacancy).Scan(&placeholder); err != nil || placeholder != "" {
+		t.Fatal("сырой текст в карточке", err)
+	}
+	hhSource := "hh"
+	responseJob := Job{Type: "extract_vacancy", Generation: gen, CandidateID: &candidate, CompanyID: &company, SourceID: &hhSource}
+	x, err := (ExtractionStageStore{Owner: "Alex"}).read(ctx, tx, responseJob)
+	if err != nil || !x.Title.Applied || x.Prompt == "" {
+		t.Fatal("структурирование отклика", err)
+	}
+	formatted := "## Обязанности\n" + strings.Repeat("Разработка и тестирование. ", 15)
+	if err = publishHHResponseDescription(ctx, tx, x, formatted); err != nil {
+		t.Fatal(err)
+	}
+	if err = publishHHResponseDescription(ctx, tx, x, "повтор"); err != nil {
+		t.Fatal(err)
+	}
+	if target, e := readImportContentTarget(ctx, tx, "Demo", "https://career.example.org/job/1", row.Title, formatted); e != nil || target != vacancy {
 		t.Fatal("публикация после HH", target, e)
 	}
 	if target, e := readImportContentTarget(ctx, tx, "Demo", "https://hh.ru/vacancy/66688", row.Title, row.Description); e != nil || target != 0 {
@@ -129,7 +146,7 @@ func TestHHResponsesDisposable(t *testing.T) {
 		"SELECT COUNT(*) FROM company_applications WHERE company_name='New'":                                              2,
 		"SELECT COUNT(*) FROM company_vacancies WHERE company_name='New'":                                                 2,
 		"SELECT COUNT(*) FROM vacancy_candidates WHERE company_name_raw='New' AND source_url='https://hh.ru/employer/69'": 2,
-		"SELECT COUNT(*) FROM scheduler_jobs WHERE type='classify_title'":                                                 3,
+		"SELECT COUNT(*) FROM scheduler_jobs WHERE type='extract_vacancy'":                                                3,
 	} {
 		if err = db.QueryRowContext(ctx, q).Scan(&n); err != nil || n != want {
 			t.Fatal(q, n, err)
