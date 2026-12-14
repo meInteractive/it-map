@@ -62,7 +62,7 @@ func prepareImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url,
 	if err != nil {
 		return importMutation{}, err
 	}
-	if err = checkImportCatalog(ctx, tx, company); err != nil {
+	if err = checkImportCatalog(ctx, tx, company, ownerEntity(j)); err != nil {
 		return importMutation{}, err
 	}
 	normalized, err := NormalizeExtraction(s.ExtractCache.Data, s.Extraction.Snapshot.Markdown)
@@ -76,7 +76,7 @@ func prepareImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url,
 	if err != nil {
 		return importMutation{}, err
 	}
-	if target == 0 && *j.SourceID == "hh" {
+	if target == 0 && j.AgencyID == nil && *j.SourceID == "hh" {
 		target, err = readImportContentTarget(ctx, tx, company, canonical, input.Title, input.DescriptionMD)
 		if err != nil {
 			return importMutation{}, err
@@ -92,7 +92,7 @@ func prepareImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url,
 	existing := target != 0
 	if existing {
 		err = tx.QueryRowContext(ctx, "SELECT id,company_name,entity_type,url,title,description_md,salary_from,salary_to,level,published_at FROM company_vacancies WHERE id=? FOR UPDATE", target).Scan(&main.ID, &main.Company, &main.Entity, &main.URL, &main.Title, &main.Description, &main.SalaryFrom, &main.SalaryTo, &main.Level, &main.Published)
-		if err != nil || main.Company != company || main.Entity != "company" {
+		if err != nil || main.Company != company || main.Entity != ownerEntity(j) {
 			return importMutation{}, ErrImportIdentityConflict
 		}
 	}
@@ -138,7 +138,7 @@ func applyImportMutation(ctx context.Context, tx *sql.Tx, j Job, company, url, c
 	at := time.Now().UTC().Format(time.RFC3339Nano)
 	action := "create"
 	if !existing {
-		res, e := tx.ExecContext(ctx, "INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,salary_from,salary_to,level,published_at,loaded_at,role) VALUES(?,'company',?,?,?,?,?,?,?,?, '')", company, input.URL, input.Title, input.DescriptionMD, ptrSalary(input.SalaryFrom), ptrSalary(input.SalaryTo), input.Level, importNonempty(input.PublishedAt), input.LoadedAt)
+		res, e := tx.ExecContext(ctx, "INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,salary_from,salary_to,level,published_at,loaded_at,role) VALUES(?,?,?,?,?,?,?,?,?,?, '')", company, ownerEntity(j), input.URL, input.Title, input.DescriptionMD, ptrSalary(input.SalaryFrom), ptrSalary(input.SalaryTo), input.Level, importNonempty(input.PublishedAt), input.LoadedAt)
 		if e != nil {
 			return HHImportResult{}, ErrSettingsStorage
 		}
@@ -291,9 +291,20 @@ func importUnmappedMetadata(normalized map[string]any, level string) map[string]
 }
 
 // Каталог старых вакансий должен быть перенесён до первого импорта компании.
-func checkImportCatalog(ctx context.Context, tx *sql.Tx, company string) error {
+func checkImportCatalog(ctx context.Context, tx *sql.Tx, company, entity string) error {
 	var data []byte
 	if tx.QueryRowContext(ctx, "SELECT data_json FROM app_catalog WHERE id=1 FOR UPDATE").Scan(&data) != nil {
+		return ErrCandidateChanged
+	}
+	if entity == "agency" {
+		var cat hhCatalog
+		if json.Unmarshal(data, &cat) == nil {
+			for _, a := range cat.Agencies {
+				if a.Name == company {
+					return nil
+				}
+			}
+		}
 		return ErrCandidateChanged
 	}
 	var catalog struct {

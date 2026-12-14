@@ -150,6 +150,27 @@ func TestHHResponsesDisposable(t *testing.T) {
 	if _, err = ImportHHResponse(ctx, db, "Alex", true, row); err != ErrImportIdentityConflict {
 		t.Fatal("совпадение названия", err)
 	}
+	exec(`UPDATE app_catalog SET data_json=JSON_SET(data_json,'$.agencies',JSON_ARRAY(JSON_OBJECT('name','Agency','vacancySources',JSON_OBJECT('hh','https://hh.ru/employer/78'))))`)
+	row.Vacancy, row.Employer, row.Name, row.Status = "98768", "78", "Other", "Отказ"
+	check("vacancy", true)
+	check("unchanged", true)
+	var aid, cid int64
+	if err = db.QueryRowContext(ctx, `SELECT i.id,c.id FROM agency_identity i JOIN vacancy_candidates c ON c.agency_id=i.id JOIN scheduler_jobs j ON j.candidate_id=c.id AND j.agency_id=i.id JOIN company_vacancies v ON v.url=c.vacancy_url AND v.company_name=i.agency_name JOIN company_applications a ON a.vacancy_id=v.id WHERE i.agency_name='Agency' AND c.company_id IS NULL AND j.company_id IS NULL AND v.entity_type='agency' AND a.status='Отказ' AND NOT EXISTS(SELECT 1 FROM company_identity WHERE company_name IN ('Agency','Other'))`).Scan(&aid, &cid); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	verified, _, err := readVerifiedHHLineage(ctx, tx, gen)
+	if err != nil || !verified[hhCandidateKey{-aid, cid}] {
+		t.Fatal("происхождение отклика", err)
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	row.Vacancy, row.Employer = "98769", "70"
 	row.Name = "Rollback"
 	exec("UPDATE firecrawl_settings SET scheduler_json=JSON_SET(scheduler_json,'$.enabled',false)")
 	if _, err = ImportHHResponse(ctx, db, "Alex", true, row); err == nil {

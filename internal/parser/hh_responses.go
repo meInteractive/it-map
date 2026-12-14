@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 
 	"itmap/internal/apifysettings"
-	"itmap/internal/backup"
+
 	"itmap/internal/profiles"
 )
 
@@ -107,7 +107,7 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 	}
 	newVacancy := id == 0
 	newCompany := false
-	var source string
+	var source, entity string
 	if newVacancy {
 		if !admin {
 			return "adminRequired", nil
@@ -120,17 +120,9 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 		if !hhResponseID.MatchString(in.Employer) || in.Title == "" || utf8.RuneCountInString(in.Title) > 500 || in.Description == "" || len(in.Description) > 170000 || strings.ContainsRune(in.Description+in.Title, 0) {
 			return "", ErrJobInput
 		}
-		links, e := backup.CatalogCompanySourceURLs(data, "hh")
+		company, source, entity, e = responseEmployer(data, in.Employer)
 		if e != nil {
 			return "", e
-		}
-		for name, link := range links {
-			if hhEmployerID(link) == in.Employer {
-				if company != "" {
-					return "", ErrImportIdentityConflict
-				}
-				company, source = name, link
-			}
 		}
 		if company == "" {
 			company, source, e = addResponseEmployer(ctx, tx, data, in)
@@ -142,7 +134,7 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 		if _, e = tx.ExecContext(ctx, "INSERT IGNORE INTO company_crm(company_name) VALUES(?)", company); e != nil {
 			return "", e
 		}
-		res, e := tx.ExecContext(ctx, `INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,loaded_at) VALUES(?,'company',?,?,?,UTC_DATE())`, company, "https://hh.ru/vacancy/"+in.Vacancy, in.Title, in.Description)
+		res, e := tx.ExecContext(ctx, `INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,loaded_at) VALUES(?,?,?,?,?,UTC_DATE())`, company, entity, "https://hh.ru/vacancy/"+in.Vacancy, in.Title, in.Description)
 		if e != nil {
 			return "", e
 		}
@@ -185,7 +177,7 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 		return "", e
 	}
 	if newVacancy {
-		if e = queueHHResponse(ctx, tx, company, source, in); e != nil {
+		if e = queueHHResponse(ctx, tx, company, source, entity, in); e != nil {
 			return "", e
 		}
 		result = "vacancy"
@@ -196,16 +188,23 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 	return result, tx.Commit()
 }
 
-func queueHHResponse(ctx context.Context, tx *sql.Tx, company, source string, in HHResponse) error {
-	if _, e := tx.ExecContext(ctx, "INSERT IGNORE INTO company_identity(company_name) VALUES(?)", company); e != nil {
-		return e
-	}
-	var companyID int64
-	if e := tx.QueryRowContext(ctx, "SELECT id FROM company_identity WHERE company_name=?", company).Scan(&companyID); e != nil {
-		return e
-	}
+func queueHHResponse(ctx context.Context, tx *sql.Tx, company, source, entity string, in HHResponse) error {
 	hh := "hh"
-	job := Job{CompanyID: &companyID, SourceID: &hh, Type: "scan_source", Payload: json.RawMessage("{}")}
+	job := Job{SourceID: &hh, Type: "scan_source", Payload: json.RawMessage("{}")}
+	var id int64
+	table, col := "company_identity", "company_name"
+	job.CompanyID = &id
+	if entity == "agency" {
+		table, col = "agency_identity", "agency_name"
+		job.CompanyID = nil
+		job.AgencyID = &id
+	}
+	if _, e := tx.ExecContext(ctx, "INSERT IGNORE INTO "+table+"("+col+") VALUES(?)", company); e != nil {
+		return e
+	}
+	if e := tx.QueryRowContext(ctx, "SELECT id FROM "+table+" WHERE "+col+"=?", company).Scan(&id); e != nil {
+		return e
+	}
 	if e := tx.QueryRowContext(ctx, "SELECT generation FROM app_runtime_generation WHERE id=1").Scan(&job.Generation); e != nil {
 		return e
 	}

@@ -31,3 +31,15 @@ func TestHHResponsePolicy(t *testing.T) {
 		t.Fatal("без роли потерян отклик", p, e)
 	}
 }
+
+func TestHHResponseAgencyIdentity(t *testing.T) {
+	data := []byte(`{"companies":[],"agencies":[{"name":"Agency","vacancySources":{"hh":"https://hh.ru/search/vacancy?employer_id=98"}}]}`)
+	name, _, kind, err := responseEmployer(data, "98")
+	if err != nil || kind != "agency" || name != "Agency" {
+		t.Fatal(name, kind, err)
+	}
+	duplicate := []byte(`{"companies":[{"name":"Other","vacancySources":{"hh":"https://hh.ru/employer/98"}}],"agencies":[{"name":"Agency","vacancySources":{"hh":"https://hh.ru/employer/98"}}]}`)
+	if _, _, _, err = responseEmployer(duplicate, "98"); err != ErrImportIdentityConflict {
+		t.Fatal(err)
+	}
+}

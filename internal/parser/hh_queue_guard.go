@@ -144,5 +144,24 @@ func readVerifiedHHLineageReasons(ctx context.Context, tx *sql.Tx, generation st
 	if err = rows.Err(); err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	return out, blockedScans, blockedReasons, legacy, paidEvidence, nil
+	// Импорт отклика получает снимок напрямую, без курсора поиска.
+	rows, err = tx.QueryContext(ctx, `SELECT DISTINCT COALESCE(c.company_id,-c.agency_id),c.id FROM scheduler_jobs j
+ JOIN vacancy_candidates c ON c.id=j.candidate_id AND c.company_id<=>j.company_id AND c.agency_id<=>j.agency_id
+ JOIN vacancy_raw_snapshots s ON s.candidate_id=c.id AND s.source_url=c.vacancy_url
+ JOIN company_vacancies v ON v.url=c.vacancy_url AND v.company_name=c.company_name_raw
+ JOIN company_applications a ON a.vacancy_id=v.id
+ WHERE j.generation=? AND j.status='pending' AND j.source_id='hh' AND c.source_id='hh'
+ AND (c.company_id IS NOT NULL OR c.agency_id IS NOT NULL) AND JSON_VALUE(s.diagnostics,'$.provider')='hh_response'`, generation)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var owner, candidate int64
+		if err = rows.Scan(&owner, &candidate); err != nil {
+			return nil, nil, nil, nil, nil, err
+		}
+		out[hhCandidateKey{owner, candidate}] = true
+	}
+	return out, blockedScans, blockedReasons, legacy, paidEvidence, rows.Err()
 }

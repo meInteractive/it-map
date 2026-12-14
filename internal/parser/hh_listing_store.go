@@ -274,7 +274,11 @@ const (
 func (e hhIdentityConflict) Error() string { return string(e) }
 
 func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sourceURL string, item hhListingVacancy, parser string) (int64, bool, bool, error) {
-	namespace := fmt.Sprintf("company:%d:hh:https://hh.ru", *job.CompanyID)
+	key := hhOwnerKey(job)
+	if key < 0 {
+		key = -key
+	}
+	namespace := fmt.Sprintf("%s:%d:hh:https://hh.ru", ownerEntity(job), key)
 	external, err := canonicalHash([]string{namespace, item.ExternalID})
 	if err != nil {
 		return 0, false, false, err
@@ -312,7 +316,7 @@ func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sour
 		if err != nil {
 			return 0, false, false, err
 		}
-		result, err := tx.ExecContext(ctx, "INSERT INTO vacancy_candidates(creation_token,company_id,company_name_raw,title_raw,title_hash,vacancy_url,canonical_url,source_url,source_id,source_namespace,external_job_id,acquisition_method,first_seen_at,last_seen_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'hh',?,?,'site',?,?,?,?)", token, job.CompanyID, name, item.Title, hash, item.URL, item.URL, sourceURL, namespace, item.ExternalID, now, now, now, now)
+		result, err := tx.ExecContext(ctx, "INSERT INTO vacancy_candidates(creation_token,company_id,agency_id,company_name_raw,title_raw,title_hash,vacancy_url,canonical_url,source_url,source_id,source_namespace,external_job_id,acquisition_method,first_seen_at,last_seen_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'hh',?,?,'site',?,?,?,?)", token, job.CompanyID, job.AgencyID, name, item.Title, hash, item.URL, item.URL, sourceURL, namespace, item.ExternalID, now, now, now, now)
 		if err != nil {
 			return 0, false, false, ErrSettingsStorage
 		}
@@ -329,14 +333,14 @@ func saveHHListingCandidate(ctx context.Context, tx *sql.Tx, job Job, name, sour
 		if err = tx.QueryRowContext(ctx, "SELECT company_id,agency_id,main_vacancy_id,source_namespace,external_job_id FROM vacancy_candidates WHERE id=? FOR UPDATE", id).Scan(&company, &agency, &main, &oldNamespace, &oldExternal); err != nil {
 			return 0, false, false, ErrSettingsStorage
 		}
-		if agency.Valid || company.Valid && company.Int64 != *job.CompanyID {
+		if (agency.Valid || company.Valid) && !matchesOwner(job, company, agency) {
 			return 0, false, false, hhIdentityOwnerMismatch
 		}
 		if oldNamespace.Valid && oldNamespace.String == namespace && oldExternal.Valid && oldExternal.String != item.ExternalID {
 			return 0, false, false, hhIdentityExternalIDMismatch
 		}
 		imported = main.Valid
-		_, err = tx.ExecContext(ctx, "UPDATE vacancy_candidates SET title_updated_at=CASE WHEN title_raw<>? THEN ? ELSE title_updated_at END,title_revision=title_revision+CASE WHEN title_hash<>? THEN 1 ELSE 0 END,title_raw=?,title_hash=?,company_id=?,company_name_raw=?,vacancy_url=?,canonical_url=?,source_url=?,source_id='hh',source_namespace=?,external_job_id=?,acquisition_method='site',last_seen_at=GREATEST(last_seen_at,?),updated_at=? WHERE id=?", item.Title, now, hash, item.Title, hash, job.CompanyID, name, item.URL, item.URL, sourceURL, namespace, item.ExternalID, now, now, id)
+		_, err = tx.ExecContext(ctx, "UPDATE vacancy_candidates SET title_updated_at=CASE WHEN title_raw<>? THEN ? ELSE title_updated_at END,title_revision=title_revision+CASE WHEN title_hash<>? THEN 1 ELSE 0 END,title_raw=?,title_hash=?,company_id=?,agency_id=?,company_name_raw=?,vacancy_url=?,canonical_url=?,source_url=?,source_id='hh',source_namespace=?,external_job_id=?,acquisition_method='site',last_seen_at=GREATEST(last_seen_at,?),updated_at=? WHERE id=?", item.Title, now, hash, item.Title, hash, job.CompanyID, job.AgencyID, name, item.URL, item.URL, sourceURL, namespace, item.ExternalID, now, now, id)
 		if err != nil {
 			return 0, false, false, ErrSettingsStorage
 		}
