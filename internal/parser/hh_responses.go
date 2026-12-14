@@ -18,6 +18,7 @@ import (
 
 // Одна строка истории HH. Номера аккаунтов и переписка не передаются.
 type HHResponse struct {
+	PublishedAt string `json:"publishedAt,omitempty"`
 	ResumeID    int    `json:"resumeId"`
 	Vacancy     string `json:"vacancy"`
 	Status      string `json:"status"`
@@ -134,7 +135,12 @@ func ImportHHResponse(ctx context.Context, db *sql.DB, user string, admin bool, 
 		if _, e = tx.ExecContext(ctx, "INSERT IGNORE INTO company_crm(company_name) VALUES(?)", company); e != nil {
 			return "", e
 		}
-		res, e := tx.ExecContext(ctx, `INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,loaded_at) VALUES(?,?,?,?,?,UTC_DATE())`, company, entity, "https://hh.ru/vacancy/"+in.Vacancy, in.Title, in.Description)
+		// Дата публикации может отсутствовать, например у архивной вакансии.
+		var published any
+		if day, err := time.Parse(time.DateOnly, in.PublishedAt); err == nil && day.Year() >= 2000 && in.PublishedAt <= time.Now().In(moscow).Format(time.DateOnly) {
+			published = in.PublishedAt
+		}
+		res, e := tx.ExecContext(ctx, `INSERT INTO company_vacancies(company_name,entity_type,url,title,description_md,published_at,loaded_at) VALUES(?,?,?,?,?,?,UTC_DATE())`, company, entity, "https://hh.ru/vacancy/"+in.Vacancy, in.Title, in.Description, published)
 		if e != nil {
 			return "", e
 		}

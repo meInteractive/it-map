@@ -328,6 +328,57 @@ async function list() {
   }
   return result();
 }
+const months =
+  'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ');
+function publicationDay(value: unknown) {
+  if (typeof value !== 'string') return;
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:T|$)/);
+  const ru = value.match(/(?:^|опубликована\s+)(\d{1,2})\s+([а-я]+)\s+(\d{4})\b/i);
+  const day =
+    match?.[1] ??
+    (ru &&
+      ru[3] +
+        '-' +
+        String(months.indexOf(ru[2].toLowerCase()) + 1).padStart(2, '0') +
+        '-' +
+        ru[1].padStart(2, '0'));
+  if (!day || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day)
+    return;
+  return day;
+}
+
+function publicationDate(doc: Document, vacancy: string) {
+  // Дата в карточке HH относится к публикации, дата в списке откликов — к переписке.
+  for (const el of doc.querySelectorAll(
+    '[data-qa="vacancy-creation-time"], .vacancy-creation-time, [data-qa="vacancy-publication-date"], [itemprop="datePosted"]',
+  )) {
+    if (el.closest('article[data-qa*="serp"],[data-qa*="recommend"]')) continue;
+    const day =
+      publicationDay(
+        el.getAttribute('datetime') ??
+          el.getAttribute('content') ??
+          el.querySelector('time')?.getAttribute('datetime'),
+      ) ?? publicationDay(text(el));
+    if (day) return day;
+  }
+  const dates = new Set<string>();
+  for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const data = JSON.parse(script.textContent ?? '');
+      const entries = Array.isArray(data) ? data : (data?.['@graph'] ?? [data]);
+      for (const item of entries) {
+        if (item?.['@type'] !== 'JobPosting') continue;
+        if (item.url && !new RegExp('/vacancy/' + vacancy + '(?:[/?#]|$)').test(item.url)) continue;
+        const day = publicationDay(item.datePosted);
+        if (day) dates.add(day);
+      }
+    } catch {
+      /* Некорректная разметка не мешает импорту отклика. */
+    }
+  }
+  return dates.size === 1 ? [...dates][0] : undefined;
+}
+
 async function detail(vacancy: string) {
   if (!allowed.has(vacancy)) throw Error();
   const doc = await read('/vacancy/' + vacancy);
@@ -349,6 +400,7 @@ async function detail(vacancy: string) {
     name: text(label ?? company),
     employer,
     description: description.textContent.trim(),
+    publishedAt: publicationDate(doc, vacancy),
   };
 }
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {

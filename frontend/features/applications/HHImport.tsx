@@ -20,6 +20,7 @@ interface Details {
   title: string;
   description: string;
   employer: string;
+  publishedAt?: string;
   name: string;
 }
 function read<T>(nonce: string, vacancy?: string, startPage?: number): Promise<T> {

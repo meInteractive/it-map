@@ -197,7 +197,7 @@ try {
     const item=(id,status)=>`<div data-qa="negotiations-item"><a href="/vacancy/${id}?tracking=1">Demo</a><span data-qa="negotiations-item-status">${status}</span></div>`;
     return route.fulfill({contentType:'text/html; charset=utf-8',body:second?item(811,'Отказ')+item(812,'Приглашение'): `<main><aside><a href="/vacancy/999">Другая</a><span>Отказ</span></aside><div id="rows"></div><a data-qa="pager-next" href="?page=1">Далее</a><script>setTimeout(()=>document.querySelector('#rows').innerHTML='<div><div><a href="/vacancy/811">Demo</a></div><div><span>Отказ</span></div></div><div data-vacancy-id="813"><span>Не просмотрен</span></div>',900)</script></main>`});
   });
-  await context.route(vacancyURL('812'),route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<a href="/employer/52">Рекомендация</a><h1>CI</h1><a href="/employer/42"><span data-qa="vacancy-company-name">Работодатель</span></a><div data-qa="vacancy-description"><p>Текст</p></div>'}));
+  await context.route(vacancyURL('812'),route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<a href="/employer/52">Рекомендация</a><h1>CI</h1><div class="vacancy-creation-time">Вакансия опубликована 7 декабря 2025 в Москве</div><a href="/employer/42"><span data-qa="vacancy-company-name">Работодатель</span></a><div data-qa="vacancy-description"><p>Текст</p></div>'}));
   const ui=await build({stdin:{contents:`import {createRoot} from 'react-dom/client';
     import {HHImport} from './frontend/features/applications/HHImport';
     createRoot(document.querySelector('main')).render(<HHImport user="CI" resumeId={2} locked={false}/>);`,resolveDir:process.cwd(),loader:'tsx'},write:false,jsx:'automatic',bundle:true});
@@ -211,6 +211,7 @@ try {
   await page.reload();
   await page.addScriptTag({content:ui.outputFiles[0].text});
   await page.getByText(/Последний импорт .*Подтверждено в IT Map 1 из 1/).waitFor({timeout:5000});
+  assert.equal(imports[3].publishedAt,'2025-12-07');
   assert.equal(imports[3].employer,'42');
   assert.equal(imports[3].name,'Работодатель');
   assert.equal(imports[3].description,'Текст');

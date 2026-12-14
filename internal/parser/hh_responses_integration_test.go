@@ -55,7 +55,13 @@ func TestHHResponsesDisposable(t *testing.T) {
 	check("adminRequired", false)
 	check("detail", true)
 	row.Description = strings.Repeat("Работа в команде. ", 30)
+	row.PublishedAt = "2025-12-07"
 	check("vacancy", true)
+	row.PublishedAt = ""
+	var dated bool
+	if err = db.QueryRowContext(ctx, "SELECT published_at='2025-12-07' AND loaded_at=UTC_DATE() FROM company_vacancies WHERE url='https://hh.ru/vacancy/12345'").Scan(&dated); err != nil || !dated {
+		t.Fatal("дата публикации HH", err)
+	}
 	check("unchanged", false)
 	row.Status = "Приглашение"
 	check("updated", false)
