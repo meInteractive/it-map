@@ -51,12 +51,12 @@ func sqlNullableInt(v sql.NullInt64) any {
 // readRelevanceSnapshot повторно определяет scope из БД, не из payload задания.
 func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner string) (relevanceSnapshot, error) {
 	var x relevanceSnapshot
-	if tx == nil || owner == "" || job.CandidateID == nil || job.CompanyID == nil || job.AgencyID != nil || job.SourceID == nil || (*job.SourceID != "hh" && !isFirecrawlSource(*job.SourceID)) {
+	if tx == nil || owner == "" || job.CandidateID == nil || hhOwnerKey(job) == 0 || job.SourceID == nil || (*job.SourceID != "hh" && !isFirecrawlSource(*job.SourceID)) {
 		return x, ErrJobInput
 	}
 	x.Owner = owner
 	x.CandidateID = *job.CandidateID
-	x.CompanyID = *job.CompanyID
+	x.CompanyID = hhOwnerKey(job)
 	x.Roles = []int64{}
 	x.RoleDetails = []relevanceRole{}
 	row, err := readSettingsRow(ctx, tx, true)
@@ -83,13 +83,13 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	var candidateSource, candidateSourceURL sql.NullString
 	var vacancy sql.NullInt64
 	err = tx.QueryRowContext(ctx, "SELECT company_id,agency_id,source_id,source_url,main_vacancy_id FROM vacancy_candidates WHERE id=? FOR UPDATE", x.CandidateID).Scan(&candidateCompany, &candidateAgency, &candidateSource, &candidateSourceURL, &vacancy)
-	if err != nil || !candidateCompany.Valid || candidateCompany.Int64 != x.CompanyID || candidateAgency.Valid || !candidateSource.Valid || candidateSource.String != *job.SourceID || !candidateSourceURL.Valid || candidateSourceURL.String != sourceURL || !vacancy.Valid || vacancy.Int64 <= 0 {
+	if err != nil || !matchesOwner(job, candidateCompany, candidateAgency) || !candidateSource.Valid || candidateSource.String != *job.SourceID || !candidateSourceURL.Valid || candidateSourceURL.String != sourceURL || !vacancy.Valid || vacancy.Int64 <= 0 {
 		return x, ErrCandidateChanged
 	}
 	x.VacancyID = vacancy.Int64
 	x.SourceURL = sourceURL
 	var company string
-	if tx.QueryRowContext(ctx, "SELECT company_name FROM company_identity WHERE id=? FOR UPDATE", x.CompanyID).Scan(&company) != nil || company == "" {
+	if ownerName(ctx, tx, job, &company) != nil || company == "" {
 		return x, ErrCandidateChanged
 	}
 	applied, err := hasHHResponse(ctx, tx, job)
@@ -110,7 +110,7 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	var archived int64
 	var from, to sql.NullInt64
 	err = tx.QueryRowContext(ctx, "SELECT company_name,entity_type,created_at,title,description_md,salary_from,salary_to,archived,url,level,role,published_at,loaded_at FROM company_vacancies WHERE id=? FOR UPDATE", x.VacancyID).Scan(&name, &entity, &x.CreatedAt, &x.Title, &x.Markdown, &from, &to, &archived, &x.VacancyURL, &x.Level, &x.RoleText, &x.PublishedAt, &x.LoadedAt)
-	if err != nil || name != company || entity != "company" || archived != 0 {
+	if err != nil || name != company || entity != ownerEntity(job) || archived != 0 {
 		return x, ErrCandidateChanged
 	}
 	if from.Valid {

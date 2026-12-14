@@ -186,7 +186,7 @@ func claimEligible(job Job, now int64, settings Settings, options ClaimOptions, 
 	if options.VerifiedHHOnly && hh && job.Type == "scan_source" && view.blockedHHScans[job.ID] {
 		return false, false, nil
 	}
-	if options.VerifiedHHOnly && hh && job.CandidateID != nil && (job.CompanyID == nil || !view.verifiedHH[hhCandidateKey{*job.CompanyID, *job.CandidateID}]) {
+	if options.VerifiedHHOnly && hh && job.CandidateID != nil && (hhOwnerKey(job) == 0 || !view.verifiedHH[hhCandidateKey{hhOwnerKey(job), *job.CandidateID}]) {
 		return false, false, nil
 	}
 	if isHHRSSJob(job) {

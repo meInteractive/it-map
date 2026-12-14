@@ -42,7 +42,7 @@ func (e HHImportExecutor) Execute(ctx context.Context, lease *JobLease) (result 
 		return result, ErrJobInput
 	}
 	job := lease.Job()
-	if job.Type != "import_vacancy" || job.CandidateID == nil || job.CompanyID == nil || job.AgencyID != nil || job.SourceID == nil || (*job.SourceID != "hh" && !isFirecrawlSource(*job.SourceID)) {
+	if job.Type != "import_vacancy" || job.CandidateID == nil || hhOwnerKey(job) == 0 || job.SourceID == nil || (*job.SourceID != "hh" && !isFirecrawlSource(*job.SourceID)) {
 		return result, ErrJobInput
 	}
 	companySite := isFirecrawlSource(*job.SourceID)
@@ -81,7 +81,7 @@ func (e HHImportExecutor) Execute(ctx context.Context, lease *JobLease) (result 
 		if sourceURL != sourceURLExpected || canonical != url || !validImportURL(url, sourceURLExpected, *job.SourceID) {
 			return ErrCandidateChanged
 		}
-		if err = tx.QueryRowContext(ctx, "SELECT company_name FROM company_identity WHERE id=? FOR UPDATE", job.CompanyID).Scan(&company); err != nil || company == "" {
+		if err = ownerName(ctx, tx, job, &company); err != nil || company == "" {
 			return ErrCandidateChanged
 		}
 		var receiptID, receiptStatus, receiptAction, receiptData, receiptHash string
@@ -134,6 +134,20 @@ func (e HHImportExecutor) Execute(ctx context.Context, lease *JobLease) (result 
 
 func importSourceURL(ctx context.Context, tx *sql.Tx, job Job, settings Settings) (string, error) {
 	if *job.SourceID == "hh" {
+		if job.AgencyID != nil {
+			if !settings.AgenciesEnabled {
+				return "", ErrCandidateChanged
+			}
+			applied, err := hasHHResponse(ctx, tx, job)
+			if err != nil {
+				return "", err
+			}
+			if applied {
+				return agencyURL(ctx, tx, job)
+			}
+			s, err := agencySource(ctx, tx, job)
+			return s.URL, err
+		}
 		source, err := (apifysettings.Repository{}).ReadHHSourceTx(ctx, tx, *job.CompanyID)
 		if err != nil {
 			return "", err

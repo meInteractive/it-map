@@ -74,7 +74,7 @@ func (s TitleStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (titleSnap
 			selected = true
 		}
 	}
-	if !selected || j.AgencyID != nil && !settings.AgenciesEnabled {
+	if !selected {
 		return titleSnapshot{}, ErrCandidateChanged
 	}
 
@@ -91,6 +91,9 @@ func (s TitleStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (titleSnap
 	applied, e := hasHHResponse(ctx, tx, j)
 	if e != nil {
 		return titleSnapshot{}, e
+	}
+	if j.AgencyID != nil && !settings.AgenciesEnabled && !applied {
+		return titleSnapshot{}, ErrCandidateChanged
 	}
 	if row.favorite != 0 && !applied {
 		var favorite int
