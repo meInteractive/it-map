@@ -58,3 +58,34 @@ func TestRouterBestStartsAtFirstCompatibleModel(t *testing.T) {
 		}
 	}
 }
+
+func TestStructuredRouterLimit(t *testing.T) {
+	now := time.Now()
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	store := &routerMemory{generation: "CI_GENERATION", key: "CI_KEY", row: RouterSnapshot{Configured: true, Revision: 1, Status: "connected", SyncedAt: &stamp, Models: []map[string]any{{"id": "first", "supports_structured_outputs": true}, {"id": "unsupported"}, {"id": "second", "supports_structured_outputs": true}}}}
+	g := NewGenerator(nil, NewRouterService(store))
+	g.Router.now = func() time.Time { return now }
+	var calls []json.RawMessage
+	limit := json.RawMessage(`{"status":429}`)
+	ok := json.RawMessage(`{"model":"second","choices":[{"message":{"content":"91"}}]}`)
+	client := &sequenceCompletion{responses: []json.RawMessage{limit, ok, limit, json.RawMessage(`{}`), json.RawMessage(`{"status":400}`)}, calls: &calls}
+	g.factory = func(aihttp.Provider, string) (CompletionTransport, error) { return client, nil }
+	run := func(task string) (AIResult, error) {
+		return g.run(context.Background(), GenerationRequest{Task: task, Messages: []Message{{Role: "user", Content: "CI"}}, MaxTokens: 1024}, profiles.ModelInput{Provider: "openrouter", OpenRouterModel: "best_free"}, nil)
+	}
+	if r, e := run("vacancy_extraction"); e != nil || !r.Fallback || !slices.Equal(r.Attempted, []string{"first", "second"}) {
+		t.Fatal(r, e)
+	}
+	if r, e := run("vacancy_role"); e != ErrRouterLimited || !slices.Equal(r.Attempted, []string{"second"}) {
+		t.Fatal(r, e)
+	}
+	if r, e := run("vacancy_extraction"); e != ErrRouterLimited || len(r.Attempted) != 0 || len(calls) != 3 {
+		t.Fatal(r, e)
+	}
+	now = now.Add(RouterCooldown)
+	for range 2 {
+		if r, e := run("vacancy_extraction"); e == nil || e == ErrRouterLimited || !slices.Equal(r.Attempted, []string{"first"}) {
+			t.Fatal(r, e)
+		}
+	}
+}

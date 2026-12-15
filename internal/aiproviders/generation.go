@@ -292,15 +292,21 @@ func (g *Generator) router(ctx context.Context, r GenerationRequest, b Billing) 
 		if len(candidates) == 0 {
 			return AIResult{}, generationError("no_structured_models", "Нет доступной бесплатной модели с поддержкой JSON Schema. Обновите модели или выберите OpenAI.", 409)
 		}
-		candidates = candidates[:1]
+
 	}
 	// Результат теста носит справочный характер. Все задачи best_free
 	// начинают с первой подходящей модели общего рейтинга.
 	primary := text(candidates[0]["id"])
 	attempted := []string{}
 	invalid := false
+	limitedCount := 0
+models:
 	for _, m := range candidates {
 		id := text(m["id"])
+		if structured && g.Router.limited(id) {
+			limitedCount++
+			continue
+		}
 		attempted = append(attempted, id)
 		effort := "high"
 		if r.Task == "cover_letter" || structured {
@@ -329,6 +335,11 @@ func (g *Generator) router(ctx context.Context, r GenerationRequest, b Billing) 
 				}
 				var p *aihttp.Error
 				if errors.As(e, &p) {
+					if structured && p.Code == "provider_429" && p.ProviderStatus == 429 {
+						g.Router.limit(id)
+						limitedCount++
+						continue models
+					}
 					if p.Code == "invalid_key" || structured {
 						return AIResult{Attempted: attempted}, e
 					}
@@ -388,8 +399,14 @@ func (g *Generator) router(ctx context.Context, r GenerationRequest, b Billing) 
 			}
 			return AIResult{Model: result.Model, Message: Message{Role: choice.Message.Role, Content: content}, Usage: result.Usage, Fallback: id != primary, Attempted: attempted}, nil
 		}
+		if structured {
+			break
+		}
 	}
 	if structured {
+		if limitedCount == len(candidates) {
+			return AIResult{Attempted: attempted}, ErrRouterLimited
+		}
 		code := "unavailable"
 		if invalid {
 			code = "invalid_output"

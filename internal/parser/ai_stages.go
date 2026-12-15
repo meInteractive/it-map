@@ -161,6 +161,16 @@ func (e *AIStageExecutor) Execute(ctx context.Context, lease *JobLease) (AIStage
 		}
 	}
 	if err != nil {
+		if errors.Is(err, aiproviders.ErrRouterLimited) && !attempt.Unknown() && (job.Type == "extract_vacancy" || job.Type == "assign_roles") && (attempt.Requests() == 0 || job.Attempts < job.MaxAttempts) {
+			if store, ok := e.Store.(AIStageAbortStore); ok {
+				return AIStageOutput{}, attempt.FinishWithin(ctx, AttemptFinish{Job: FinishOptions{Status: "pending", Code: "provider_429", Delay: aiproviders.RouterCooldown, Deferred: attempt.Requests() == 0, Message: err.Error()}}, func(tx *sql.Tx) error {
+					if err := e.Store.Revalidate(ctx, tx, job, plan); err != nil {
+						return err
+					}
+					return store.Abort(ctx, tx, job, plan)
+				})
+			}
+		}
 		// Штатная остановка до первого платного Billing.Run не является
 		// неуспешным AI-результатом. Worker вернёт lease в pending без POST.
 		if errors.Is(err, ErrWorkerDrainBeforePaid) && attempt.Requests() == 0 && !attempt.Unknown() {
