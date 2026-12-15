@@ -64,8 +64,16 @@ button,input,textarea,select{font-family:inherit}button{cursor:pointer}button:di
 .vacancies-table .vacancy-col-source { width: 8%; }
 .vacancies-table .vacancy-table-source { color: #1d5fd1; overflow-wrap: anywhere; }
 @media (min-width: 761px) {
+  /* Фиксированная сетка с процентами свыше 100% сжимала столбец оценки до нуля. */
+  .vacancies-table { table-layout: auto; }
+  .vacancies-table td, .vacancies-table th { overflow-wrap: anywhere; }
+  .vacancies-table .vacancy-status-stack { min-width: 108px; overflow-wrap: normal; }
   .vacancies-table td.vacancy-relevance-cell { padding-inline: 4px; }
   .vacancy-relevance-cell .vacancy-relevance-button { padding-inline: 4px; }
+}
+
+@media (min-width: 761px) and (max-width: 1200px) {
+  .vacancies-table td, .vacancies-table th { padding-inline: 5px; }
 }
 
 .active-resume-emoji { margin-inline-start: 6px; font-size: 1.15em; line-height: 1; }
