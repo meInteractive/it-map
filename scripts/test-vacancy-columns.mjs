@@ -63,6 +63,17 @@ try {
     );
     for (const width of [390, 761, 1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
+      const lines = await page.locator('.vacancy-apply').evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          return range.getClientRects().length;
+        }),
+      );
+      assert.ok(
+        lines.length > 0 && lines.every((count) => count === 1),
+        JSON.stringify({ type, width, lines }),
+      );
       const metrics = await page.locator('tbody tr').evaluateAll((rows) =>
         rows.map((row) => {
           const rect = (sel) => row.querySelector(sel).getBoundingClientRect();

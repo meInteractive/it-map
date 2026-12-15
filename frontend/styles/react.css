@@ -81,3 +81,6 @@ button,input,textarea,select{font-family:inherit}button{cursor:pointer}button:di
   .settings-nav .settings-nav-trigger { position: relative; }
   .active-resume-emoji { position: absolute; top: 4px; left: calc(50% + 5px); margin: 0; font-size: 13px; }
 }
+
+.vacancies-table .vacancy-delete-cell .vacancy-row-actions { flex-wrap: wrap; }
+.vacancy-delete-cell .vacancy-apply { white-space: nowrap; }
