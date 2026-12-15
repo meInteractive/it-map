@@ -9,7 +9,7 @@ const v = (id, dates = {}) => ({
 });
 const order = (records, comparator = comparePublication) =>
   [...records].sort(comparator).map(x => x.id);
-const dateSort = (a, b) => compareVacancies(a, b, 'date', 'company', new Set());
+const dateSort = (a, b) => compareVacancies(a, b, 'date', 'company');
 
 // 13. Новая опубликованная вакансия выше старой, независимо от ID.
 const old = v(80, { publishedAt: '2026-10-01' });

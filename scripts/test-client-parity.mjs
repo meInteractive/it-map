@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {moduleFor,render,nav} from './test-support.mjs';
-const {comparePublication,compareVacancies,vacancySalary,publicationLabel}=await moduleFor('frontend/features/vacancies/model.ts');
+const {comparePublication,compareVacancies,matchesApplication,applicationFilters,vacancySalary,publicationLabel}=await moduleFor('frontend/features/vacancies/model.ts');
 const {VacancyTable}=await moduleFor('frontend/features/vacancies/Vacancies.tsx');
 const {revenue,companySalary,SalaryLines}=await moduleFor('frontend/features/companies/CompanyList.tsx');
 const {Offices}=await moduleFor('frontend/features/companies/Offices.tsx');
@@ -16,10 +16,17 @@ assert.equal(publicationLabel({...base,loadedAt:'2026-10-02'}),'~ 02.10.2026');
 assert.equal(publicationLabel({...base,publishedAt:'2026-02-30',loadedAt:'2026-10-02'}),'~ 02.10.2026');
 assert.ok(comparePublication({id:1,publishedAt:'2026-10-02',createdAt:'2026-10-03'},{id:2,publishedAt:'2026-10-02',createdAt:'2026-10-02'})<0,'Tie by createdAt before id');
 const vacancies=[{id:10,companyName:'No response'},{id:9,companyName:'Other vacancy only'},{id:4,companyName:'Ozon'},{id:3,companyName:'Ozon'},{id:2,companyName:'Agency'},{id:1,companyName:'Direct',applicationId:123}];
-const ids=(general,sort='application')=>[...vacancies].sort((a,b)=>compareVacancies(a,b,sort,'company',new Set(general))).map(v=>v.id);
-assert.deepEqual(ids(['Ozon','Agency']),[4,3,2,1,10,9]);assert.deepEqual(ids(['Agency']),[2,1,10,9,4,3]);assert.deepEqual(ids([]),[1,10,9,4,3,2]);assert.deepEqual(ids([],'date'),[10,9,4,3,2,1]);assert.ok(!vacancies.find(v=>v.companyName==='Ozon').applicationId);
+const ids=filter=>vacancies.filter(v=>matchesApplication(v,filter)).sort((a,b)=>compareVacancies(a,b,'date','company')).map(v=>v.id);
+assert.deepEqual(Object.values(applicationFilters),['Все','С откликом','Без отклика']);
+assert.deepEqual(ids('all'),[10,9,4,3,2,1]);
+assert.deepEqual(ids('with'),[1]);
+assert.deepEqual(ids('without'),[10,9,4,3,2]);
+vacancies[2].applicationId=77;
+vacancies[2].applicationStatus='Отказ';
+assert.deepEqual(ids('with'),[4,1]);
+assert.deepEqual(ids('without'),[10,9,3,2]);
 const html=render(VacancyTable,{records:[{...base,id:1,loadedAt:'2026-10-02',archived:true}],entities,type:'company',admin:false,nav});
-for(const label of ['Название','Роль','Компания','Вилка зарплат','Уровень','Релевантность','Статус отклика','Дата публикации','Действия'])assert.ok(html.includes('<th>'+label+'</th>'));
+for(const label of ['Название','Роль','Компания','Вилка зарплат','Уровень','Релевантность','Статус отклика','Дата публикации','Действия'])assert.ok(html.includes(label==='Релевантность'?'<th scope="col" aria-label="Релевантность"></th>':'<th scope="col">'+label+'</th>'),label);
 assert.match(html,/vacancy-col-title/);assert.match(html,/vacancy-archive-badge/);assert.match(html,/Архивная/);assert.ok(!html.includes('job-delete'));assert.match(html,/~ 02.10.2026/);
 assert.equal(revenue(null),'нет данных в ₽');assert.equal(revenue(0),'0 ₽');assert.equal(revenue(1.25e12),'1,25 трлн ₽');
 assert.equal(companySalary([200000,300000]),'200к - 300к');
@@ -34,7 +41,7 @@ const emailLinks=contactHtml({email:' recruiter@example.com '});assert.equal((em
 const allLinks=contactHtml({linkedinUrl:'https://linkedin.com/in/demo',facebookUrl:'https://facebook.com/demo',setkaUrl:'https://setka.ru/demo',telegram:' @demo_user ',phone:'+7 999 1234567',email:'recruiter@example.com'});
 assert.equal((allLinks.match(/<a\b/g)||[]).length,6);assert.equal((allLinks.match(/target="_blank"/g)||[]).length,4);assert.ok(allLinks.includes('href="https://t.me/demo_user"'));assert.match(allLinks,/Telegram: @demo_user/);
 const invalidLinks=contactHtml({linkedinUrl:'javascript:alert(1)',facebookUrl:'data:text/html,unsafe',setkaUrl:'mailto:wrong@example.com',telegram:'bad user',phone:'call me',email:'  '});assert.equal((invalidLinks.match(/<a\b/g)||[]).length,0);assert.match(invalidLinks,/Способы связи пока не указаны/);
-console.log('Historical UI contracts: table headers, dates/ties, salaries, agency estimates, application sorting, archive badge, metro chips, revenue and non-empty safe contact links.');
+console.log('Historical UI contracts: table headers, dates/ties, salaries, agency estimates, application filter, archive badge, metro chips, revenue and non-empty safe contact links.');
 
 // Channel details use the existing API check timestamp; compact cards preserve publication fallback and escaping.
 const {ChannelDetails,ChannelVacancies}=await moduleFor('frontend/features/channels/Channels.tsx');
