@@ -133,6 +133,9 @@ func (m *sequenceCompletion) ChatCompletions(_ context.Context, b json.RawMessag
 	m.index++
 	var v struct{ Status int }
 	_ = json.Unmarshal(raw, &v)
+	if v.Status == 429 {
+		return nil, &aihttp.Error{Code: "provider_429", Status: 502, ProviderStatus: 429}
+	}
 	if v.Status == 400 {
 		return nil, &aihttp.Error{Code: "reasoning_parameter", Status: 502, ProviderStatus: 400}
 	}

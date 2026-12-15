@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"itmap/internal/integrations/aihttp"
+	"sync"
 	"time"
 )
 
@@ -32,10 +33,17 @@ type RouterTransport interface {
 	Benchmarks(context.Context) (json.RawMessage, error)
 	Key(context.Context) (json.RawMessage, error)
 }
+
+const RouterCooldown = 10 * time.Minute
+
+var ErrRouterLimited = &ServiceError{Code: "provider_429", Status: 429, Message: "Временный лимит всех подходящих бесплатных моделей."}
+
 type RouterService struct {
-	Store   RouterStore
-	factory func(string) (RouterTransport, error)
-	now     func() time.Time
+	cooldownMu   sync.Mutex
+	limitedUntil map[string]time.Time
+	Store        RouterStore
+	factory      func(string) (RouterTransport, error)
+	now          func() time.Time
 }
 
 func NewRouterService(store RouterStore) *RouterService {
@@ -219,4 +227,22 @@ func (s *RouterService) Logs(ctx context.Context) (map[string]any, error) {
 		return nil, e
 	}
 	return map[string]any{"logs": v}, nil
+}
+
+func (s *RouterService) limited(id string) bool {
+	s.cooldownMu.Lock()
+	defer s.cooldownMu.Unlock()
+	if s.now().Before(s.limitedUntil[id]) {
+		return true
+	}
+	delete(s.limitedUntil, id)
+	return false
+}
+func (s *RouterService) limit(id string) {
+	s.cooldownMu.Lock()
+	defer s.cooldownMu.Unlock()
+	if s.limitedUntil == nil {
+		s.limitedUntil = make(map[string]time.Time)
+	}
+	s.limitedUntil[id] = s.now().Add(RouterCooldown)
 }
