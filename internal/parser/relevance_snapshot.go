@@ -13,6 +13,7 @@ import (
 
 // relevanceSnapshot содержит личные данные только в памяти защищённой стадии.
 type relevanceSnapshot struct {
+	Item                                           profiles.NamedResume
 	CandidateID, CompanyID, VacancyID              int64
 	Owner, SourceURL, CreatedAt, Title, Markdown   string
 	VacancyURL, Level, RoleText                    string
@@ -158,10 +159,24 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	}
 	var resume, prompt, provider, openai, openrouter, reasoning sql.NullString
 	var modelRev sql.NullInt64
-	err = tx.QueryRowContext(ctx, "SELECT resume_md,revision FROM user_profiles WHERE user_name=? FOR UPDATE", owner).Scan(&resume, &x.ResumeRevision)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return x, ErrSettingsStorage
+	slot := 1
+	if job.Type == "score_relevance" && len(job.Payload) > 0 {
+		var target struct {
+			ResumeID int `json:"resumeId"`
+		}
+		if json.Unmarshal(job.Payload, &target) != nil {
+			return x, ErrJobInput
+		}
+		if target.ResumeID != 0 {
+			slot = target.ResumeID
+		}
 	}
+	x.Item, err = profiles.ResolveResume(ctx, tx, owner, slot)
+	if err != nil {
+		return x, ErrRelevanceChanged
+	}
+	resume = sql.NullString{String: x.Item.Markdown, Valid: true}
+	x.ResumeRevision = sql.NullInt64{Int64: x.Item.Version, Valid: true}
 	err = tx.QueryRowContext(ctx, "SELECT markdown,revision FROM system_prompts WHERE kind='relevance' FOR UPDATE").Scan(&prompt, &x.PromptRevision)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return x, ErrSettingsStorage
@@ -178,10 +193,23 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return x, ErrSettingsStorage
 	}
+	scores, err := profiles.ReadVacancyScores(ctx, tx, owner, x.VacancyID, x.CreatedAt)
+	if err != nil {
+		return x, ErrSettingsStorage
+	}
+	if slot != 1 || scores.Scores != [3]*profiles.ResumeScore{} {
+		x.Score = sql.NullInt64{}
+		if score := scores.For(x.Item); score != nil {
+			x.Score = sql.NullInt64{Int64: int64(score.Value), Valid: true}
+		}
+	}
 	x.Resume = resume.String
 	x.Prompt = prompt.String
 	x.Config = profiles.ModelInput{Provider: provider.String, OpenAIModel: openai.String, OpenRouterModel: openrouter.String, ReasoningEffort: reasoning.String, Revision: modelRev.Int64}
 	snapshot := []any{job.Generation, x.VacancyID, x.CreatedAt, x.Title, x.Markdown, sqlNullableInt(from), sqlNullableInt(to), sqlNullableString(resume), sqlNullableInt(x.ResumeRevision), sqlNullableString(prompt), sqlNullableInt(x.PromptRevision), sqlNullableString(provider), sqlNullableString(openai), sqlNullableString(openrouter), sqlNullableString(reasoning), sqlNullableInt(modelRev), sqlNullableInt(x.RouterRevision)}
+	if slot > 1 {
+		snapshot = append(snapshot, slot)
+	}
 	if supportsPersonalRelevance(x.Prompt) {
 		signals, readErr := profiles.ReadRelevanceSignals(ctx, tx, owner, x.VacancyID)
 		if readErr != nil {

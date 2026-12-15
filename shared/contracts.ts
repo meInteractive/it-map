@@ -81,6 +81,7 @@ export interface Vacancy {
   roles: VacancyRole[];
   level: string;
   relevance: number | null;
+  relevanceResume?: { id: number; name: string; emoji: string };
   favorite: boolean;
   hidden: boolean;
   archived: boolean;
@@ -214,6 +215,7 @@ export const sourceLabels: Record<string, string> = {
 };
 
 export interface VacancyRelevanceResult {
+  relevanceResume?: Vacancy['relevanceResume'];
   vacancyId: number;
   relevance: number;
   model: string;

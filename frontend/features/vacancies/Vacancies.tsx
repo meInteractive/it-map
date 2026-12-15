@@ -340,7 +340,12 @@ export function VacancyTable({
                 </span>
               </td>
               <td data-label="Релевантность" className="vacancy-relevance-cell">
-                <VacancyRelevance id={v.id} value={v.relevance} title={v.title} />
+                <VacancyRelevance
+                  resume={v.relevanceResume}
+                  id={v.id}
+                  value={v.relevance}
+                  title={v.title}
+                />
               </td>
               <td data-label="Статус">
                 <div className="vacancy-status-stack">
@@ -413,7 +418,12 @@ export function CompanyJobFacts({
       )}
       <span className="job-fact">
         Релевантность:{' '}
-        {v.relevance == null || String(v.relevance) === '' ? '—' : Number(v.relevance) + '%'}
+        {v.relevance == null || String(v.relevance) === '' ? '—' : Number(v.relevance) + '%'}{' '}
+        {v.relevanceResume && (
+          <span title={v.relevanceResume.name} aria-label={v.relevanceResume.name} role="img">
+            {v.relevanceResume.emoji}
+          </span>
+        )}
       </span>
       <span className="job-fact">Опубликована: {publicationLabel(v)}</span>
       {v.loadedAt && <span className="job-fact">Загружена: {vacancyDateLabel(v.loadedAt)}</span>}

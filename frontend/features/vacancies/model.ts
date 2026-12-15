@@ -111,7 +111,7 @@ export function compareVacancies(
 ) {
   if (sort === 'relevance') {
     const value = (v: Vacancy) =>
-      Number.isFinite(Number(v.relevance)) ? Number(v.relevance) : -Infinity;
+      v.relevance != null && Number.isFinite(Number(v.relevance)) ? Number(v.relevance) : -Infinity;
     const diff = value(b) - value(a);
     if (diff) return diff;
   }

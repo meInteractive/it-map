@@ -21,12 +21,14 @@ type ManualRelevanceService struct {
 }
 
 type ManualRelevanceResult struct {
-	VacancyID int64  `json:"vacancyId"`
-	Relevance int    `json:"relevance"`
-	Model     string `json:"model"`
+	RelevanceResume *profiles.RelevanceResume `json:"relevanceResume,omitempty"`
+	VacancyID       int64                     `json:"vacancyId"`
+	Relevance       int                       `json:"relevance"`
+	Model           string                    `json:"model"`
 }
 
 type manualRelevanceInput struct {
+	item                                              profiles.NamedResume
 	generation, snapshot, title, body, resume, prompt string
 	from, to                                          sql.NullInt64
 	config                                            profiles.ModelInput
@@ -40,7 +42,22 @@ type relevanceQuery interface {
 }
 
 func readManualRelevance(ctx context.Context, q relevanceQuery, user string, id int64) (manualRelevanceInput, error) {
+	return readResumeRelevance(ctx, q, user, id, 1)
+}
+func readResumeRelevance(ctx context.Context, q relevanceQuery, user string, id int64, slot int) (manualRelevanceInput, error) {
 	var v manualRelevanceInput
+	item, err := profiles.ResolveResume(ctx, q, user, slot)
+	if err != nil {
+		return v, err
+	}
+	v.item = item
+	key := user
+	switch slot {
+	case 2:
+		key = profiles.Resume2Prefix + user
+	case 3:
+		key = profiles.Resume3Prefix + user
+	}
 	query := `SELECT g.generation,
 		JSON_ARRAY(v.created_at,v.title,v.description_md,v.salary_from,v.salary_to,p.resume_md,p.revision,
 			sp.markdown,sp.revision,m.provider,m.openai_model,m.openrouter_model,m.reasoning_effort,m.revision,
@@ -57,7 +74,7 @@ func readManualRelevance(ctx context.Context, q relevanceQuery, user string, id 
 	if _, locked := q.(*sql.Tx); locked {
 		query += " FOR UPDATE"
 	}
-	err := q.QueryRowContext(ctx, query, user, user, id).Scan(&v.generation, &v.snapshot, &v.title, &v.body, &v.from, &v.to, &v.resume, &v.prompt,
+	err = q.QueryRowContext(ctx, query, key, user, id).Scan(&v.generation, &v.snapshot, &v.title, &v.body, &v.from, &v.to, &v.resume, &v.prompt,
 		&v.config.Provider, &v.config.OpenAIModel, &v.config.OpenRouterModel, &v.config.ReasoningEffort, &v.config.Revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrManualRelevanceMissing
@@ -83,7 +100,30 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	if s.DB == nil || s.Generator == nil || user == "" || id < 1 {
 		return ManualRelevanceResult{}, ErrJobInput
 	}
-	input, err := readManualRelevance(ctx, s.DB, user, id)
+	list, err := profiles.ReadResumeCollection(ctx, s.DB, user)
+	if err != nil {
+		return ManualRelevanceResult{}, err
+	}
+	var result ManualRelevanceResult
+	for _, item := range list.Items {
+		if jsStageTrim(item.Markdown) == "" {
+			continue
+		}
+		result, err = s.recalculateResume(ctx, user, id, item)
+		if err != nil {
+			return ManualRelevanceResult{}, err
+		}
+	}
+	if result.VacancyID == 0 {
+		return ManualRelevanceResult{}, ErrJobInput
+	}
+	return result, nil
+}
+func (s ManualRelevanceService) recalculateResume(ctx context.Context, user string, id int64, item profiles.NamedResume) (ManualRelevanceResult, error) {
+	input, err := readResumeRelevance(ctx, s.DB, user, id, item.ID)
+	if err == nil && input.item != item {
+		return ManualRelevanceResult{}, ErrRelevanceChanged
+	}
 	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
@@ -135,8 +175,8 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	if err = lockManualRelevance(ctx, tx, check); err != nil {
 		return ManualRelevanceResult{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance,updated_at)
-		VALUES(?,?,?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE relevance=VALUES(relevance),updated_at=VALUES(updated_at)`, user, id, score); err != nil {
+	best, winner, err := profiles.SaveResumeScore(ctx, tx, user, id, item, score)
+	if err != nil {
 		return ManualRelevanceResult{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE openrouter_ai_logs SET success=1,actual_model=?,error_code=NULL WHERE id=? AND task='manual_relevance' AND error_code=?", out.Model, billing.receipt, billing.fingerprint); err != nil {
@@ -145,12 +185,12 @@ func (s ManualRelevanceService) Recalculate(ctx context.Context, user string, id
 	if err = tx.Commit(); err != nil {
 		return ManualRelevanceResult{}, err
 	}
-	return ManualRelevanceResult{id, score, out.Model}, nil
+	return ManualRelevanceResult{VacancyID: id, Relevance: best, Model: out.Model, RelevanceResume: winner}, nil
 }
 
 func (input manualRelevanceInput) check(user string, id int64) func(context.Context, relevanceQuery) error {
 	return func(ctx context.Context, q relevanceQuery) error {
-		current, err := readManualRelevance(ctx, q, user, id)
+		current, err := readResumeRelevance(ctx, q, user, id, input.item.ID)
 		if err != nil || !reflect.DeepEqual(current, input) {
 			return ErrRelevanceChanged
 		}
@@ -160,6 +200,9 @@ func (input manualRelevanceInput) check(user string, id int64) func(context.Cont
 
 func (input manualRelevanceInput) fingerprint(user string, id int64) (string, error) {
 	snapshot := []any{input.generation, user, id, input.snapshot}
+	if input.item.ID > 1 {
+		snapshot = append(snapshot, input.item.ID)
+	}
 	if input.signals != nil {
 		snapshot = append(snapshot, input.signals)
 	}

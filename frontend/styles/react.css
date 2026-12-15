@@ -60,7 +60,7 @@ button,input,textarea,select{font-family:inherit}button{cursor:pointer}button:di
 @media(max-width:760px){.vacancy-date-control{width:100%;justify-content:space-between}.vacancy-date-select{font-size:16px;min-height:44px}}
 
 .vacancies-table .vacancy-col-relevance,
-.vacancies-table.with-entity .vacancy-col-relevance { width: 5%; }
+.vacancies-table.with-entity .vacancy-col-relevance { width: max(78px, 6%); }
 .vacancies-table .vacancy-col-source { width: 8%; }
 .vacancies-table .vacancy-table-source { color: #1d5fd1; overflow-wrap: anywhere; }
 @media (min-width: 761px) {
