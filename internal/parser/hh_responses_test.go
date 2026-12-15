@@ -73,3 +73,16 @@ func TestHHResponseTemplate(t *testing.T) {
 		t.Fatal("изменён обычный текст")
 	}
 }
+
+func TestHHResponsePromptMarkdown(t *testing.T) {
+	raw := strings.Repeat(".tmpl_hh_test{color:red} ", 6000) + "Описание вакансии"
+	var x extractionSnapshot
+	x.Snapshot.Markdown = raw
+	if x.promptMarkdown() != raw {
+		t.Fatal("изменён обычный источник")
+	}
+	x.Title.Applied = true
+	if x.promptMarkdown() != "Описание вакансии" || x.Snapshot.Markdown != raw {
+		t.Fatal("ошибка очистки снимка HH")
+	}
+}

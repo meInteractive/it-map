@@ -210,11 +210,7 @@ func (s ExtractionStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (A
 		}{x, cached}
 		return plan, nil
 	}
-	markdown := x.Snapshot.Markdown
-	if x.Title.Applied {
-		markdown = hhResponsePromptText(markdown)
-	}
-	request, requestError := PrepareExtractionRequest(x.Prompt, markdown, x.Source)
+	request, requestError := PrepareExtractionRequest(x.Prompt, x.promptMarkdown(), x.Source)
 	if requestError == nil {
 		plan.Request = request
 	} else {
@@ -423,4 +419,11 @@ func (s ExtractionStageStore) Abort(ctx context.Context, tx *sql.Tx, j Job, plan
 		return nil
 	}
 	return releaseDetail(ctx, tx, j, p.Snapshot, false)
+}
+
+func (x extractionSnapshot) promptMarkdown() string {
+	if x.Title.Applied {
+		return hhResponsePromptText(x.Snapshot.Markdown)
+	}
+	return x.Snapshot.Markdown
 }

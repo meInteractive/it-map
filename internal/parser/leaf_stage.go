@@ -257,7 +257,7 @@ func (s LeafStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AIStage
 	for _, r := range l.Allowed {
 		allowed = append(allowed, aiproviders.LeafRole{ID: r.ID, Path: r.Path})
 	}
-	plan.Request, e = PrepareLeafRoleRequest(l.Prompt, l.Extraction.Title.Raw, l.Extraction.Snapshot.Markdown, allowed, l.Config)
+	plan.Request, e = PrepareLeafRoleRequest(l.Prompt, l.Extraction.Title.Raw, l.Extraction.promptMarkdown(), allowed, l.Config)
 	if e != nil {
 		return AIStagePlan{}, e
 	}
