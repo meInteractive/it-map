@@ -758,7 +758,7 @@
     {
       "id": "relevance",
       "implementation": "partial",
-      "level": "Go HTTP: ручной расчёт и администраторский предпросмотр факторов",
+      "level": "Go HTTP: ручной расчёт по резюме, максимум с эмодзи и администраторский предпросмотр факторов",
       "gap": "Сквозная проверка предпросмотра с реальным провайдером и подключение согласованной формулы к выдаче остаются открыты.",
       "evidence": [
         {
@@ -915,7 +915,7 @@
     }
   ],
   "sourceHashes": {
-    "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
+    "frontend/api/client.ts": "a783675e3875ecb4e69fd3673972692fb7d9bb2b25a6e14ac8e128d5c2362a91",
     "internal/httpapi/handler.go": "bffa96daf158925a3e8fc64a7a79430595f33a77421388a88cdf2877f7231676",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },

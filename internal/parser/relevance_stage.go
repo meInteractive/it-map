@@ -9,6 +9,7 @@ import (
 
 	"itmap/internal/aiproviders"
 	"itmap/internal/backup"
+	"itmap/internal/profiles"
 )
 
 var ErrRelevanceChanged = errors.New("vacancy relevance dependencies changed")
@@ -98,15 +99,8 @@ func (s RelevanceStageStore) Save(ctx context.Context, tx *sql.Tx, j Job, plan A
 	if !valid {
 		return ErrSnapshotInvalid
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE updated_at=IF(relevance IS NULL,CURRENT_TIMESTAMP,updated_at),relevance=IF(relevance IS NULL,VALUES(relevance),relevance)`, x.Owner, x.VacancyID, score)
-	if err != nil {
-		return ErrSettingsStorage
-	}
-	var stored sql.NullInt64
-	if tx.QueryRowContext(ctx, "SELECT relevance FROM company_vacancy_user_state WHERE user_name=? AND vacancy_id=? FOR UPDATE", x.Owner, x.VacancyID).Scan(&stored) != nil || !stored.Valid || stored.Int64 != int64(score) {
-		return ErrRelevanceChanged
-	}
-	return nil
+	_, _, err := profiles.SaveResumeScore(ctx, tx, x.Owner, x.VacancyID, x.Item, score)
+	return err
 }
 
 // Abort проверяет принадлежность плана: Prepare не создаёт отдельные leases.
@@ -119,6 +113,24 @@ func (s RelevanceStageStore) Abort(_ context.Context, _ *sql.Tx, _ Job, plan AIS
 
 // enqueueVacancyRelevance вызывается после импорта в той же транзакции.
 func enqueueVacancyRelevance(ctx context.Context, tx *sql.Tx, j Job, owner string) error {
+	list, err := profiles.ReadResumeCollection(ctx, tx, owner)
+	if err != nil {
+		return ErrSettingsStorage
+	}
+	for _, item := range list.Items {
+		if jsStageTrim(item.Markdown) == "" {
+			continue
+		}
+		target := j
+		target.Type = "score_relevance"
+		target.Payload, _ = json.Marshal(map[string]int{"resumeId": item.ID})
+		if err := enqueueResumeRelevance(ctx, tx, target, owner); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func enqueueResumeRelevance(ctx context.Context, tx *sql.Tx, j Job, owner string) error {
 	x, err := readRelevanceSnapshot(ctx, tx, j, owner)
 	if err != nil {
 		return err
@@ -143,6 +155,9 @@ func enqueueVacancyRelevance(ctx context.Context, tx *sql.Tx, j Job, owner strin
 		return ErrSettingsStorage
 	}
 	fields := map[string]any{"vacancyId": x.VacancyID, "ownerName": owner}
+	if x.Item.ID > 1 {
+		fields["resumeId"] = x.Item.ID
+	}
 	if isFirecrawlSource(*j.SourceID) {
 		fields["firecrawlVersion"] = 1
 	}

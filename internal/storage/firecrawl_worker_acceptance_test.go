@@ -81,7 +81,7 @@ func testFirecrawlWorker(t *testing.T, source, listing, vacancyURL, config strin
 			"DELETE FROM vacancy_roles WHERE id=94901",
 			"DELETE FROM vacancy_detail_settings WHERE id=1",
 			"DELETE FROM vacancy_role_settings WHERE id=1",
-			"DELETE FROM user_profiles WHERE user_name='CI_OWNER'",
+			"DELETE FROM user_profiles WHERE user_name='CI_OWNER' OR user_name REGEXP '^vacancy-scores:[0-9]+:CI_OWNER$'",
 			"DELETE FROM system_prompts WHERE kind='relevance'",
 			"DELETE FROM prompt_model_settings WHERE kind='relevance'",
 			"DELETE FROM openrouter_settings WHERE id=1",

@@ -87,7 +87,7 @@ func hhRelevanceFixture(t *testing.T, setup ...func(*schedulerFixture)) (*schedu
 	s.exec("INSERT INTO prompt_model_settings(kind,provider,openai_model,openrouter_model,reasoning_effort,revision) VALUES('relevance','openrouter','','jev','medium',1)")
 	s.exec("INSERT INTO openrouter_settings(id,revision) VALUES(1,1)")
 	t.Cleanup(func() {
-		for _, q := range []string{"DELETE FROM user_profiles WHERE user_name='CI_OWNER'", "DELETE FROM system_prompts WHERE kind='relevance'", "DELETE FROM prompt_model_settings WHERE kind='relevance'", "DELETE FROM openrouter_settings WHERE id=1"} {
+		for _, q := range []string{"DELETE FROM user_profiles WHERE user_name='CI_OWNER' OR user_name REGEXP '^vacancy-scores:[0-9]+:CI_OWNER$'", "DELETE FROM system_prompts WHERE kind='relevance'", "DELETE FROM prompt_model_settings WHERE kind='relevance'", "DELETE FROM openrouter_settings WHERE id=1"} {
 			if _, err := s.db.ExecContext(context.Background(), q); err != nil {
 				t.Error("relevance cleanup", err)
 			}
@@ -166,7 +166,7 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 		s.exec("INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance) VALUES('Eugene',?,42)", vacancy)
 		t.Cleanup(func() {
 			s.exec("DELETE FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=?", vacancy)
-			s.exec("DELETE FROM user_profiles WHERE user_name IN ('Eugene','vacancy-preferences:Eugene')")
+			s.exec("DELETE FROM user_profiles WHERE user_name IN ('Eugene','vacancy-preferences:Eugene') OR user_name REGEXP '^vacancy-scores:[0-9]+:Eugene$'")
 			s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance_preview'")
 			s.exec("DELETE FROM user_profiles WHERE user_name='config:vacancy-relevance'")
 		})
@@ -296,7 +296,7 @@ func TestMariaDBHHRelevanceDisposable(t *testing.T) {
 		s, _, _, vacancy := hhRelevanceFixture(t)
 		s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('Demo','CI manual resume',1)")
 		t.Cleanup(func() {
-			s.exec("DELETE FROM user_profiles WHERE user_name='Demo'")
+			s.exec("DELETE FROM user_profiles WHERE user_name IN ('Demo',CONCAT('vacancy-scores:',?,':Demo'))", vacancy)
 			s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance'")
 		})
 		s.exec("INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance) VALUES('Demo',?,12),('CI_OWNER',?,85)", vacancy, vacancy)

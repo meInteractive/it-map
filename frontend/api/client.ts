@@ -178,6 +178,7 @@ function applyRelevanceResult(path: string, data: unknown) {
     value > 100
   )
     throw new ApiError('Модель не вернула корректную релевантность.', 502);
+  const relevanceResume = 'relevanceResume' in data ? data.relevanceResume : undefined;
   for (const [key, e] of entries) {
     if (!key.startsWith('/api/vacancies')) continue;
     const cached = e.snapshot.data;
@@ -188,7 +189,7 @@ function applyRelevanceResult(path: string, data: unknown) {
       next.vacancies = cached.vacancies.map((v) => {
         if (v?.id !== id) return v;
         changed = true;
-        return { ...v, relevance: value };
+        return { ...v, relevance: value, relevanceResume };
       });
     }
     if (
@@ -198,7 +199,7 @@ function applyRelevanceResult(path: string, data: unknown) {
       'id' in cached.vacancy &&
       cached.vacancy.id === id
     ) {
-      next.vacancy = { ...cached.vacancy, relevance: value };
+      next.vacancy = { ...cached.vacancy, relevance: value, relevanceResume };
       changed = true;
     }
     if (changed) {

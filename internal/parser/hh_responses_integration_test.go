@@ -5,7 +5,11 @@ package parser
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"itmap/internal/aiproviders"
+	"itmap/internal/profiles"
+	"itmap/internal/vacancies"
 	"os"
 	"strings"
 	"testing"
@@ -146,6 +150,65 @@ func TestHHResponsesDisposable(t *testing.T) {
 	job := Job{Generation: gen, CompanyID: &company, CandidateID: &candidate, SourceID: &source}
 	if x, e := readRelevanceSnapshot(ctx, tx, job, "Alex"); e != nil || x.VacancyID != vacancy {
 		t.Fatal("снимок релевантности", e)
+	}
+	for _, query := range []string{
+		`INSERT INTO vacancy_roles(id,name,stable_key,parent_id) VALUES(2,'Role','leaf',1)`,
+		`INSERT INTO user_profiles(user_name,resume_md) VALUES('Alex','one'),('resume2:Alex','two'),('resume3:Alex','two')`,
+		`UPDATE user_profiles SET resume_md='{"primary":2,"names":["A","B","C"]}' WHERE user_name='resumes:Alex'`,
+		`INSERT INTO system_prompts(kind,markdown) VALUES('relevance','CI')`,
+		`INSERT INTO prompt_model_settings(kind,provider,openrouter_model,reasoning_effort) VALUES('relevance','openrouter','jev','auto')`,
+	} {
+		if _, e := tx.ExecContext(ctx, query); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if _, e := tx.ExecContext(ctx, "INSERT INTO vacancy_role_assignments VALUES(?,2)", vacancy); e != nil {
+		t.Fatal(e)
+	}
+	for range 2 {
+		if e := enqueueVacancyRelevance(ctx, tx, job, "Alex"); e != nil {
+			t.Fatal(e)
+		}
+	}
+	rows, e := tx.QueryContext(ctx, "SELECT "+jobColumns+" FROM scheduler_jobs WHERE type='score_relevance'")
+	if e != nil {
+		t.Fatal(e)
+	}
+	var jobs []Job
+	for rows.Next() {
+		j, e := scanJob(rows)
+		if e != nil {
+			t.Fatal(e)
+		}
+		jobs = append(jobs, j)
+	}
+	rows.Close()
+	if len(jobs) != 3 {
+		t.Fatal("ожидалось три независимых задания", len(jobs))
+	}
+	store := RelevanceStageStore{Owner: "Alex"}
+	for _, j := range jobs {
+		plan, e := store.Prepare(ctx, tx, j)
+		if e != nil || plan.Cached != nil {
+			t.Fatal("подготовка", e)
+		}
+		item := plan.provenance.(relevanceSnapshot).Item
+		if plan.Request.State.(map[string]any)["resumeMd"] != item.Markdown {
+			t.Fatal("резюме")
+		}
+		if e := store.Revalidate(ctx, tx, j, plan); e != nil {
+			t.Fatal(e)
+		}
+		var out AIStageOutput
+		out.Generation.Model = "CI"
+		out.Generation.Message.Content = []string{"0", "91", "62"}[item.ID-1]
+		if e := store.Save(ctx, tx, j, plan, out); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var best int
+	if e := tx.QueryRowContext(ctx, "SELECT relevance FROM company_vacancy_user_state WHERE vacancy_id=? AND user_name='Alex'", vacancy).Scan(&best); e != nil || best != 91 {
+		t.Fatal("максимум", best, e)
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE vacancy_raw_snapshots SET diagnostics='{}' WHERE candidate_id=?", candidate); err != nil {
 		t.Fatal(err)
@@ -312,4 +375,38 @@ func TestHHResponsesDisposable(t *testing.T) {
 		t.Fatal("осталась компания", n, err)
 	}
 
+	exec("INSERT INTO user_profiles(user_name,resume_md) VALUES('Alex','one'),('resume2:Alex','two')")
+	exec("INSERT INTO system_prompts(kind,markdown) VALUES('relevance','CI')")
+	exec("INSERT INTO prompt_model_settings(kind,provider,openrouter_model,reasoning_effort) VALUES('relevance','openrouter','jev','auto')")
+	if _, err = db.ExecContext(ctx, "UPDATE company_vacancies SET description_md='CI text' WHERE id=?", vacancy); err != nil {
+		t.Fatal(err)
+	}
+	service := ManualRelevanceService{DB: db, Generator: resumeFixture{}}
+	result, err := service.Recalculate(ctx, "Alex", vacancy)
+	if err != nil || result.Relevance != 88 || result.RelevanceResume == nil || result.RelevanceResume.ID != 2 {
+		t.Fatal(result, err)
+	}
+	list, err := (vacancies.Repository{DB: db}).List(ctx, "Alex", nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range list.Vacancies {
+		if v.ID == vacancy {
+			if v.Relevance == nil || *v.Relevance != 88 || v.RelevanceResume == nil || v.RelevanceResume.Emoji != "🟢" {
+				t.Fatal("максимум и эмодзи")
+			}
+			return
+		}
+	}
+	t.Fatal("нет вакансии в списке")
+}
+
+type resumeFixture struct{}
+
+func (resumeFixture) Automatic(ctx context.Context, r aiproviders.GenerationRequest, _ profiles.ModelInput, b aiproviders.Billing) (aiproviders.AIResult, error) {
+	var result aiproviders.AIResult
+	_, err := b.Run(ctx, json.RawMessage(`{"model":"CI","free":true}`), func(context.Context) (json.RawMessage, error) { return nil, nil })
+	result.Model = "CI"
+	result.Message.Content = map[string]string{"one": "31", "two": "88"}[r.State.(map[string]any)["resumeMd"].(string)]
+	return result, err
 }

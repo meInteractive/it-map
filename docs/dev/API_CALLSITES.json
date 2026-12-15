@@ -2997,7 +2997,7 @@
     {
       "id": "4d43454e8fdaf721",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 439,
+      "line": 449,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -3013,7 +3013,7 @@
     {
       "id": "7f670cfffe2968c2",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 462,
+      "line": 472,
       "call": "load",
       "method": "GET",
       "methodExpression": "GET",
@@ -3029,7 +3029,7 @@
     {
       "id": "79a374e05b348366",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 559,
+      "line": 569,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

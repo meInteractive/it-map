@@ -38,7 +38,7 @@ func TestMariaDBParserStagingMockDisposable(t *testing.T) {
 	}
 	s.exec("INSERT INTO openrouter_settings(id,revision) VALUES(1,1)")
 	t.Cleanup(func() {
-		for _, q := range []string{"DELETE FROM vacancy_detail_leases", "DELETE FROM vacancy_import_write_context", "DELETE FROM company_vacancies WHERE company_name='CI Apify Runtime'", "DELETE FROM company_vacancy_state WHERE company_name='CI Apify Runtime'", "DELETE FROM company_crm WHERE company_name='CI Apify Runtime'", "DELETE FROM user_profiles WHERE user_name='CI_OWNER'", "DELETE FROM system_prompts WHERE kind='relevance'", "DELETE FROM prompt_model_settings WHERE kind='relevance'", "DELETE FROM openrouter_ai_logs", "DELETE FROM openrouter_settings WHERE id=1", "DELETE FROM vacancy_detail_settings WHERE id=1", "DELETE FROM vacancy_role_settings WHERE id=1", "DELETE FROM vacancy_roles WHERE id=991304", "DELETE FROM apify_account_usage WHERE account_id='StagingMock'"} {
+		for _, q := range []string{"DELETE FROM vacancy_detail_leases", "DELETE FROM vacancy_import_write_context", "DELETE FROM company_vacancies WHERE company_name='CI Apify Runtime'", "DELETE FROM company_vacancy_state WHERE company_name='CI Apify Runtime'", "DELETE FROM company_crm WHERE company_name='CI Apify Runtime'", "DELETE FROM user_profiles WHERE user_name='CI_OWNER' OR user_name REGEXP '^vacancy-scores:[0-9]+:CI_OWNER$'", "DELETE FROM system_prompts WHERE kind='relevance'", "DELETE FROM prompt_model_settings WHERE kind='relevance'", "DELETE FROM openrouter_ai_logs", "DELETE FROM openrouter_settings WHERE id=1", "DELETE FROM vacancy_detail_settings WHERE id=1", "DELETE FROM vacancy_role_settings WHERE id=1", "DELETE FROM vacancy_roles WHERE id=991304", "DELETE FROM apify_account_usage WHERE account_id='StagingMock'"} {
 			if _, err := s.db.ExecContext(context.Background(), q); err != nil {
 				t.Error("staging mock cleanup", err)
 			}
@@ -94,7 +94,7 @@ func TestMariaDBParserStagingSeedDisposable(t *testing.T) {
 		for _, q := range []string{
 			"DELETE FROM vacancy_source_parsing WHERE company_id=991302", "DELETE FROM apify_settings WHERE id=1",
 			"DELETE FROM vacancy_role_classification WHERE role_id=991303", "DELETE FROM vacancy_roles WHERE id=991304", "DELETE FROM vacancy_roles WHERE id=991303",
-			"DELETE FROM vacancy_detail_settings WHERE id=1", "DELETE FROM vacancy_role_settings WHERE id=1", "DELETE FROM user_profiles WHERE user_name='CI_OWNER'",
+			"DELETE FROM vacancy_detail_settings WHERE id=1", "DELETE FROM vacancy_role_settings WHERE id=1", "DELETE FROM user_profiles WHERE user_name='CI_OWNER' OR user_name REGEXP '^vacancy-scores:[0-9]+:CI_OWNER$'",
 			"DELETE FROM system_prompts WHERE kind='relevance'", "DELETE FROM prompt_model_settings WHERE kind='relevance'", "DELETE FROM openrouter_settings WHERE id=1",
 			"DELETE FROM firecrawl_settings WHERE id=1", "DELETE FROM app_catalog WHERE id=1", "DELETE FROM company_identity WHERE id=991302",
 		} {
