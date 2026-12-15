@@ -51,13 +51,15 @@ function read<T>(nonce: string, vacancy?: string, startPage?: number): Promise<T
     );
   });
 }
-async function save(resumeId: number, row: Row, detail?: Details) {
-  return (
-    await request<{ result: string }>('/api/applications/import-hh', {
-      method: 'POST',
-      body: JSON.stringify({ resumeId, vacancy: row.vacancy, status: row.status, ...detail }),
-    })
-  ).result;
+async function save(
+  resumeId: number,
+  row: Row,
+  detail?: Details | { dateOnly: true; publishedAt: string },
+) {
+  return request<{ result: string; needDate?: boolean }>('/api/applications/import-hh', {
+    method: 'POST',
+    body: JSON.stringify({ resumeId, vacancy: row.vacancy, status: row.status, ...detail }),
+  });
 }
 export function HHImport({
   user,
@@ -173,6 +175,8 @@ export function HHImport({
         unknownStatus: 'Неизвестный статус',
         adminRequired: 'Нужны права администратора',
         skipped: 'Не прочитано',
+        dates: 'Дат публикации добавлено',
+        missingDates: 'Не удалось получить дату публикации',
         errors: 'Ошибок',
       };
       if (page.skipped) counts.skipped = page.skipped;
@@ -182,11 +186,25 @@ export function HHImport({
           setText('Резюме №' + resumeId + ' · ' + (i + 1) + ' из ' + page.rows.length);
         let result = 'errors';
         try {
-          result = await save(resumeId, row);
+          const synced = await save(resumeId, row);
+          result = synced.result;
           if (result === 'detail') {
             const detail = await read<Details>(nonce, row.vacancy);
             if (active.current !== nonce) return;
-            result = await save(resumeId, row, detail);
+            result = (await save(resumeId, row, detail)).result;
+          } else if (synced.needDate) {
+            // Статус уже сохранён. Недоступная вакансия не отменяет синхронизацию.
+            try {
+              const { publishedAt } = await read<Details>(nonce, row.vacancy);
+              if (active.current !== nonce) return;
+              if (!publishedAt) counts.missingDates = (counts.missingDates ?? 0) + 1;
+              else if (
+                (await save(resumeId, row, { dateOnly: true, publishedAt })).result === 'dated'
+              )
+                counts.dates = (counts.dates ?? 0) + 1;
+            } catch {
+              counts.missingDates = (counts.missingDates ?? 0) + 1;
+            }
           }
         } catch (error) {
           result = error instanceof ApiError && error.status === 409 ? 'conflict' : 'errors';

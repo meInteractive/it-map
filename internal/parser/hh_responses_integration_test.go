@@ -48,8 +48,8 @@ func TestHHResponsesDisposable(t *testing.T) {
 	check := func(expected string, admin bool) {
 		t.Helper()
 		result, e := ImportHHResponse(ctx, db, "Alex", admin, row)
-		if e != nil || result != expected {
-			t.Fatalf("%s: %q %v", expected, result, e)
+		if e != nil || result.Result != expected {
+			t.Fatalf("%s: %q %v", expected, result.Result, e)
 		}
 	}
 	check("adminRequired", false)
@@ -63,8 +63,35 @@ func TestHHResponsesDisposable(t *testing.T) {
 		t.Fatal("дата публикации HH", err)
 	}
 	check("unchanged", false)
+	syncDate := func(in HHResponse, admin bool, want string, need bool) {
+		t.Helper()
+		got, err := ImportHHResponse(ctx, db, "Alex", admin, in)
+		if err != nil || got.Result != want || got.NeedDate != need {
+			t.Fatal(got, err)
+		}
+	}
+	syncDate(row, true, "unchanged", false)
+	exec("UPDATE company_vacancies SET published_at=NULL WHERE id>0")
+	syncDate(row, true, "unchanged", true)
+	syncDate(row, false, "unchanged", false)
+	date := HHResponse{ResumeID: 2, Vacancy: row.Vacancy, DateOnly: true, PublishedAt: "2025-12-07"}
+	if _, err = ImportHHResponse(ctx, db, "Alex", false, date); err != ErrJobInput {
+		t.Fatal("права", err)
+	}
+	date.PublishedAt = "2025-02-30"
+	if _, err = ImportHHResponse(ctx, db, "Alex", true, date); err != ErrJobInput {
+		t.Fatal("дата", err)
+	}
+	date.PublishedAt = "2025-12-07"
 	row.Status = "Приглашение"
-	check("updated", false)
+	syncDate(row, true, "updated", true)
+	syncDate(date, true, "dated", false)
+	date.PublishedAt = "2025-12-08"
+	syncDate(date, true, "unchanged", false)
+	syncDate(row, true, "unchanged", false)
+	if err = db.QueryRowContext(ctx, "SELECT published_at='2025-12-07' AND loaded_at=UTC_DATE() FROM company_vacancies WHERE url='https://hh.ru/vacancy/12345'").Scan(&dated); err != nil || !dated {
+		t.Fatal("дозагрузка даты", err)
+	}
 	check("unchanged", true)
 	row.Status = "Неизвестный статус"
 	check("unknownStatus", true)

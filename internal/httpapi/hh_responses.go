@@ -47,7 +47,7 @@ func hhResponseHandler(manager *auth.Manager, db *sql.DB) http.HandlerFunc {
 		case err != nil:
 			fail(503, "Не удалось сохранить отклик или запустить обработку вакансии.")
 		default:
-			jsonReply(w, 200, map[string]string{"result": result})
+			jsonReply(w, 200, result)
 		}
 	}
 }
