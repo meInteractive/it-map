@@ -102,23 +102,20 @@ export function comparePublication(a: Vacancy, b: Vacancy) {
     b.id - a.id
   );
 }
-export function compareVacancies(
-  a: Vacancy,
-  b: Vacancy,
-  sort: string,
-  type: EntityType,
-  general: Set<string>,
-) {
+export const applicationFilters = { all: 'Все', with: 'С откликом', without: 'Без отклика' };
+export type ApplicationFilter = keyof typeof applicationFilters;
+
+export function matchesApplication(v: Vacancy, filter: ApplicationFilter) {
+  return (
+    filter === 'all' || (filter === 'with' ? v.applicationId != null : v.applicationId == null)
+  );
+}
+
+export function compareVacancies(a: Vacancy, b: Vacancy, sort: string, type: EntityType) {
   if (sort === 'relevance') {
     const value = (v: Vacancy) =>
       v.relevance != null && Number.isFinite(Number(v.relevance)) ? Number(v.relevance) : -Infinity;
     const diff = value(b) - value(a);
-    if (diff) return diff;
-  }
-  if (sort === 'application') {
-    const diff =
-      Number(!!b.applicationId || general.has(b.companyName)) -
-      Number(!!a.applicationId || general.has(a.companyName));
     if (diff) return diff;
   }
   return (

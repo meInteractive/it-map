@@ -35,6 +35,9 @@ import type { Filters } from '../companies/Filters';
 import {
   comparePublication,
   compareVacancies,
+  applicationFilters,
+  type ApplicationFilter,
+  matchesApplication,
   publicationLabel,
   vacancyDateLabel,
   displayEntity,
@@ -571,10 +574,11 @@ export default function Vacancies({
     }),
     [sort, setSort] = useSectionState('vacancies:sort', 'company');
   const entities = q.data?.entities || [],
-    directory = new Map(entities.map((e) => [e.name, e])),
-    general = new Set(
-      q.data?.applicationSummary?.filter((a) => !a.vacancyId).map((a) => a.companyName),
-    );
+    directory = new Map(entities.map((e) => [e.name, e]));
+  const [application, setApplication] = useSectionState<ApplicationFilter>(
+    'vacancies:application',
+    'all',
+  );
   const roleTree = q.data?.roleTree || [];
   const allowedRoles = directionRoleIds(roleTree, direction);
   const scopedFilters = {
@@ -582,7 +586,9 @@ export default function Vacancies({
     roleIds: vacancyFilters.roleIds.filter((id) => allowedRoles === null || allowedRoles.has(id)),
   };
   const resume = useResumeVacancies();
+  // До выбора активного резюме applicationId учитывает отклики по всем резюме.
   const rows = (q.data?.vacancies || [])
+    .filter((v) => matchesApplication(v, application))
     .map(resume.project)
     .filter(
       (v) =>
@@ -590,7 +596,7 @@ export default function Vacancies({
         visibleVacancy(v, type, directory, filters, scopedFilters, query, roleTree),
     );
   useEffect(() => onCount(rows.length), [rows.length, onCount]);
-  const comparator = (a: Vacancy, b: Vacancy) => compareVacancies(a, b, sort, type, general);
+  const comparator = (a: Vacancy, b: Vacancy) => compareVacancies(a, b, sort, type);
   const groups = new Map<string, Vacancy[]>();
   rows.forEach((v) => {
     const name = displayEntity(v, type);
@@ -625,13 +631,27 @@ export default function Vacancies({
             ))}
           </select>
         </label>
+        <label className="vacancy-date-control">
+          <span>Отклик</span>
+          <select
+            className="vacancy-date-select"
+            aria-label="Отклик"
+            value={application}
+            onChange={(e) => setApplication(e.target.value as ApplicationFilter)}
+          >
+            {Object.entries(applicationFilters).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="vacancy-sort-control">
           <span className="vacancy-sort-label">Сортировка</span>
           <div className="vacancy-sort-modes">
             {Object.entries({
               company: 'По компаниям',
               date: 'Сначала свежие',
-              application: 'С откликом',
               relevance: 'По релевантности',
             }).map(([k, label]) => (
               <button
