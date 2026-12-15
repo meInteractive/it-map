@@ -299,3 +299,28 @@ func (p responsePlanner) Next(ctx context.Context, tx *sql.Tx, job Job) (*Candid
 	}
 	return plan, e
 }
+
+// HHQuestionContext использует ту же проверку основной и дополнительных ссылок, что импорт откликов.
+func HHQuestionContext(ctx context.Context, db *sql.DB, number string) (string, error) {
+	if number == "" {
+		return "", nil
+	}
+	if !hhResponseID.MatchString(number) {
+		return "", ErrJobInput
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	id, _, err := responseVacancy(ctx, tx, number)
+	if errors.Is(err, ErrImportIdentityConflict) {
+		return "", nil
+	}
+	if err != nil || id == 0 {
+		return "", err
+	}
+	var description string
+	err = tx.QueryRowContext(ctx, "SELECT CONCAT(title,CHAR(10),LEFT(description_md,20000)) FROM company_vacancies WHERE id=?", id).Scan(&description)
+	return description, err
+}

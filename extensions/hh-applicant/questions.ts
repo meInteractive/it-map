@@ -1,16 +1,19 @@
-export type QuestionDraft = { index: number; answer: string; needsReview: boolean };
+export type QuestionDraft = { index: number; answer: string; needsReview: boolean; reason?: string };
 
 // Chrome serializes this function for execution in the open vacancy document.
 export function questionnaire(id: string, expected?: string[], drafts?: QuestionDraft[], quiet = false, onStage?: (stage: string) => void,
   onReady?: (form: HTMLFormElement) => void) {
+  const issues: {question: number; reason: string}[] = [];
+  const numbers: number[] = [];
   const phase = expected ? 'fill' : 'scan';
   const trace = (stage: string, details: Record<string, string | number | boolean> = {}) => {
+    if (typeof details.index === 'number') issues.push({ question: numbers[details.index] ?? details.index + 1, reason: stage });
     onStage?.(stage);
     if (!quiet) console.info('[IT Map HH анкета]', { phase, stage, ...details });
   };
   const unavailable = (reason: string, details?: Record<string, string | number | boolean>) => {
     trace(reason, details);
-    return { questions: [], filled: 0, manual: false };
+    return { questions: [], filled: 0, manual: false, issues, numbers };
   };
   const vacancyPage = ['/vacancy/' + id, '/vacancy/' + id + '/'].includes(location.pathname);
   const responseIDs = new URLSearchParams(location.search).getAll('vacancyId');
@@ -81,7 +84,7 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     return '';
   };
 
-  type TextField = { field: HTMLInputElement | HTMLTextAreaElement; question: string };
+  type TextField = { field: HTMLInputElement | HTMLTextAreaElement; question: string; skip?: string };
   type ChoiceField = { field: HTMLInputElement; question: string; options: HTMLInputElement[]; names: string[]; selectable: string[] };
   const fields: (TextField | ChoiceField)[] = [];
   const checkboxCount = Array.from(scope.querySelectorAll('input[type="checkbox"],[role="checkbox"]'))
@@ -108,7 +111,7 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     const normalizedNames = names.map((name) => name.toLowerCase());
     const binary = first.type === 'checkbox';
     if (binary && (names.length !== 2 || !normalizedNames.includes('да') || !normalizedNames.includes('нет'))) {
-      trace('checkbox_group_manual', { options: options.length });
+      fields.push({field:first,question:'',skip:'checkbox_group_manual'});
       continue;
     }
     const selectableNames = names.filter((name, index) => name && enabled(options[index]) &&
@@ -116,19 +119,19 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
       !/^(свой вариант|другое)$/i.test(name));
     if (selectableNames.length < 2) {
       manual = true;
-      trace('choice_options_ambiguous', { options: names.length });
+      fields.push({field:first,question:'',skip:'choice_options_ambiguous'});
       continue;
     }
     let group = first.parentElement;
     while (group && group !== scope && !options.every((option) => group!.contains(option))) group = group.parentElement;
-    if (!group || group === scope) continue;
+    if (!group || group === scope) { fields.push({field:first,question:'',skip:'choice_prompt_missing'}); continue; }
     const legend = group.closest('fieldset,[role="radiogroup"]');
     const prompt = (legend && scope.contains(legend) && (labelText(legend) ||
       normalize(legend.querySelector(':scope > legend')?.textContent ?? ''))) ||
       normalize(Array.from(group.children).find((child) => visible(child) && !child.matches('input,label') &&
         !child.querySelector('input,textarea,button,select,a'))?.textContent ?? '') || precedingPrompt(group);
     if (!prompt) {
-      trace('choice_prompt_missing', { options: options.length });
+      fields.push({field:first,question:'',skip:'choice_prompt_missing'});
       continue;
     }
     if (binary) handledCheckboxes += options.length;
@@ -145,19 +148,38 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
       field.matches('[name="letter"],[data-qa="vacancy-response-popup-form-letter-input"],[placeholder="Сопроводительное письмо" i]')) continue;
     const label = controlLabel(field);
     const question = label && !genericLabel(label) ? label : precedingPrompt(field);
-    if (!question) trace('text_prompt_missing', { control: field.tagName.toLowerCase() });
+    if (!question) fields.push({field,question:'',skip:'text_prompt_missing'});
     else if (!/^сопроводительное письмо$/i.test(question)) fields.push({ field, question });
   }
   fields.sort((a, b) => a.field.compareDocumentPosition(b.field) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-  if (fields.some(({ question }) => question.length > 1200)) return unavailable('question_too_long');
+  // Нумерация диагностики относится к исходной форме, даже если часть полей пропущена.
+  const original = fields.splice(0);
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const {question} of original) {
+    if (seen.has(question)) repeated.add(question);
+    seen.add(question);
+  }
+  original.forEach((field, i) => {
+    const reason = 'skip' in field && field.skip ? field.skip : Array.from(field.question).length > 10000 ? 'question_too_long'
+      : repeated.has(field.question) || fields.length >= 20 ? 'duplicate_or_too_many_questions' : '';
+    if (reason) {
+      manual = true;
+      issues.push({question: i+1, reason});
+      trace(reason);
+    } else {
+      fields.push(field);
+      numbers.push(i+1);
+    }
+  });
 
   const questions = fields.map(({ question }) => question);
-  if (questions.length > 20 || new Set(questions).size !== questions.length) return unavailable('duplicate_or_too_many_questions', { count: questions.length });
+
   trace('questions_recognized', { count: questions.length, manual });
-  if (!expected || !drafts) return { questions, filled: 0, manual };
+  if (!expected || !drafts) return { questions, filled: 0, manual, issues, numbers };
   if (expected.length !== questions.length || expected.some((question, index) => questions[index] !== question)) {
     trace('questions_changed', { expected: expected.length, current: questions.length });
-    return { questions, filled: 0, manual };
+    return { questions, filled: 0, manual, issues, numbers };
   }
 
   if (onReady) {
@@ -176,14 +198,14 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     });
     if (responsePage && scope instanceof HTMLFormElement && fields.length > 0 && drafts.length === fields.length &&
         !manual && !unknown && matches) onReady(scope);
-    return { questions, filled: 0, manual };
+    return { questions, filled: 0, manual, issues, numbers };
   }
 
   let filled = 0;
   for (const draft of drafts) {
     const item = fields[draft.index];
     if (!item || draft.needsReview || !draft.answer) {
-      trace(!item ? 'unknown_question_index' : draft.needsReview ? 'model_requests_review' : 'empty_model_answer', { index: draft.index });
+      trace(!item ? 'unknown_question_index' : draft.needsReview ? (draft.reason || 'model_requests_review') : 'empty_model_answer', { index: draft.index });
       continue;
     }
     if ('options' in item) {
@@ -216,7 +238,7 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     }
     const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const write = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
-    if (!write) continue;
+    if (!write) { trace('field_unavailable', {index: draft.index}); continue; }
     write.call(field, draft.answer);
     if (field.value !== draft.answer || !field.checkValidity()) {
       write.call(field, '');
@@ -226,6 +248,9 @@ export function questionnaire(id: string, expected?: string[], drafts?: Question
     field.dispatchEvent(new Event('input', { bubbles: true }));
     filled++;
   }
+  for (let index = 0; index < fields.length; index++) {
+    if (!drafts.some((draft) => draft.index === index)) trace('missing_answer', {index});
+  }
   trace('fill_complete', { drafts: drafts.length, filled, manual });
-  return { questions, filled, manual };
+  return { questions, filled, manual, issues, numbers };
 }

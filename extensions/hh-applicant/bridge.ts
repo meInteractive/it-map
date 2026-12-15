@@ -56,16 +56,24 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (sender.id === chrome.runtime.id && message?.type === hhExtensionDraftQuestions) {
-    if (!Array.isArray(message.questions) || message.questions.length < 1 || message.questions.length > 20 ||
-        message.questions.some((question) => typeof question !== 'string' || question.length > 1200)) return;
-    void fetch('/api/hh/question-drafts', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ questions: message.questions }),
-      signal: AbortSignal.timeout(55000),
-    }).then(async (response) => {
-      if (!response.ok) return { error: 'http', status: response.status };
+    if (!isHHVacancyID(message.vacancyID) || !Array.isArray(message.questions) || message.questions.length < 1 || message.questions.length > 20 ||
+        message.questions.some((question) => typeof question !== 'string' || Array.from(question).length > 10000)) return;
+    void (async () => {
+      const session = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      if (!session.ok) return session;
+      const { name } = await session.json() as { name?: unknown };
+      if (typeof name !== 'string' || !name) throw new Error('session');
+      const slot = Number(localStorage.getItem('itmap:resume:v1:' + encodeURIComponent(name)));
+      const resumeId = [1, 2, 3].includes(slot) ? slot : 0;
+      return fetch('/api/hh/question-drafts', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ questions: message.questions, resumeId, resumeUser: name, vacancyId: message.vacancyID }),
+        signal: AbortSignal.timeout(55000),
+      });
+    })().then(async (response) => {
+      if (!response.ok) return { error: 'http', status: response.status, model: (await response.json().catch(() => null) as { model?: unknown } | null)?.model };
       return response.json();
     }).then(respond, () => respond({ error: 'request_failed' }));
     return true;

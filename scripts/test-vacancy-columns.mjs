@@ -50,12 +50,14 @@ try {
   for (const type of ['company', 'agency', 'channel']) {
     const html = render(VacancyTable, {
       records,
-      entities: [],
+      entities: [{ name: base.companyName, applicationUrl: 'https://example.com/apply' }],
       type,
       context: true,
       admin: true,
       nav,
     });
+    assert.doesNotMatch(html, /example\.com\/apply/);
+    assert.match(html, /Откликнуться/);
     await page.setContent(
       '<style>' + css + '</style><div class="vacancies-group">' + html + '</div>',
     );

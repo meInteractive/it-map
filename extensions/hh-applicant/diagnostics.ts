@@ -19,6 +19,13 @@ export const questionFillStages = [
   'questions_changed',
   'model_requests_review',
   'empty_model_answer',
+  'missing_answer',
+  'duplicate_answer',
+  'draft_failed',
+  'choice_options_ambiguous',
+  'choice_prompt_missing',
+  'text_prompt_missing',
+  'checkbox_group_manual',
   'unknown_question_index',
   'answer_does_not_match_option',
   'choice_already_selected_or_unavailable',
@@ -38,4 +45,26 @@ export const questionFillStages = [
 
 export function isQuestionFillStage(stage: unknown): stage is typeof questionFillStages[number] {
   return questionFillStages.some((allowed) => allowed === stage);
+}
+
+declare const chrome: { storage: { local: { set(value: Record<string, unknown>): Promise<void> } } };
+export const questionnaireKey = 'hh-last-questionnaire-v1';
+
+// В журнал попадают только номера полей, коды причин и идентификатор модели.
+export async function recordQuestionnaire(
+  scan: { numbers: number[]; issues: { question: number; reason: string }[] },
+  model?: string,
+  failure?: 'questions_changed' | 'draft_failed',
+) {
+  const issues = scan.issues.filter(item => isQuestionFillStage(item.reason))
+    .map(({ question, reason }) => ({ question, reason }));
+  if (failure) for (const question of scan.numbers) issues.push({ question, reason: failure });
+  await chrome.storage.local.set({
+    [questionnaireKey]: {
+      at: new Date().toISOString(),
+      model: typeof model === 'string' && /^[\w.:/+@-]{1,200}$/.test(model) ? model : null,
+      issues: issues.slice(0, 100),
+      requested: scan.numbers.length,
+    },
+  }).catch(() => {});
 }
