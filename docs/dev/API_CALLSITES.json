@@ -2967,7 +2967,7 @@
     {
       "id": "78a531860c76d49f",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 102,
+      "line": 101,
       "call": "request",
       "method": "GET",
       "methodExpression": "GET",
@@ -2983,7 +2983,7 @@
     {
       "id": "ad62ed67af333723",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 129,
+      "line": 128,
       "call": "mutate",
       "method": "DYNAMIC",
       "methodExpression": "method",
@@ -2997,7 +2997,7 @@
     {
       "id": "4d43454e8fdaf721",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 452,
+      "line": 445,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",
@@ -3013,7 +3013,7 @@
     {
       "id": "7f670cfffe2968c2",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 475,
+      "line": 468,
       "call": "load",
       "method": "GET",
       "methodExpression": "GET",
@@ -3029,7 +3029,7 @@
     {
       "id": "79a374e05b348366",
       "file": "frontend/features/vacancies/Vacancies.tsx",
-      "line": 572,
+      "line": 559,
       "call": "useApi",
       "method": "GET",
       "methodExpression": "GET",

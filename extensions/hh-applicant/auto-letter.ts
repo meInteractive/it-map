@@ -3,7 +3,7 @@ import { hhExtensionClaimApplication } from '../../shared/hh-extension-protocol'
 import { hhExtensionApplicationResult, hhExtensionReserveLetter, hhExtensionTakeLetter, isHHExtensionLetter } from '../../shared/hh-extension-protocol';
 import { applicationLetterDialog, canSendLetter, deliveredResume, letterChallenge, letterDialog, letterOpener, writeLetter } from './delivered-letter';
 import { fillLetter } from './letter';
-import { isQuestionFillStage, questionFillReport, reserveQuestionSubmit } from './diagnostics';
+import { recordQuestionnaire, isQuestionFillStage, questionFillReport, reserveQuestionSubmit } from './diagnostics';
 import { questionnaire, type QuestionDraft } from './questions';
 import { inspectVacancy, responseVacancyID, vacancyID } from './vacancy';
 
@@ -43,18 +43,28 @@ async function fillApplicationQuestions(id: string, submitResponse = false) {
   let active = true;
   const stop = () => { active = false; };
   window.addEventListener('pagehide', stop, { once: true });
+  let lastScan: ReturnType<typeof questionnaire> | undefined;
   const stages = new Set<string>();
   const collectStage = (stage: string) => { if (isQuestionFillStage(stage)) stages.add(stage); };
   const report = () => chrome.runtime.sendMessage({ type: questionFillReport, stages: [...stages] });
   try {
     while (active && Date.now() < deadline) {
       stages.clear();
-      const { questions } = questionnaire(id, undefined, undefined, true, collectStage);
+      const scan = questionnaire(id, undefined, undefined, true, collectStage);
+      lastScan = scan;
+      const { questions } = scan;
+      if (!questions.length && scan.issues.some(item => item.reason === 'question_too_long')) {
+        await recordQuestionnaire(scan);
+        await report();
+        return;
+      }
       if (questions.length) {
         const reply = await chrome.runtime.sendMessage({ type: hhExtensionDraftQuestions, questions }) as
-          { answers?: QuestionDraft[] } | null;
+          { answers?: QuestionDraft[]; model?: string } | null;
         if (active && Array.isArray(reply?.answers)) {
-          const { filled, manual } = questionnaire(id, questions, reply.answers, false, collectStage);
+          const result = questionnaire(id, questions, reply.answers, false, collectStage);
+          const { filled, manual } = result;
+          await recordQuestionnaire(result, reply.model, stages.has('questions_changed') ? 'questions_changed' : undefined);
           if (filled > 0) stages.add('auto_questions_filled');
           if (submitResponse && (filled !== questions.length || manual)) stages.add('questionnaire_submit_not_ready');
           await report().catch(() => {});
@@ -62,6 +72,8 @@ async function fillApplicationQuestions(id: string, submitResponse = false) {
             const stage = await submitQuestionnaire(id, questions, reply.answers, () => active);
             await chrome.runtime.sendMessage({ type: questionFillReport, stages: [stage] });
           }
+        } else {
+          await recordQuestionnaire(scan, reply?.model, 'draft_failed');
         }
         return;
       }
@@ -69,6 +81,7 @@ async function fillApplicationQuestions(id: string, submitResponse = false) {
     }
     // На карточке анкета появляется лишь у части вакансий.
     if (active && responseVacancyID(location.href) === id) {
+      if (lastScan) await recordQuestionnaire(lastScan);
       stages.add('auto_questions_no_supported_fields');
       await report();
     }

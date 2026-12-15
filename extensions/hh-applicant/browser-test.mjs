@@ -50,19 +50,23 @@ try {
       await route.fulfill({ status: 204 });
       return;
     }
+    if (url.pathname === '/api/session') return route.fulfill({ json: { name: 'CI' } });
     if (url.pathname === '/api/hh/question-drafts') {
       draftRequests++;
-      const payload = route.request().postDataJSON();
+      const {resumeUser, resumeId, vacancyId, ...payload} = route.request().postDataJSON();
+      assert.equal(resumeUser,'CI');
+      assert.equal(resumeId,2);
+      assert.match(vacancyId,/^[0-9]+$/);
       if (payload.questions?.[0] === choiceQuestion) {
         assert.deepEqual(payload, { questions: [choiceQuestion] });
-        await route.fulfill({ json: { answers: [{ index: 0, answer: confirmAccuracy ? 'Да' : '', needsReview: !confirmAccuracy }] } });
+        await route.fulfill({ json: { model: "ci-model", answers: [{ index: 0, answer: confirmAccuracy ? 'Да' : '', needsReview: !confirmAccuracy }] } });
         return;
       }
       assert.deepEqual(payload, { questions: [salaryQuestion] });
-      await route.fulfill({ json: { answers: [{ index: 0, answer: '250 000 рублей на руки', needsReview: false }] } });
+      await route.fulfill({ json: { model: "ci-model", answers: [{ index: 0, answer: '250 000 рублей на руки', needsReview: false }] } });
       return;
     }
-    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>IT Map fixture</main>' });
+    await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<script>localStorage.setItem("itmap:resume:v1:CI","2")</script><main>IT Map fixture</main>' });
   });
   await context.route('https://hh.ru/vacancy/**', async (route) => {
     const automaticLetter = /\/(303|404)$/.test(route.request().url());
@@ -425,6 +429,24 @@ try {
   assert.equal(await questionPage.locator('input[type="number"]').inputValue(), '200000');
   assert.equal(await questionPage.locator('textarea').inputValue(), '');
   assert.equal(await questionPage.locator('input').last().inputValue(), 'Москва');
+  assert.deepEqual(fill.issues, [{question:2,reason:'model_requests_review'},{question:3,reason:'field_already_filled'}]);
+  const options = Array.from({length:5}, (_,i) => 'Option ' + i + ' ' + 'x'.repeat(300));
+  await questionPage.setContent(`<form><h2>Ответьте на вопросы</h2>
+    <label>${'q'.repeat(10001)}<textarea></textarea></label>
+    <div><p>Опыт работы с корпоративными системами?</p>
+    <div>${options.map((name,i)=>`<label><input type="radio" name="experience" value="${i}">${name}</label>`).join('')}</div></div>
+    <label>Доступность<textarea></textarea></label></form>`);
+  const longScan=await questionPage.evaluate(questionnaire,'506');
+  assert.equal(longScan.questions.length,2);
+  assert.ok(longScan.questions[0].length>1200);
+  assert.equal(longScan.manual,true);
+  const partial=await questionPage.evaluate(({fn,questions,answer})=>(0,eval)('('+fn+')')('506',questions,[
+    {index:0,answer,needsReview:false},{index:1,answer:'',needsReview:true}
+  ]),{fn:questionnaire.toString(),questions:longScan.questions,answer:options[3]});
+  assert.equal(partial.filled,1);
+  assert.equal(partial.manual,true);
+  assert.deepEqual(partial.issues,[{question:1,reason:'question_too_long'},{question:3,reason:'model_requests_review'}]);
+  assert.equal(await questionPage.locator('input:checked').getAttribute('value'),'3');
   await questionPage.setContent(`<form onsubmit="window.submitted = true; return false">
     <h1>Отклик на вакансию</h1>
     <h2>Ответьте на вопросы</h2>
@@ -750,6 +772,8 @@ try {
   const rawReport = await readFile(await download.path(), 'utf8');
   const report = JSON.parse(rawReport);
   assert.equal(report.extensionVersion, version);
+  assert.equal(report.questionnaire.model, 'ci-model');
+  assert.ok(!rawReport.includes(salaryQuestion));
   assert.ok(report.itmapTabs.includes('connected'));
   assert.ok(report.events.some(({ stage }) => stage === 'worker_ping_received'));
   assert.ok(report.events.some(({ stage }) => stage === 'auto_questions_received'));

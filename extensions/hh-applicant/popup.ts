@@ -1,5 +1,5 @@
 import { responseDiagnostics, statuses } from './response-diagnostics';
-import { diagnosticsKey, diagnosticsProbe, type DiagnosticEvent } from './diagnostics';
+import { recordQuestionnaire, questionnaireKey, diagnosticsKey, diagnosticsProbe, type DiagnosticEvent } from './diagnostics';
 import { hhExtensionDevOrigin, hhExtensionDraftQuestions, hhExtensionProtocol } from '../../shared/hh-extension-protocol';
 import { questionnaireSnapshot } from './questionnaire-snapshot';
 import { questionnaire, type QuestionDraft } from './questions';
@@ -12,7 +12,7 @@ declare const chrome: {
   tabs: {
     query(query: {active?: boolean; currentWindow?: boolean; url?: string}): Promise<{id?: number; url?: string}[]>;
     sendMessage(id: number, message: { type: typeof diagnosticsProbe }, options: { frameId: number }): Promise<{ protocol?: number; runtimeUnavailable?: boolean } | null>;
-    sendMessage(id: number, message: unknown, options: { frameId: number }): Promise<{ answers?: QuestionDraft[]; status?: number } | null>;
+    sendMessage(id: number, message: unknown, options: { frameId: number }): Promise<{ answers?: QuestionDraft[]; status?: number; model?: string } | null>;
   };
   scripting: {
     executeScript<Args extends unknown[], Result>(input: {
@@ -142,6 +142,7 @@ questionsAction.addEventListener('click', async () => {
       args: [current.vacancyID],
     });
     if (!scan?.documentId || !scan.result?.questions.length) {
+      if (scan?.result) await recordQuestionnaire(scan.result);
       status.textContent = scan?.result?.manual
         ? 'В анкете есть вопросы, для которых нужен ручной ответ.'
         : 'В открытой вкладке не найдены распознаваемые вопросы работодателя.';
@@ -154,9 +155,9 @@ questionsAction.addEventListener('click', async () => {
     }
     status.textContent = 'Готовим ответы… Оставьте окно расширения открытым.';
     const questions = scan.result.questions;
-    const reply = await chrome.tabs.sendMessage(itmap.id, { type: hhExtensionDraftQuestions, questions }, { frameId: 0 });
+    const reply = await chrome.tabs.sendMessage(itmap.id, { type: hhExtensionDraftQuestions, questions, vacancyID: current.vacancyID }, { frameId: 0 });
     const answers = Array.isArray(reply?.answers) ? reply.answers : null;
-    const apiStatus = Number.isInteger(reply?.status) ? reply.status as number : null;
+    const apiStatus = Number.isInteger(reply?.status) ? reply?.status as number : null;
     await chrome.scripting.executeScript({
       target: { tabId: current.tabId, documentIds: [scan.documentId] },
       func: (count, status) => console.info('[IT Map HH анкета]', {
@@ -165,6 +166,7 @@ questionsAction.addEventListener('click', async () => {
       args: [answers?.length ?? null, apiStatus],
     });
     if (!answers) {
+      await recordQuestionnaire(scan.result, reply?.model, 'draft_failed');
       status.textContent = apiStatus
         ? 'IT Map не подготовил ответы (HTTP ' + apiStatus + ').'
         : 'Не удалось получить ответы от IT Map. Проверьте вход и настройки модели.';
@@ -178,9 +180,11 @@ questionsAction.addEventListener('click', async () => {
     const result = fillResult?.result;
     if (!result || result.questions.length !== questions.length ||
         result.questions.some((question, index) => question !== questions[index])) {
+      await recordQuestionnaire(scan.result, reply?.model, 'questions_changed');
       status.textContent = 'Анкета изменилась. Нажмите «Подготовить ответы ИИ» ещё раз.';
       return;
     }
+    await recordQuestionnaire(result, reply?.model);
     const count = result.filled;
     if (count === 0) {
       status.textContent = 'Ответы получены. Проверьте поля вручную: подходящих ответов для вставки нет.';
@@ -220,6 +224,7 @@ diagnosticsButton.addEventListener('click', async () => {
     const probes = await Promise.all(tabs.map(({ id }) => id == null ? 'tab_unavailable' : probeITMapTab(id)));
     const report = {
       schemaVersion: 1,
+      questionnaire: (await chrome.storage.local.get(questionnaireKey))[questionnaireKey],
       exportedAt: new Date().toISOString(),
       extensionVersion: chrome.runtime.getManifest().version,
       protocol: hhExtensionProtocol,

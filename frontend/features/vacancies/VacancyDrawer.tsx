@@ -195,7 +195,7 @@ export default function VacancyDrawer({
                     <VacancyActions
                       resumeId={resume.id}
                       v={v}
-                      entities={q.data?.entities || []}
+                      site={q.data?.entities?.find((e) => e.name === v.companyName)?.applicationUrl}
                       admin={admin}
                       nav={nav}
                       flags

@@ -225,7 +225,7 @@ async function draftApplicationQuestions(tabID: number, vacancy: string, questio
     await chrome.storage.session.set({ [key]: { ...receipt, questionsRequested: true } });
     recordDiagnostic('auto_questions_requested', receipt.commandID);
     const reply = await chrome.tabs.sendMessage(receipt.source, {
-      type: hhExtensionDraftQuestions, questions,
+      type: hhExtensionDraftQuestions, questions, vacancyID: vacancy,
     }, { frameId: 0 }).catch(() => null) as { answers?: unknown } | null;
     recordDiagnostic(Array.isArray(reply?.answers) ? 'auto_questions_received' : 'auto_questions_failed', receipt.commandID);
     return reply;
@@ -290,7 +290,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     const id = responseVacancyID(url) ?? vacancyID(url);
     if (sender.origin !== 'https://hh.ru' || id === null ||
         !Array.isArray(message.questions) || message.questions.length < 1 || message.questions.length > 20 ||
-        !message.questions.every((question) => typeof question === 'string' && question.length <= 1200 && question.trim())) return;
+        !message.questions.every((question) => typeof question === 'string' && Array.from(question).length <= 10000 && question.trim())) return;
     void draftApplicationQuestions(sender.tab.id, id, message.questions).then(respond, () => respond(null));
     return true;
   }

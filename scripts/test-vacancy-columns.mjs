@@ -50,17 +50,30 @@ try {
   for (const type of ['company', 'agency', 'channel']) {
     const html = render(VacancyTable, {
       records,
-      entities: [],
+      entities: [{ name: base.companyName, applicationUrl: 'https://example.com/apply' }],
       type,
       context: true,
       admin: true,
       nav,
     });
+    assert.doesNotMatch(html, /example\.com\/apply/);
+    assert.match(html, /Откликнуться/);
     await page.setContent(
       '<style>' + css + '</style><div class="vacancies-group">' + html + '</div>',
     );
     for (const width of [390, 761, 1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
+      const lines = await page.locator('.vacancy-apply').evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          return range.getClientRects().length;
+        }),
+      );
+      assert.ok(
+        lines.length > 0 && lines.every((count) => count === 1),
+        JSON.stringify({ type, width, lines }),
+      );
       const metrics = await page.locator('tbody tr').evaluateAll((rows) =>
         rows.map((row) => {
           const rect = (sel) => row.querySelector(sel).getBoundingClientRect();

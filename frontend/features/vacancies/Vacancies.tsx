@@ -51,7 +51,7 @@ import { vacancyRoleText } from './RoleTree';
 import { createQuickApplyIntent, quickApply, type QuickApplyIntent } from './quick-apply';
 export function VacancyActions({
   v,
-  entities,
+  site,
   admin,
   nav,
   flags = false,
@@ -59,7 +59,7 @@ export function VacancyActions({
   resumeId,
 }: {
   v: Vacancy;
-  entities: Entity[];
+  site?: unknown;
   admin: boolean;
   nav: Navigation;
   flags?: boolean;
@@ -78,7 +78,6 @@ export function VacancyActions({
       alive.current = false;
     };
   }, []);
-  const site = entities.find((e) => e.name === v.companyName)?.applicationUrl;
   async function action(path: string, method: string, body?: unknown) {
     if (pending.current || (path === '/apply' && v.applicationId)) return;
     pending.current = true;
@@ -372,13 +371,7 @@ export function VacancyTable({
                 )}
               </td>
               <td data-label="Действия" className="vacancy-delete-cell">
-                <VacancyActions
-                  resumeId={resumeId}
-                  v={v}
-                  entities={entities}
-                  admin={admin}
-                  nav={nav}
-                />
+                <VacancyActions resumeId={resumeId} v={v} admin={admin} nav={nav} />
               </td>
             </tr>
           );
@@ -530,13 +523,7 @@ export function CompanyJobs({
               <div>
                 <ResumeStatuses v={v} />
               </div>
-              <VacancyActions
-                resumeId={resume.id}
-                v={v}
-                entities={q.data?.entities || []}
-                admin={admin}
-                nav={nav}
-              />
+              <VacancyActions resumeId={resume.id} v={v} admin={admin} nav={nav} />
               <button className="job-full" onClick={() => nav.openVacancy(v.id, type)}>
                 Полный текст
               </button>
