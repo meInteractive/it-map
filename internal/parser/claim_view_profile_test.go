@@ -106,4 +106,11 @@ func TestEmptyHHQueueSkipsHistory(t *testing.T) {
 	if err != nil || job != nil {
 		t.Fatalf("пустая очередь: job=%v err=%v", job, err)
 	}
+	_, err = r.selectEligibleJob(context.Background(), tx, 0, ClaimOptions{
+		Types: []string{"score_relevance"}, ScanScope: &ScanCandidateScope{},
+	}, false)
+	if !errors.Is(err, ErrJobInput) {
+		t.Fatalf("пустая очередь скрыла ошибку области: %v", err)
+	}
+
 }

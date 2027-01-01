@@ -297,6 +297,14 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 	if e != nil {
 		return nil, storageError(ctx)
 	}
+	// Область ручного запуска проверяется даже при пустой очереди.
+	var scopedIDs map[int64]bool
+	if options.ScanScope != nil {
+		scopedIDs, e = readCandidateScope(ctx, tx, r.Generation, options.ScanScope)
+		if e != nil {
+			return nil, e
+		}
+	}
 	if len(jobs) == 0 {
 		return nil, nil
 	}
@@ -319,13 +327,6 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 		}
 		if e != nil {
 			return nil, storageError(ctx)
-		}
-	}
-	var scopedIDs map[int64]bool
-	if options.ScanScope != nil {
-		scopedIDs, e = readCandidateScope(ctx, tx, r.Generation, options.ScanScope)
-		if e != nil {
-			return nil, e
 		}
 	}
 	var best *Job
