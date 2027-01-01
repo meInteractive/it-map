@@ -100,6 +100,37 @@ func hhBlockedLineageReason(raw []byte, current bool) string {
 	return hhBlockedOtherProof
 }
 
+const hhLineageColumns = `SELECT d.id,COALESCE(d.company_id,-d.agency_id),d.source_url,d.source_revision,d.result_json,COALESCE(s.enabled=1 AND s.revision=d.source_revision AND s.source_url=d.source_url,0)`
+const hhLineageSource = ` LEFT JOIN vacancy_source_parsing s ON s.company_id<=>d.company_id AND s.agency_id<=>d.agency_id AND s.source_id='hh' AND (d.agency_id IS NULL OR JSON_VALUE(s.config_json,'$.hhTransport')='rss')`
+const hhLineageFilter = `d.generation=? AND d.source_id='hh' AND (d.company_id IS NOT NULL OR d.agency_id IS NOT NULL)`
+
+// Для планирования и допуска сканов нужны только курсоры незавершённых заданий.
+func readActiveHHScanBlocks(ctx context.Context, tx *sql.Tx, generation string) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, hhLineageColumns+`
+ FROM scheduler_jobs j STRAIGHT_JOIN vacancy_discovery_runs d ON d.id=CONCAT('go399:',j.id) AND d.generation=j.generation
+`+hhLineageSource+` WHERE j.generation=? AND j.type='scan_source' AND j.status IN ('pending','running')
+ AND d.source_id='hh' AND (d.company_id IS NOT NULL OR d.agency_id IS NOT NULL)`, generation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	blocked := map[string]bool{}
+	for rows.Next() {
+		var id, source string
+		var owner, revision int64
+		var raw []byte
+		var current bool
+		if err := rows.Scan(&id, &owner, &source, &revision, &raw, &current); err != nil {
+			return nil, err
+		}
+		_, valid := hhCursorProof(raw, generation, owner, source, revision)
+		if !current || !valid {
+			blocked[strings.TrimPrefix(id, "go399:")] = true
+		}
+	}
+	return blocked, rows.Err()
+}
+
 // readVerifiedHHLineageReasons читает те же записи и использует тот же
 // proof, что планировщик, но отдельно помечает причины отказа для GET-only.
 func readVerifiedHHLineageReasons(ctx context.Context, tx *sql.Tx, generation string) (map[hhCandidateKey]bool, map[string]bool, map[string]string, map[string]hhLegacyFactors, map[string]hhLegacyPaidEvidence, error) {
@@ -108,7 +139,7 @@ func readVerifiedHHLineageReasons(ctx context.Context, tx *sql.Tx, generation st
 	blockedReasons := map[string]string{}
 	legacy := map[string]hhLegacyFactors{}
 	paidEvidence := map[string]hhLegacyPaidEvidence{}
-	rows, err := tx.QueryContext(ctx, `SELECT d.id,COALESCE(d.company_id,-d.agency_id),d.source_url,d.source_revision,d.result_json,COALESCE(s.enabled=1 AND s.revision=d.source_revision AND s.source_url=d.source_url,0) FROM vacancy_discovery_runs d LEFT JOIN vacancy_source_parsing s ON s.company_id<=>d.company_id AND s.agency_id<=>d.agency_id AND s.source_id='hh' AND (d.agency_id IS NULL OR JSON_VALUE(s.config_json,'$.hhTransport')='rss') WHERE d.generation=? AND d.source_id='hh' AND (d.company_id IS NOT NULL OR d.agency_id IS NOT NULL)`, generation)
+	rows, err := tx.QueryContext(ctx, hhLineageColumns+" FROM vacancy_discovery_runs d"+hhLineageSource+" WHERE "+hhLineageFilter, generation)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}

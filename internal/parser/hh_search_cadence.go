@@ -123,7 +123,7 @@ func queueHHStreams(ctx context.Context, tx *sql.Tx, generation string, settings
 		AND NOT EXISTS(SELECT 1 FROM scheduler_attempts a WHERE a.job_id=j.id)`, now, now, generation); err != nil {
 		return err
 	}
-	_, blocked, err := readVerifiedHHLineage(ctx, tx, generation)
+	blocked, err := readActiveHHScanBlocks(ctx, tx, generation)
 	if err != nil {
 		return err
 	}
