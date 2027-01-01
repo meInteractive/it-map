@@ -23,7 +23,15 @@ const launchOptions = {
 let context;
 try {
   context = await chromium.launchPersistentContext(profile, launchOptions);
-  if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker', { timeout: 10000 });
+  const isExtensionWorker = (worker) =>
+    /^chrome-extension:\/\/[^/]+\/background\.js$/.test(worker.url());
+  const extensionWorker =
+    context.serviceWorkers().find(isExtensionWorker) ??
+    (await context.waitForEvent('serviceworker', {
+      predicate: isExtensionWorker,
+      timeout: 30000,
+    }));
+
   const claims = [];
   const observed = [];
   const traces = [];
@@ -602,7 +610,7 @@ try {
   assert.equal(await questionPage.locator('textarea[name="letter"]').inputValue(), '');
   assert.ok(traces.some(([stage]) => stage === 'worker_received'));
   assert.ok(traces.some(([stage]) => stage === 'ready_to_click'));
-  const [worker] = context.serviceWorkers();
+  const worker = extensionWorker;
   const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
   assert.ok(traces.some(([stage, loggedVersion]) => stage === 'bridge_received' && loggedVersion === version));
   const autoTabPromise = context.waitForEvent('page');
