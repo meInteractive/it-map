@@ -223,3 +223,44 @@ stop_release_worker
 counts="$(docker exec "$container" mariadb -u root -pci_only_disposable_root --skip-column-names --batch itmap_worker_staging -e 'SELECT (SELECT COUNT(*) FROM apify_runs)+(SELECT COUNT(*) FROM scheduler_attempts)+(SELECT COUNT(*) FROM scheduler_jobs)')"
 [[ "$counts" == 0 ]] || { echo 'production configuration unexpectedly created work' >&2; exit 1; }
 echo 'PASS: isolated worker lifecycle; no network or paid operations'
+
+start_release_worker candidate
+wait_live
+disposition_sql() {
+  docker exec -i "$container" mariadb -u root -pci_only_disposable_root --batch --skip-column-names itmap_worker_staging "$@"
+}
+unresolved() {
+  http_get /recoveryz | tail -1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["actorCurrentUnresolved"])'
+}
+record_disposition() {
+  docker exec --user mysql -e ITMAP_RECOVERY_ENABLED=1 -e ITMAP_RECOVERY_APPLY=1 \
+    -e ITMAP_RECOVERY_QUIESCED=1 \
+    -e DB_HOST=127.0.0.1 -e DB_PORT=3306 -e DB_NAME=itmap_worker_staging \
+    -e DB_USER=itmap_worker_app -e DB_PASSWORD=ci_only_disposable_worker \
+    "$container" /tmp/itmap-recovery "$@"
+}
+target=00000000000000000000000000000001
+other=00000000000000000000000000000002
+disposition_sql <<'SQL'
+INSERT INTO apify_runs (id,generation,operation_key,profile,account_id,key_hash,period_start,period_end,reserved_usd,state,error_code,created_at,updated_at)
+VALUES ('00000000000000000000000000000001','22222222-2222-4333-8444-555555555555',CONCAT('go398:',REPEAT('a',64)),'free','CIAccount','CIkey','CIstart','CIend',0.25,'uncertain','apify_uncertain',1,1),
+       ('00000000000000000000000000000002','22222222-2222-4333-8444-555555555555',CONCAT('go398:',REPEAT('b',64)),'free','CIAccount','CIkey','CIstart','CIend',0.25,'starting','',1,1);
+SQL
+[[ "$(unresolved)" == 2 ]]
+disposition_sql < "$repo_dir/db/migrations/2027-01-02-apify-recovery-dispositions.sql"
+[[ "$(unresolved)" == 2 ]]
+disposition_before="$(release_request ledger)"
+if run_recovery abandon "$target" CI-APPROVAL; then exit 1; fi
+if record_disposition abandon "$other" CI-APPROVAL; then exit 1; fi
+[[ "$(record_disposition abandon "$target" CI-APPROVAL)" == recovery_disposition_recorded ]]
+if record_disposition abandon "$target" CI-DUPLICATE; then exit 1; fi
+[[ "$(unresolved)" == 1 ]]
+[[ "$(release_request ledger)" != "$disposition_before" ]]
+[[ "$(disposition_sql -e "SELECT COUNT(*) FROM apify_runs WHERE id='$target' AND state='uncertain' AND run_id='' AND dataset_id='' AND charged_usd IS NULL AND reserved_usd=0.25 AND error_code='apify_uncertain' AND operation_key=CONCAT('go398:',REPEAT('a',64)) AND created_at=1 AND updated_at=1")" == 1 ]]
+disposition_sql -e "UPDATE apify_runs SET updated_at=2 WHERE id='$target'"
+[[ "$(unresolved)" == 2 ]]
+disposition_sql -e "UPDATE apify_runs SET updated_at=1 WHERE id='$target'"
+[[ "$(record_disposition reopen "$target" CI-ROLLBACK)" == recovery_disposition_recorded ]]
+[[ "$(unresolved)" == 2 ]]
+[[ "$(disposition_sql -e "SELECT GROUP_CONCAT(action ORDER BY event_id) FROM apify_recovery_dispositions WHERE operation_id='$target' AND operator<>'' AND recorded_at IS NOT NULL")" == abandon,reopen ]]
+echo 'PASS: addressable recovery disposition, audit trail and rollback through CLI and worker diagnostics'
