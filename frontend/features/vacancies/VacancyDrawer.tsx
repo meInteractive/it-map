@@ -1,3 +1,5 @@
+import { ResumeStatuses } from './ResumeStatuses';
+import { useResumeVacancies } from './useResumeVacancies';
 import { useState } from 'react';
 import { useApi } from '../../api/client';
 import { State, dateLabel } from '../../components/Common';
@@ -15,8 +17,10 @@ import Tasks from '../tasks/Tasks';
 import { VacancyActions } from './Vacancies';
 import { vacancyContext, vacancySalary, publicationLabel, vacancyDateLabel } from './model';
 import CoverLetter from './CoverLetter';
+import { HHApplicationPilot } from './HHApplicationPilot';
+import RelevancePreview from './RelevancePreview';
 import { vacancyRoleText } from './RoleTree';
-import { vacancySourceLinks } from './sources';
+import { canonicalHHVacancyLink, vacancySourceLinks } from './sources';
 export function VacancyInfo({
   v,
   entities,
@@ -29,6 +33,7 @@ export function VacancyInfo({
   nav: Navigation;
 }) {
   const salary = vacancySalary(v, entities, view);
+  const links = vacancySourceLinks(v);
   return (
     <div className="vacancy-info-card">
       <h3>Краткая информация</h3>
@@ -82,10 +87,27 @@ export function VacancyInfo({
         <span className="job-fact">Создана: {dateLabel(v.createdAt)}</span>
         <span className="job-fact">Проверена: {dateLabel(v.lastCheckedAt)}</span>
         {v.archived && <span className="vacancy-archive-badge">Архивная</span>}
-        <span className={'vacancy-status-badge' + (v.applicationId ? ' active' : '')}>
-          {v.applicationStatus || 'Нет отклика'}
-        </span>
+        <ResumeStatuses v={v} />
       </div>
+      {links.length > 0 && (
+        <section aria-label="Источники вакансии">
+          <h3>Источники вакансии</h3>
+          <div className="vacancy-drawer-actions">
+            {links.map((source) => (
+              <a
+                key={source.key}
+                className="vacancy-source-button"
+                href={source.href}
+                title={source.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {source.infoLabel}
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -106,18 +128,21 @@ export default function VacancyDrawer({
 }) {
   const q = useApi<VacancyDetailResponse>('/api/vacancies/' + id),
     [tab, setTab] = useState('description');
-  const v = q.data?.vacancy,
+  const resume = useResumeVacancies();
+  const v = q.data?.vacancy && resume.project(q.data.vacancy),
     context = v && vacancyContext(v, view),
     salary = v && vacancySalary(v, q.data?.entities || [], view),
     sourceLinks = v ? vacancySourceLinks(v) : [];
-  const sourceAction = sourceLinks[0] && (
+  const hhSource = sourceLinks.find((link) => canonicalHHVacancyLink(link.href));
+  const primarySource = hhSource ?? sourceLinks[0];
+  const sourceAction = primarySource && (
     <a
       className="vacancy-source-button"
-      href={sourceLinks[0].href}
+      href={primarySource.href}
       target="_blank"
       rel="noopener noreferrer"
     >
-      Открыть источник
+      {hhSource ? hhSource.label : 'Открыть источник'}
     </a>
   );
   return (
@@ -168,11 +193,13 @@ export default function VacancyDrawer({
                 <>
                   <div className="vacancy-drawer-actions vacancy-drawer-primary-actions">
                     <VacancyActions
+                      resumeId={resume.id}
                       v={v}
-                      entities={q.data?.entities || []}
+                      site={q.data?.entities?.find((e) => e.name === v.companyName)?.applicationUrl}
                       admin={admin}
                       nav={nav}
                       flags
+                      manualHH={Boolean(hhSource)}
                     />
                     {admin && (
                       <button className="vacancy-source-button" onClick={() => onEdit(v)}>
@@ -224,9 +251,24 @@ export default function VacancyDrawer({
                   admin={admin}
                   ready={!q.loading && !q.error}
                   sourceAction={sourceAction}
+                  hhHref={hhSource?.href}
                 />
               ) : tab === 'application' ? (
                 <div className="vacancy-application-form">
+                  {hhSource && (
+                    <p className="vacancy-editor-hint">
+                      Откройте вакансию на HH, войдите в свой аккаунт и выберите резюме на HH. После
+                      отправки можно отметить отклик в CRM.
+                    </p>
+                  )}
+                  {hhSource && !v.archived && (
+                    <HHApplicationPilot
+                      key={v.id + '-' + resume.id}
+                      resumeId={resume.id}
+                      id={v.id}
+                      href={hhSource.href}
+                    />
+                  )}
                   <CompanyApplications
                     key={v.id}
                     companyName={v.companyName}
@@ -237,7 +279,10 @@ export default function VacancyDrawer({
               ) : tab === 'tasks' ? (
                 <Tasks companyName={v.companyName} vacancyId={v.id} nav={nav} />
               ) : (
-                <VacancyInfo v={v} entities={q.data?.entities || []} view={view} nav={nav} />
+                <>
+                  <VacancyInfo v={v} entities={q.data?.entities || []} view={view} nav={nav} />
+                  {admin && <RelevancePreview key={v.id} id={v.id} />}
+                </>
               )}
             </>
           )}

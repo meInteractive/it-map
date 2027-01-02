@@ -1,11 +1,18 @@
 'use client';
+import { BrowserResumeProvider } from './features/settings/ResumeSelect';
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react';
 import { ApiError, useApi, clearCache, invalidate } from './api/client';
 import { Icon, State } from './components/Common';
+import { YandexLogin } from './components/YandexLogin';
 import type { EntityType, Navigation, Session, VacancyDetail } from '../shared/contracts';
 import { levels } from '../shared/contracts';
 import { RankFilter, FavoriteFilter, FilterMenu, useFilters } from './features/companies/Filters';
 import { defaultVacancyFilters } from './features/vacancies/model';
+import {
+  defaultVacancyDirection,
+  vacancyDirectionPath,
+  type VacancyDirection,
+} from './features/vacancies/direction';
 import { RoleTreeOptions } from './features/vacancies/RoleTree';
 import { confirmNavigation, allowSessionExit } from './hooks/useDirty';
 import Tasks from './features/tasks/Tasks';
@@ -111,6 +118,7 @@ function Login() {
           )}
           <button type="submit">Открыть карту</button>
         </form>
+        <YandexLogin />
         <div className="foot">Доступ сохранится на этом устройстве на 30 дней</div>
       </main>
     </div>
@@ -153,6 +161,17 @@ function Workspace({ user }: { user: Session }) {
       view?: EntityType;
     } | null>(null),
     [standalone, setStandalone] = useState(false);
+  const directionQuery = useApi<{ direction: VacancyDirection }>(
+    section === 'vacancies' ? vacancyDirectionPath : null,
+    { refreshIntervalMs: 60000 },
+  );
+  const direction =
+    directionQuery.data?.direction === 'root-journalist'
+      ? directionQuery.data.direction
+      : defaultVacancyDirection;
+  useEffect(() => {
+    setVf((current) => ({ ...current, roleIds: [] }));
+  }, [direction]);
   const drawerEntries = useRef(
     new Map<
       number,
@@ -371,6 +390,7 @@ function Workspace({ user }: { user: Session }) {
                   label={'Роль · ' + (vf.roleIds.length || 'Все')}
                 >
                   <RoleTreeOptions
+                    direction={direction}
                     selected={vf.roleIds}
                     onChange={(roleIds) => setVf({ ...vf, roleIds })}
                   />
@@ -413,6 +433,7 @@ function Workspace({ user }: { user: Session }) {
               <SettingsNavigation
                 key={key}
                 admin={user.isAdmin}
+                canManageUsers={user.canManageUsers}
                 active={section === 'settings'}
                 tab={settingsTab}
                 onSelect={(next) => {
@@ -469,7 +490,7 @@ function Workspace({ user }: { user: Session }) {
             {section === 'tasks' ? (
               <Tasks nav={nav} />
             ) : section === 'applications' ? (
-              <Applications nav={nav} />
+              <Applications nav={nav} user={user.name} />
             ) : section === 'vacancies' ? (
               <Vacancies
                 type={vacanciesType}
@@ -477,6 +498,7 @@ function Workspace({ user }: { user: Session }) {
                 admin={user.isAdmin}
                 filters={filters}
                 vacancyFilters={vf}
+                direction={direction}
                 query={vacancyQuery}
                 onCount={setCount}
               />
@@ -641,7 +663,11 @@ export default function Application() {
   if (q.error instanceof ApiError && q.error.status === 401) return <Login />;
   return (
     <State loading={!q.data && q.loading} error={q.error}>
-      {q.data && <Workspace key={q.data.name} user={q.data} />}
+      {q.data && (
+        <BrowserResumeProvider key={q.data.name} user={q.data.name}>
+          <Workspace user={q.data} />
+        </BrowserResumeProvider>
+      )}
     </State>
   );
 }

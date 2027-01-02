@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import type { VacancyDetail } from '../../../shared/contracts';
 import { ErrorText, Icon } from '../../components/Common';
 import { Markdown } from '../../components/Markdown';
 import { renderedClipboard, writeRichClipboard } from '../../lib/clipboard';
 import { useResumeSelection } from '../settings/ResumeSelect';
+import { HHApplicationPilot } from './HHApplicationPilot';
 import { generateLetter, useCoverLetter } from './cover-letter';
 import { createQuickApplyIntent, quickApply, type QuickApplyIntent } from './quick-apply';
 
@@ -64,19 +67,21 @@ export default function CoverLetter({
   admin,
   ready = true,
   sourceAction,
+  hhHref,
 }: {
   v: VacancyDetail;
   admin: boolean;
   ready?: boolean;
   sourceAction?: ReactNode;
+  hhHref?: string;
 }) {
   const state = useCoverLetter(v.id);
   const resume = useResumeSelection();
   const [customPrompt, setCustomPrompt] = useState('');
   const [applying, setApplying] = useState(false);
-  const [applied, setApplied] = useState(false);
+  const [applied, setApplied] = useState<number>();
   const [applyError, setApplyError] = useState<unknown>();
-  const applyIntent = useRef<QuickApplyIntent | undefined>(undefined);
+  const applyIntent = useRef<Record<number, QuickApplyIntent>>({});
   const applyPending = useRef(false);
   const active = useRef(false);
   useEffect(() => {
@@ -85,20 +90,21 @@ export default function CoverLetter({
       active.current = false;
     };
   }, []);
-  const applicationCreated = applied || !!v.applicationId;
+  const applicationCreated = applied === (resume.id ?? 0) || !!v.applicationId;
   async function apply() {
     if (!ready || applicationCreated || applyPending.current) return;
+
     applyPending.current = true;
     setApplying(true);
     setApplyError(undefined);
     try {
       if (
         await quickApply(
-          (applyIntent.current ??= createQuickApplyIntent(v, resume.id)),
+          (applyIntent.current[resume.id ?? 0] ??= createQuickApplyIntent(v, resume.id)),
           () => active.current,
         )
       ) {
-        setApplied(true);
+        setApplied(resume.id ?? 0);
       }
     } catch (error) {
       setApplyError(error);
@@ -111,8 +117,11 @@ export default function CoverLetter({
   const canGenerate = ready && !state.running && (!admin || promptLength <= customPromptLimit);
   function generate() {
     if (!canGenerate) return;
-    void generateLetter(v.id, {
-      regenerate: !!v.coverLetterSubject?.trim() && !!v.coverLetterMd?.trim(),
+    void requestLetter(!!v.coverLetterSubject?.trim() && !!v.coverLetterMd?.trim());
+  }
+  function requestLetter(regenerate = false) {
+    return generateLetter(v.id, {
+      regenerate,
       resumeId: resume.id,
       customPrompt: admin ? customPrompt.trim() : '',
     });
@@ -121,6 +130,28 @@ export default function CoverLetter({
   const letter = v;
   const subject = useRef<HTMLDivElement>(null),
     text = useRef<HTMLDivElement>(null);
+  const hasLetter = !!letter.coverLetterMd?.trim();
+  async function letterForHH() {
+    if (hasLetter) return text.current ? renderedClipboard(text.current).plain : undefined;
+    const markdown = await requestLetter();
+    if (!markdown?.trim() || !active.current) return;
+
+    // Письмо уже сохранено. Преобразуем Markdown тем же способом, что и в карточке,
+    // не дожидаясь отдельного обновления данных вакансии.
+    const preview = document.createElement('div');
+    preview.setAttribute('aria-hidden', 'true');
+    preview.style.position = 'fixed';
+    preview.style.left = '-10000px';
+    document.body.append(preview);
+    const root = createRoot(preview);
+    try {
+      flushSync(() => root.render(<Markdown value={markdown} />));
+      return renderedClipboard(preview).plain;
+    } finally {
+      root.unmount();
+      preview.remove();
+    }
+  }
   return (
     <section className="cover-letter">
       {resume.control}
@@ -139,6 +170,16 @@ export default function CoverLetter({
       )}
       <div className="cover-letter-actions">
         {sourceAction}
+        {hhHref && !v.archived && (
+          <HHApplicationPilot
+            key={v.id + '-' + resume.id}
+            resumeId={resume.id}
+            id={v.id}
+            href={hhHref}
+            letter={letterForHH}
+            disabled={!ready || state.running || (!hasLetter && !canGenerate)}
+          />
+        )}
         <button
           className="vacancy-source-button"
           type="button"

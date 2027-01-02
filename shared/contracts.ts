@@ -3,6 +3,7 @@ export interface Session {
   name: string;
   role: 'admin' | 'user';
   isAdmin: boolean;
+  canManageUsers?: boolean;
 }
 export interface Office {
   address: string;
@@ -80,6 +81,7 @@ export interface Vacancy {
   roles: VacancyRole[];
   level: string;
   relevance: number | null;
+  relevanceResume?: { id: number; name: string; emoji: string };
   favorite: boolean;
   hidden: boolean;
   archived: boolean;
@@ -88,6 +90,8 @@ export interface Vacancy {
   createdAt: string;
   applicationId: number | null;
   applicationStatus: string;
+  // Заполняется в браузере из личных откликов и настроек резюме.
+  resumeStatuses?: { id: number; emoji: string; name: string; status: string }[];
   telegramSources: TelegramSource[];
 }
 export interface VacancyDetail extends Vacancy {
@@ -211,7 +215,34 @@ export const sourceLabels: Record<string, string> = {
 };
 
 export interface VacancyRelevanceResult {
+  relevanceResume?: Vacancy['relevanceResume'];
   vacancyId: number;
   relevance: number;
   model: string;
+}
+
+export interface RelevanceRules {
+  resumeWeight: number;
+  softPenalty: number;
+  skillPenalty: number;
+  hardPenalty: number;
+  revision: number;
+}
+
+export interface VacancyRelevancePreview {
+  resumeWeight: number;
+  vacancyId: number;
+  model: string;
+  base: number;
+  preference: number;
+  appliedSimilarity: number;
+  appliedPoints: number;
+  hiddenSimilarity: number;
+  hiddenPoints: number;
+  soft: number;
+  skillPenalty: number;
+  hardPenalty: number;
+  adjustment: number | null;
+  score: number | null;
+  excluded: boolean;
 }

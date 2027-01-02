@@ -261,32 +261,6 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 	if len(types) == 0 {
 		return nil, nil
 	}
-	if options.HHScanPhase == "launch" && options.JobID == nil {
-		paused, err := hhBudgetPaused(ctx, tx, r.Generation, now)
-		if err != nil {
-			return nil, storageError(ctx)
-		}
-		if paused {
-			return nil, nil
-		}
-	}
-	view, e := readClaimView(ctx, tx, r.Generation, types["scan_source"])
-	if e != nil {
-		return nil, storageError(ctx)
-	}
-	if options.VerifiedHHOnly {
-		view.verifiedHH, view.blockedHHScans, e = readVerifiedHHLineage(ctx, tx, r.Generation)
-		if e != nil {
-			return nil, storageError(ctx)
-		}
-	}
-	var scopedIDs map[int64]bool
-	if options.ScanScope != nil {
-		scopedIDs, e = readCandidateScope(ctx, tx, r.Generation, options.ScanScope)
-		if e != nil {
-			return nil, e
-		}
-	}
 	kinds := make([]string, 0, len(types))
 	for kind := range types {
 		kinds = append(kinds, kind)
@@ -305,13 +279,61 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 	if e != nil {
 		return nil, storageError(ctx)
 	}
-	var best *Job
-	bestPage := false
+	var jobs []Job
+	needsPaidHistory := false
+	needsCandidateProof := false
 	for rows.Next() {
 		job, err := scanJob(rows)
 		if err != nil {
 			rows.Close()
 			return nil, storageError(ctx)
+		}
+		jobs = append(jobs, job)
+		needsPaidHistory = needsPaidHistory || job.Type == "scan_source" && !isHHRSSJob(job)
+		needsCandidateProof = needsCandidateProof || job.CandidateID != nil
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return nil, storageError(ctx)
+	}
+	// Область ручного запуска проверяется даже при пустой очереди.
+	var scopedIDs map[int64]bool
+	if options.ScanScope != nil {
+		scopedIDs, e = readCandidateScope(ctx, tx, r.Generation, options.ScanScope)
+		if e != nil {
+			return nil, e
+		}
+	}
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+	var apifyPaused bool
+	if needsPaidHistory && options.HHScanPhase == "launch" && options.JobID == nil {
+		apifyPaused, e = hhBudgetPaused(ctx, tx, r.Generation, now)
+		if e != nil {
+			return nil, storageError(ctx)
+		}
+	}
+	view, e := readClaimView(ctx, tx, r.Generation, needsPaidHistory)
+	if e != nil {
+		return nil, storageError(ctx)
+	}
+	if options.VerifiedHHOnly {
+		if needsCandidateProof {
+			view.verifiedHH, view.blockedHHScans, e = readVerifiedHHLineage(ctx, tx, r.Generation)
+		} else {
+			view.blockedHHScans, e = readActiveHHScanBlocks(ctx, tx, r.Generation)
+		}
+		if e != nil {
+			return nil, storageError(ctx)
+		}
+	}
+	var best *Job
+	bestPage := false
+	for _, job := range jobs {
+		if apifyPaused && !isHHRSSJob(job) {
+			continue
 		}
 		eligible, page, err := claimEligible(job, now, settings, options, types, view)
 		if err != nil {
@@ -319,9 +341,6 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 			return nil, storageError(ctx)
 		}
 		if eligible && inCandidateScope(job, options.ScanScope, scopedIDs) && firstOnly {
-			if err := rows.Close(); err != nil {
-				return nil, storageError(ctx)
-			}
 			return &job, nil
 		}
 		if eligible && inCandidateScope(job, options.ScanScope, scopedIDs) && (best == nil || claimBeforeForWorker(job, page, *best, bestPage, now, options.WorkerPipelineFairness)) {
@@ -329,11 +348,6 @@ func (r RunRepository) selectEligibleJob(ctx context.Context, tx *sql.Tx, now in
 			best = &copy
 			bestPage = page
 		}
-	}
-	e = rows.Err()
-	rows.Close()
-	if e != nil {
-		return nil, storageError(ctx)
 	}
 	return best, nil
 }

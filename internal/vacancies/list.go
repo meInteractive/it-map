@@ -3,8 +3,10 @@ package vacancies
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"itmap/internal/profiles"
 	"strings"
 	"time"
 
@@ -21,27 +23,28 @@ type ListResponse struct {
 }
 
 type Vacancy struct {
-	ID                int64            `json:"id"`
-	CompanyName       string           `json:"companyName"`
-	EntityType        string           `json:"entityType"`
-	RealCompanyName   string           `json:"realCompanyName"`
-	Title             string           `json:"title"`
-	URL               string           `json:"url,omitempty"`
-	SalaryFrom        *int64           `json:"salaryFrom"`
-	SalaryTo          *int64           `json:"salaryTo"`
-	Role              string           `json:"role"`
-	Level             string           `json:"level"`
-	Relevance         *int64           `json:"relevance"`
-	Favorite          bool             `json:"favorite"`
-	Hidden            bool             `json:"hidden"`
-	PublishedAt       *string          `json:"publishedAt"`
-	LoadedAt          *string          `json:"loadedAt"`
-	Archived          bool             `json:"archived"`
-	CreatedAt         string           `json:"createdAt"`
-	ApplicationID     *int64           `json:"applicationId"`
-	ApplicationStatus string           `json:"applicationStatus"`
-	TelegramSources   []TelegramSource `json:"telegramSources"`
-	Roles             []roles.Role     `json:"roles"`
+	RelevanceResume   *profiles.RelevanceResume `json:"relevanceResume,omitempty"`
+	ID                int64                     `json:"id"`
+	CompanyName       string                    `json:"companyName"`
+	EntityType        string                    `json:"entityType"`
+	RealCompanyName   string                    `json:"realCompanyName"`
+	Title             string                    `json:"title"`
+	URL               string                    `json:"url,omitempty"`
+	SalaryFrom        *int64                    `json:"salaryFrom"`
+	SalaryTo          *int64                    `json:"salaryTo"`
+	Role              string                    `json:"role"`
+	Level             string                    `json:"level"`
+	Relevance         *int64                    `json:"relevance"`
+	Favorite          bool                      `json:"favorite"`
+	Hidden            bool                      `json:"hidden"`
+	PublishedAt       *string                   `json:"publishedAt"`
+	LoadedAt          *string                   `json:"loadedAt"`
+	Archived          bool                      `json:"archived"`
+	CreatedAt         string                    `json:"createdAt"`
+	ApplicationID     *int64                    `json:"applicationId"`
+	ApplicationStatus string                    `json:"applicationStatus"`
+	TelegramSources   []TelegramSource          `json:"telegramSources"`
+	Roles             []roles.Role              `json:"roles"`
 }
 
 type TelegramSource struct {
@@ -218,24 +221,31 @@ func (r Repository) List(ctx context.Context, user string, period *Period, now t
     SELECT v.id,v.company_name,v.entity_type,v.real_company_name,v.title,
       v.salary_from,v.salary_to,v.role,v.level,s.relevance,
       COALESCE(s.favorite,0),COALESCE(s.hidden,0),v.published_at,v.loaded_at,
-      v.archived,v.created_at,a.id,COALESCE(a.status,''),COALESCE(v.url,'')
+      v.archived,v.created_at,a.id,COALESCE(a.status,''),COALESCE(v.url,''),COALESCE(rs.resume_md,'')
     FROM company_vacancies v
+    LEFT JOIN user_profiles rs ON rs.user_name=CONCAT('vacancy-scores:',v.id,':',?)
     LEFT JOIN latest_state s ON s.vacancy_id=v.id AND s.rn=1
     LEFT JOIN latest_app a ON a.vacancy_id=v.id AND a.rn=1`
-	rows, err := tx.QueryContext(ctx, query, user, user)
+	resumes, err := profiles.ReadResumeCollection(ctx, tx, user)
+	if err != nil {
+		return ListResponse{}, err
+	}
+	rows, err := tx.QueryContext(ctx, query, user, user, user)
 	if err != nil {
 		return ListResponse{}, err
 	}
 	states := make([]VacancyState, 0)
 	for rows.Next() {
 		var s VacancyState
+		var raw string
 		err = rows.Scan(&s.ID, &s.CompanyName, &s.EntityType, &s.RealCompanySQL, &s.Title,
 			&s.SalaryFromSQL, &s.SalaryToSQL, &s.Role, &s.Level, &s.RelevanceSQL,
 			&s.FavoriteSQL, &s.HiddenSQL, &s.PublishedSQL, &s.LoadedSQL, &s.ArchivedSQL,
-			&s.CreatedAt, &s.ApplicationIDSQL, &s.ApplicationStatus, &s.URL)
+			&s.CreatedAt, &s.ApplicationIDSQL, &s.ApplicationStatus, &s.URL, &raw)
 		if err != nil {
 			break
 		}
+		s.applyScores(raw, resumes.Items)
 		states = append(states, s)
 	}
 	if err == nil {
@@ -356,4 +366,32 @@ func (r Repository) List(ctx context.Context, user string, period *Period, now t
 		return ListResponse{}, err
 	}
 	return result, nil
+}
+
+func (s *VacancyState) applyScores(raw string, items []profiles.NamedResume) {
+	if raw == "" || !s.RelevanceSQL.Valid {
+		return
+	}
+	var scores profiles.VacancyScores
+	if json.Unmarshal([]byte(raw), &scores) != nil || scores.Created != s.CreatedAt {
+		return
+	}
+	// Не приписываем резюме вручную отредактированный процент.
+	previous := -1
+	for _, score := range scores.Scores {
+		if score != nil && score.Value > previous {
+			previous = score.Value
+		}
+	}
+	if int64(previous) != s.RelevanceSQL.Int64 {
+		return
+	}
+	id, value := scores.Best(items)
+	s.RelevanceSQL = sql.NullInt64{Int64: int64(value), Valid: id > 0}
+	for _, r := range items {
+		if r.ID == id {
+			s.RelevanceResume = &profiles.RelevanceResume{ID: id, Name: r.Name, Emoji: r.Emoji}
+			break
+		}
+	}
 }

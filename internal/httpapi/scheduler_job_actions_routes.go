@@ -18,7 +18,7 @@ type SchedulerJobActionWriter interface {
 	PrepareJobAction(context.Context) (func(context.Context, string, string) error, error)
 }
 
-var schedulerJobActionPath = regexp.MustCompile(`^/api/scheduler/jobs/([0-9a-f-]{36})/(retry|cancel)$`)
+var schedulerJobActionPath = regexp.MustCompile(`^/api/scheduler/jobs/([0-9a-f-]{36})/(retry|cancel|checked-retry|checked-cancel)$`)
 
 // Команды меняют только состояние очереди; выполнение заданий здесь не запускается.
 func SchedulerJobActionsHandler(manager *auth.Manager, store SchedulerJobActionWriter) http.HandlerFunc {
@@ -88,7 +88,9 @@ func SchedulerJobActionsHandler(manager *auth.Manager, store SchedulerJobActionW
 		}
 		e = save(ctx, match[1], match[2])
 		if e != nil {
-			if errors.Is(e, parser.ErrJobActionChanged) {
+			if errors.Is(e, parser.ErrJobActionChanged) && (match[2] == "checked-retry" || match[2] == "checked-cancel") {
+				jsonReply(w, 409, map[string]string{"error": "Задание изменилось или устарело. Очередь обновлена.", "code": "changed"})
+			} else if errors.Is(e, parser.ErrJobActionChanged) {
 				jsonReply(w, 409, map[string]string{"error": "Задание выполняется, завершено или не найдено.", "code": "changed"})
 			} else {
 				schedulerSettingsFailure(w, e)

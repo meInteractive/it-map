@@ -266,14 +266,15 @@ export default function VacancyEditor({
                       onChange={(e) => set('relevance', e.target.value)}
                     />
                   </Field>
-                  <Field label="Полный текст вакансии — Markdown *">
+                  <div className="task-form-field">
+                    <span>Полный текст вакансии — Markdown *</span>
                     <MarkdownEditor
                       label="Полный текст вакансии"
                       value={value.descriptionMd}
                       onChange={(v) => set('descriptionMd', v)}
                       limit={100000}
                     />
-                  </Field>
+                  </div>
                   <h3>Сопроводительное письмо</h3>
                   <p className="vacancy-editor-hint">
                     {record?.coverLetterScope === 'personal'

@@ -100,7 +100,6 @@ func TestApplicationCreationRoutes(t *testing.T) {
 		{applications.ErrIntentConflict, 409, "intent_conflict"},
 		{applications.ErrApplicationDeleted, 410, "application_deleted"},
 		{applications.ErrIncompleteReceipt, 503, "incomplete_receipt"},
-		{applications.ErrApplicationLimit, 400, ""},
 		{applications.ErrDuplicateVacancy, 400, ""},
 		{applications.ErrInvalidVacancy, 400, ""},
 		{applications.ErrCompanyNotFound, 404, ""},

@@ -135,7 +135,7 @@ func readClaimView(ctx context.Context, tx *sql.Tx, generation string, includeSc
 		}
 		if strings.HasPrefix(id, "go399:") {
 			var c hhListingCursor
-			if json.Unmarshal(raw, &c) == nil && c.Version == 1 && c.Page >= 0 && c.Page < 100 {
+			if json.Unmarshal(raw, &c) == nil && c.Version == 1 && c.Profile != "rss" && c.Page >= 0 && c.Page < 100 {
 				page = strconv.FormatInt(c.Page, 10)
 				// Ключ в apify_runs — go398:SHA(input), а не строка listing:...
 				for _, n := range []int64{c.Page, c.Page - 1} {
@@ -179,12 +179,21 @@ func claimEligible(job Job, now int64, settings Settings, options ClaimOptions, 
 	if options.SourceID != nil && (job.SourceID == nil || *job.SourceID != *options.SourceID) {
 		return false, false, nil
 	}
+	if job.Type == "scan_source" && !vacancySearchOpen(now) {
+		return false, false, nil
+	}
 	hh := job.SourceID != nil && *job.SourceID == "hh"
 	if options.VerifiedHHOnly && hh && job.Type == "scan_source" && view.blockedHHScans[job.ID] {
 		return false, false, nil
 	}
-	if options.VerifiedHHOnly && hh && job.CandidateID != nil && (job.CompanyID == nil || !view.verifiedHH[hhCandidateKey{*job.CompanyID, *job.CandidateID}]) {
+	if options.VerifiedHHOnly && hh && job.CandidateID != nil && (hhOwnerKey(job) == 0 || !view.verifiedHH[hhCandidateKey{hhOwnerKey(job), *job.CandidateID}]) {
 		return false, false, nil
+	}
+	if hh && job.AgencyID != nil && job.Type == "scan_source" && !isHHRSSJob(job) {
+		return false, false, nil
+	}
+	if isHHRSSJob(job) || hh && job.AgencyID != nil && job.Type == "fetch_full_text" {
+		return !options.DeferredApifyOnly && options.HHScanPhase != "reconcile", false, nil
 	}
 	if options.DeferredApifyOnly && (!hh || job.Type != "scan_source" || (job.ReasonCode != "apify_busy" && job.ReasonCode != "apify_budget") || job.RunAfter > now-300000) {
 		return false, false, nil

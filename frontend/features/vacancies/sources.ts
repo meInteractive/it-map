@@ -5,6 +5,7 @@ export interface VacancySourceLink {
   key: string;
   href: string;
   label: string;
+  infoLabel: string;
 }
 
 // Источники вакансий должны вести только на проверенные внешние HTTP(S) адреса.
@@ -19,6 +20,22 @@ export function httpVacancySource(value: unknown): string | undefined {
   }
 }
 
+export function canonicalHHVacancyLink(value: string) {
+  const href = httpVacancySource(value);
+  if (!href) return undefined;
+  const url = new URL(href);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    (url.hostname !== 'hh.ru' && !url.hostname.endsWith('.hh.ru'))
+  )
+    return undefined;
+  const match = /^\/vacancy\/([1-9][0-9]{0,11})\/?$/.exec(url.pathname);
+  return match && match[0] === url.pathname ? 'https://hh.ru/vacancy/' + match[1] : undefined;
+}
+
 export function vacancySourceLabel(href: string): string {
   const host = new URL(href).hostname.replace(/^www\./, '').replace(/\.$/, '');
   const on = (domain: string) => host === domain || host.endsWith('.' + domain);
@@ -31,19 +48,25 @@ export function vacancySourceLabel(href: string): string {
 export function vacancySourceLinks(v: VacancyDetail): VacancySourceLink[] {
   const links: VacancySourceLink[] = [];
   const seen = new Set<string>();
-  function add(value: unknown, label: string) {
+  function add(value: unknown, label: string, infoLabel?: string) {
     const href = httpVacancySource(value);
     if (!href) return;
-    const key = new URL(href).href;
+    const hh = canonicalHHVacancyLink(href);
+    const key = hh ?? new URL(href).href;
     if (seen.has(key)) return;
     seen.add(key);
-    links.push({ key, href, label });
+    links.push({
+      key,
+      href: hh ?? href,
+      label: hh ? 'Открыть на HH' : label,
+      infoLabel: infoLabel ?? vacancySourceLabel(href),
+    });
   }
 
   add(v.url, 'Открыть источник');
   for (const source of v.publicationSources || [])
     add(source.url, 'Дополнительный источник #' + source.candidateId);
   for (const source of v.telegramSources || [])
-    add(source.messageUrl, 'Пост в ' + source.channelName);
+    add(source.messageUrl, 'Пост в ' + source.channelName, 'Пост в ' + source.channelName);
   return links;
 }

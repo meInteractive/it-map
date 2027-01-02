@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"time"
 
@@ -45,6 +46,7 @@ type HHListingExecutor struct {
 	Runtime        HHListingRuntime
 	Owner          string
 	Handoff        *CandidateHandoff
+	RSSClient      *http.Client
 	ResumePrevious bool
 }
 
@@ -59,12 +61,31 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		return HHListingProgress{}, ErrJobInput
 	}
 	job := lease.Job()
-	if job.Type != "scan_source" || job.SourceID == nil || *job.SourceID != "hh" || job.CompanyID == nil || job.AgencyID != nil || job.CandidateID != nil {
+	if job.Type != "scan_source" || job.SourceID == nil || *job.SourceID != "hh" || hhOwnerKey(job) == 0 || job.CandidateID != nil {
 		return HHListingProgress{}, ErrJobInput
 	}
-	source, err := e.Settings.ReadHHSource(ctx, *job.CompanyID)
+	var source apifysettings.HHSource
+	var err error
+	if job.AgencyID != nil {
+		p := hhScanPayload(job)
+		if !isHHRSSJob(job) || e.ResumePrevious {
+			return HHListingProgress{}, ErrHHListingChanged
+		}
+		source = apifysettings.HHSource{CompanyID: hhOwnerKey(job), URL: p.SourceURL, Revision: p.SourceRevision, Config: json.RawMessage(`{"hhTransport":"rss"}`)}
+	} else {
+		source, err = e.Settings.ReadHHSource(ctx, *job.CompanyID)
+	}
 	if err != nil {
 		return HHListingProgress{}, err
+	}
+	if err := validateHHKeywordSource(job, source.URL, source.Revision); err != nil {
+		return HHListingProgress{}, err
+	}
+	if source.UsesRSS() || isHHRSSJob(job) {
+		if !source.UsesRSS() || !isHHRSSJob(job) || e.ResumePrevious {
+			return HHListingProgress{}, ErrHHListingChanged
+		}
+		return e.executeHHRSS(ctx, lease, source)
 	}
 	cfg, err := e.Settings.Read(ctx)
 	if err != nil {
@@ -74,7 +95,7 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		return HHListingProgress{}, apifysettings.ErrDisabled
 	}
 	profile := "free"
-	if !cfg.Profiles[profile].Configured {
+	if !cfg.Profiles[profile].Configured && !cfg.FreeRotationConfigured {
 		profile = "starter"
 		if !cfg.PaidAllowed || !cfg.Profiles[profile].Configured {
 			return HHListingProgress{}, apifysettings.ErrMissing
@@ -119,8 +140,11 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 			if hash != cur.SchedulerHash {
 				return ErrHHListingChanged
 			}
+			if requireCurrentRoles && cur.Keyword != nil {
+				return validateHHKeywordCurrent(active, tx, cur.Keyword)
+			}
 			if requireCurrentRoles {
-				roles, roleErr := hhCurrentProfessionalRoles(active, tx)
+				roles, roleErr := hhCurrentProfessionalRoles(active, tx, hhScanPayload(job).Direction)
 				if roleErr != nil || cur.TitleQuery != nil || cur.ProfessionalRoles == nil || !reflect.DeepEqual(roles, cur.ProfessionalRoles) {
 					return ErrHHRoleFilter
 				}
@@ -211,6 +235,8 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 		}
 		next = cur
 		next.CandidateIDs = append([]int64(nil), cur.CandidateIDs...)
+		next.SearchObservations = append([]hhSearchObservation(nil), cur.SearchObservations...)
+		next.setSearchMode()
 		handoff := e.Handoff
 		if handoff == nil {
 			handoff = &CandidateHandoff{Planner: SQLCandidateHandoffPlanner{Owner: e.Owner}}
@@ -229,6 +255,10 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 			prefixValues = append(prefixValues, pair)
 			// Окно запроса и максимальный возраст вакансии проверяются отдельно.
 			include, dateErr := cur.includesPublication(raw)
+			if cur.Keyword != nil && (dateErr != nil || !include) {
+				next.OutsideDateWindow++
+				continue
+			}
 			item, err := parseHHListingVacancy(raw, cur.Operation.SourceURL)
 			code := "invalid_vacancy"
 			if err == nil {
@@ -253,11 +283,12 @@ func (e HHListingExecutor) Execute(ctx context.Context, lease *JobLease) (HHList
 				}
 				var id int64
 				var created, imported bool
-				id, created, imported, err = saveHHListingCandidate(ctx, tx, job, name, cur.Operation.SourceURL, item)
+				id, created, imported, err = saveHHListingCandidate(ctx, tx, job, name, cur.Operation.SourceURL, item, "apify")
 				if err == nil {
 					if err = next.rememberCandidate(id); err != nil {
 						return err
 					}
+					next.observeSearchResult(item.ExternalID, id, checkedAt.UnixMilli(), created)
 					next.Candidates++
 					if created {
 						next.Created++

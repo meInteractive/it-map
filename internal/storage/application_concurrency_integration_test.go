@@ -96,7 +96,7 @@ func (f *receiptFixture) concurrentWrites(lockQuery string, lockArgs []any, writ
 }
 
 func TestMariaDBApplicationConcurrencyDisposable(t *testing.T) {
-	for _, scenario := range []string{"same key", "conflicting intent", "same vacancy", "tenth slot"} {
+	for _, scenario := range []string{"same key", "conflicting intent", "same vacancy"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := openReceiptFixture(t)
 			inputs := [2]applications.CreateInput{f.input, f.input}
@@ -111,17 +111,7 @@ func TestMariaDBApplicationConcurrencyDisposable(t *testing.T) {
 				inputs[0].VacancyID, inputs[1].VacancyID = &vacancy, &vacancy
 				inputs[1].IdempotencyKey = receiptKey(2)
 				wantError = applications.ErrDuplicateVacancy
-			case "tenth slot":
-				for i := 0; i < 9; i++ {
-					seed := f.input
-					seed.IdempotencyKey = receiptKey(20 + i)
-					if _, err := f.repo.CreateWithReceipt(f.ctx, receiptUser, seed); err != nil {
-						t.Fatalf("cannot prepare nine synthetic applications: %T", err)
-					}
-				}
-				f.assertCounts(9, 9, 9)
-				inputs[1].IdempotencyKey = receiptKey(2)
-				wantApps, wantError = 10, applications.ErrApplicationLimit
+
 			}
 			outcomes := f.concurrentCreates(inputs)
 			fresh, replayed, rejected := 0, 0, 0

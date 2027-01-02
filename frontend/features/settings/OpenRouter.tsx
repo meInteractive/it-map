@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApi, mutate } from '../../api/client';
+import { useApi, mutate, ApiError } from '../../api/client';
 import { ActionForm, ErrorText, State, dateLabel } from '../../components/Common';
 interface Model {
   id: string;
@@ -18,6 +18,7 @@ interface Model {
   };
 }
 interface RouterState {
+  manual_order?: boolean;
   configured: boolean;
   key_mask: string;
   connection_status: string;
@@ -38,6 +39,48 @@ export default function OpenRouter() {
     [error, setError] = useState<unknown>(),
     [message, setMessage] = useState('');
   const state = q.data;
+  const [draft, setDraft] = useState<{ expected: string[]; order: string[]; manual: boolean }>();
+  const [orderNotice, setOrderNotice] = useState('');
+  const [orderError, setOrderError] = useState<unknown>();
+  const ranked = state?.models ?? [];
+  const expected = ranked.map((m) => m.id);
+  const manual = !!state?.manual_order;
+  const stale =
+    draft &&
+    (draft.manual !== manual || JSON.stringify(draft.expected) !== JSON.stringify(expected));
+  const order = draft && !stale ? draft.order : expected;
+  function move(id: string, position: number) {
+    const next = order.filter((item) => item !== id);
+    next.splice(position, 0, id);
+    setSpeed(false);
+    setDraft({ expected, manual, order: next });
+    setOrderError(undefined);
+    setOrderNotice('');
+  }
+  async function saveOrder(reset: boolean) {
+    if (busy || stale) return;
+    setBusy(true);
+    setOrderError(undefined);
+    setOrderNotice('');
+    try {
+      await mutate('/api/openrouter/priorities', 'PUT', {
+        expected,
+        manual,
+        order: reset ? [] : order,
+      });
+      setSpeed(false);
+      setDraft(undefined);
+      setOrderNotice(reset ? 'Автоматический рейтинг восстановлен.' : 'Приоритеты сохранены.');
+    } catch (e) {
+      setOrderError(e);
+      if (e instanceof ApiError && e.status === 409) {
+        setDraft(undefined);
+        q.reload();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
   async function action(name: string) {
     setBusy(true);
     setError(undefined);
@@ -69,14 +112,12 @@ export default function OpenRouter() {
       setBusy(false);
     }
   }
-  const models = state?.models
-    ? [...state.models].sort((a, b) =>
-        speed
-          ? (a.letter_timing?.average_ms ?? Infinity) - (b.letter_timing?.average_ms ?? Infinity) ||
-            a.rank - b.rank
-          : a.rank - b.rank,
-      )
-    : [];
+  const models = [...ranked].sort(
+    (a, b) =>
+      (speed
+        ? (a.letter_timing?.average_ms ?? Infinity) - (b.letter_timing?.average_ms ?? Infinity)
+        : 0) || order.indexOf(a.id) - order.indexOf(b.id),
+  );
   return (
     <div className="or-panel">
       <div className="or-heading">
@@ -147,14 +188,12 @@ export default function OpenRouter() {
           <div>
             <span>Первая в рейтинге</span>
             <strong>{state.primary_model_id || 'Пока не выбрана'}</strong>
-            <small>Начало тестового AI-запроса</small>
+            <small>Для писем и других задач «Лучшая бесплатная»</small>
           </div>
           <div>
-            <span>Активная для писем</span>
-            <strong>
-              {state.active_test_model_id || state.primary_model_id || 'Пока не выбрана'}
-            </strong>
-            <small>Последняя модель, успешно ответившая на тест</small>
+            <span>Последний успешный тест</span>
+            <strong>{state.active_test_model_id || 'Нет данных'}</strong>
+            <small>Не меняет порядок моделей</small>
           </div>
           <div>
             <span>Последняя фактически использованная</span>
@@ -195,11 +234,63 @@ export default function OpenRouter() {
               обращении через 6 часов
             </p>
             <ErrorText error={state.warning} />
+            {(ranked.length > 0 || manual) && (
+              <>
+                <p className="or-help">
+                  {manual ? 'Ручной порядок.' : 'Автоматический рейтинг.'} 1 — основная модель.
+                  Выберите номер, чтобы переместить модель. Остальные сдвинутся автоматически. Для
+                  задач с JSON Schema используются только совместимые модели.
+                </p>
+                <div className="or-actions">
+                  {ranked.length > 0 && (
+                    <button
+                      className="settings-button"
+                      type="button"
+                      disabled={busy || !!stale || (!draft && manual)}
+                      onClick={() => void saveOrder(false)}
+                    >
+                      {!draft && !manual ? 'Закрепить порядок' : 'Сохранить приоритеты'}
+                    </button>
+                  )}
+                  {draft && (
+                    <button
+                      className="settings-button secondary"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setDraft(undefined);
+                        setOrderError(undefined);
+                      }}
+                    >
+                      Отменить
+                    </button>
+                  )}
+                  {manual && (
+                    <button
+                      className="settings-button secondary"
+                      type="button"
+                      disabled={busy || !!stale}
+                      onClick={() => void saveOrder(true)}
+                    >
+                      Вернуть автоматический рейтинг
+                    </button>
+                  )}
+                </div>
+                <div role="status" className="or-message">
+                  {stale
+                    ? 'Список изменился. Отмените правки и повторите выбор.'
+                    : draft
+                      ? 'Новый порядок ещё не сохранён.'
+                      : orderNotice}
+                </div>
+                <ErrorText error={orderError} />
+              </>
+            )}
             <div className="or-table-wrap">
               <table className="or-table">
                 <thead>
                   <tr>
-                    <th scope="col">№</th>
+                    <th scope="col">Приоритет</th>
                     <th scope="col">Модель</th>
                     <th scope="col">Статус</th>
                     <th
@@ -247,13 +338,36 @@ export default function OpenRouter() {
                 <tbody>
                   {models.map((m) => (
                     <tr key={m.id}>
-                      <td>{m.rank}</td>
+                      <td>
+                        <select
+                          aria-label={'Приоритет модели ' + m.name}
+                          style={{
+                            minWidth: 64,
+                            padding: '6px 8px',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: 8,
+                            background: 'white',
+                            color: 'inherit',
+                          }}
+                          value={order.indexOf(m.id) + 1}
+                          disabled={busy || !!stale}
+                          onChange={(e) => move(m.id, Number(e.target.value) - 1)}
+                        >
+                          {order.map((_, i) => (
+                            <option key={i} value={i + 1}>
+                              {i + 1}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
                       <td>
                         <strong>{m.name}</strong>
                         <code>{m.id}</code>
                       </td>
                       <td>
-                        <span className="or-badge">{m.rank === 1 ? 'Основная' : 'Резервная'}</span>
+                        <span className="or-badge">
+                          {m.id === order[0] ? 'Основная' : 'Резервная'}
+                        </span>
                       </td>
                       {[m.intelligence_index, m.agentic_index, m.coding_index].map((s, i) => (
                         <td key={i}>

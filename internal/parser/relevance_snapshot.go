@@ -13,6 +13,7 @@ import (
 
 // relevanceSnapshot содержит личные данные только в памяти защищённой стадии.
 type relevanceSnapshot struct {
+	Item                                           profiles.NamedResume
 	CandidateID, CompanyID, VacancyID              int64
 	Owner, SourceURL, CreatedAt, Title, Markdown   string
 	VacancyURL, Level, RoleText                    string
@@ -26,6 +27,8 @@ type relevanceSnapshot struct {
 	RoleDetails                                    []relevanceRole
 	Key, InputHash, BaseKey, BaseHash, RolesHash   string
 	Eligible                                       bool
+	Signals                                        *profiles.RelevanceSignals
+	Rules                                          *profiles.RelevanceRules
 }
 
 type relevanceRole struct {
@@ -49,12 +52,12 @@ func sqlNullableInt(v sql.NullInt64) any {
 // readRelevanceSnapshot повторно определяет scope из БД, не из payload задания.
 func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner string) (relevanceSnapshot, error) {
 	var x relevanceSnapshot
-	if tx == nil || owner == "" || job.CandidateID == nil || job.CompanyID == nil || job.AgencyID != nil || job.SourceID == nil || (*job.SourceID != "hh" && !isFirecrawlSource(*job.SourceID)) {
+	if tx == nil || owner == "" || job.CandidateID == nil || hhOwnerKey(job) == 0 || job.SourceID == nil || (*job.SourceID != "hh" && !isFirecrawlSource(*job.SourceID)) {
 		return x, ErrJobInput
 	}
 	x.Owner = owner
 	x.CandidateID = *job.CandidateID
-	x.CompanyID = *job.CompanyID
+	x.CompanyID = hhOwnerKey(job)
 	x.Roles = []int64{}
 	x.RoleDetails = []relevanceRole{}
 	row, err := readSettingsRow(ctx, tx, true)
@@ -81,16 +84,20 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	var candidateSource, candidateSourceURL sql.NullString
 	var vacancy sql.NullInt64
 	err = tx.QueryRowContext(ctx, "SELECT company_id,agency_id,source_id,source_url,main_vacancy_id FROM vacancy_candidates WHERE id=? FOR UPDATE", x.CandidateID).Scan(&candidateCompany, &candidateAgency, &candidateSource, &candidateSourceURL, &vacancy)
-	if err != nil || !candidateCompany.Valid || candidateCompany.Int64 != x.CompanyID || candidateAgency.Valid || !candidateSource.Valid || candidateSource.String != *job.SourceID || !candidateSourceURL.Valid || candidateSourceURL.String != sourceURL || !vacancy.Valid || vacancy.Int64 <= 0 {
+	if err != nil || !matchesOwner(job, candidateCompany, candidateAgency) || !candidateSource.Valid || candidateSource.String != *job.SourceID || !candidateSourceURL.Valid || candidateSourceURL.String != sourceURL || !vacancy.Valid || vacancy.Int64 <= 0 {
 		return x, ErrCandidateChanged
 	}
 	x.VacancyID = vacancy.Int64
 	x.SourceURL = sourceURL
 	var company string
-	if tx.QueryRowContext(ctx, "SELECT company_name FROM company_identity WHERE id=? FOR UPDATE", x.CompanyID).Scan(&company) != nil || company == "" {
+	if ownerName(ctx, tx, job, &company) != nil || company == "" {
 		return x, ErrCandidateChanged
 	}
-	if row.favorite != 0 {
+	applied, err := hasHHResponse(ctx, tx, job)
+	if err != nil {
+		return x, err
+	}
+	if row.favorite != 0 && !applied {
 		var favorite int
 		err = tx.QueryRowContext(ctx, "SELECT favorite FROM company_user_state WHERE company_name=? AND user_name=? FOR UPDATE", company, owner).Scan(&favorite)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && favorite != 1 {
@@ -104,7 +111,7 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	var archived int64
 	var from, to sql.NullInt64
 	err = tx.QueryRowContext(ctx, "SELECT company_name,entity_type,created_at,title,description_md,salary_from,salary_to,archived,url,level,role,published_at,loaded_at FROM company_vacancies WHERE id=? FOR UPDATE", x.VacancyID).Scan(&name, &entity, &x.CreatedAt, &x.Title, &x.Markdown, &from, &to, &archived, &x.VacancyURL, &x.Level, &x.RoleText, &x.PublishedAt, &x.LoadedAt)
-	if err != nil || name != company || entity != "company" || archived != 0 {
+	if err != nil || name != company || entity != ownerEntity(job) || archived != 0 {
 		return x, ErrCandidateChanged
 	}
 	if from.Valid {
@@ -152,10 +159,24 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	}
 	var resume, prompt, provider, openai, openrouter, reasoning sql.NullString
 	var modelRev sql.NullInt64
-	err = tx.QueryRowContext(ctx, "SELECT resume_md,revision FROM user_profiles WHERE user_name=? FOR UPDATE", owner).Scan(&resume, &x.ResumeRevision)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return x, ErrSettingsStorage
+	slot := 1
+	if job.Type == "score_relevance" && len(job.Payload) > 0 {
+		var target struct {
+			ResumeID int `json:"resumeId"`
+		}
+		if json.Unmarshal(job.Payload, &target) != nil {
+			return x, ErrJobInput
+		}
+		if target.ResumeID != 0 {
+			slot = target.ResumeID
+		}
 	}
+	x.Item, err = profiles.ResolveResume(ctx, tx, owner, slot)
+	if err != nil {
+		return x, ErrRelevanceChanged
+	}
+	resume = sql.NullString{String: x.Item.Markdown, Valid: true}
+	x.ResumeRevision = sql.NullInt64{Int64: x.Item.Version, Valid: true}
 	err = tx.QueryRowContext(ctx, "SELECT markdown,revision FROM system_prompts WHERE kind='relevance' FOR UPDATE").Scan(&prompt, &x.PromptRevision)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return x, ErrSettingsStorage
@@ -172,17 +193,44 @@ func readRelevanceSnapshot(ctx context.Context, tx *sql.Tx, job Job, owner strin
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return x, ErrSettingsStorage
 	}
+	scores, err := profiles.ReadVacancyScores(ctx, tx, owner, x.VacancyID, x.CreatedAt)
+	if err != nil {
+		return x, ErrSettingsStorage
+	}
+	if slot != 1 || scores.Scores != [3]*profiles.ResumeScore{} {
+		x.Score = sql.NullInt64{}
+		if score := scores.For(x.Item); score != nil {
+			x.Score = sql.NullInt64{Int64: int64(score.Value), Valid: true}
+		}
+	}
 	x.Resume = resume.String
 	x.Prompt = prompt.String
 	x.Config = profiles.ModelInput{Provider: provider.String, OpenAIModel: openai.String, OpenRouterModel: openrouter.String, ReasoningEffort: reasoning.String, Revision: modelRev.Int64}
-	snapshot := []any{job.Generation, x.VacancyID, x.CreatedAt, x.Title, x.Markdown, sqlNullableInt(from), sqlNullableInt(to), sqlNullableString(resume), sqlNullableInt(x.ResumeRevision), sqlNullableString(prompt), sqlNullableInt(x.PromptRevision), sqlNullableString(provider), sqlNullableString(openai), sqlNullableString(openrouter), sqlNullableString(reasoning), sqlNullableInt(modelRev), sqlNullableInt(x.RouterRevision), sqlNullableInt(x.Score)}
-	x.InputHash, err = canonicalHash(snapshot)
+	snapshot := []any{job.Generation, x.VacancyID, x.CreatedAt, x.Title, x.Markdown, sqlNullableInt(from), sqlNullableInt(to), sqlNullableString(resume), sqlNullableInt(x.ResumeRevision), sqlNullableString(prompt), sqlNullableInt(x.PromptRevision), sqlNullableString(provider), sqlNullableString(openai), sqlNullableString(openrouter), sqlNullableString(reasoning), sqlNullableInt(modelRev), sqlNullableInt(x.RouterRevision)}
+	if slot > 1 {
+		snapshot = append(snapshot, slot)
+	}
+	if supportsPersonalRelevance(x.Prompt) {
+		signals, readErr := profiles.ReadRelevanceSignals(ctx, tx, owner, x.VacancyID)
+		if readErr != nil {
+			return x, ErrSettingsStorage
+		}
+		x.Signals = &signals
+		snapshot = append(snapshot, x.Signals)
+		if relevanceFormula(x.Config, x.Signals) {
+			rules, readErr := profiles.ReadRelevanceRules(ctx, tx)
+			if readErr != nil {
+				return x, ErrSettingsStorage
+			}
+			x.Rules = &rules
+		}
+	}
+	x.InputHash, err = canonicalHash(append(snapshot, sqlNullableInt(x.Score)))
 	if err != nil {
 		return x, err
 	}
 	x.Key = fmt.Sprintf("relevance:%s:%d:%s", owner, x.VacancyID, x.InputHash)
-	snapshot[len(snapshot)-1] = nil
-	x.BaseHash, err = canonicalHash(snapshot)
+	x.BaseHash, err = canonicalHash(append(snapshot, nil))
 	if err != nil {
 		return x, err
 	}

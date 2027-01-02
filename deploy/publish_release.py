@@ -25,10 +25,10 @@ def event_request(event, payload, env):
         raise Rejected('unsupported_event')
     if event == 'push' and payload.get('ref') != ref:
         raise Rejected('event_ref_mismatch')
-    # На этапе A разрешён только main; будущий ref спринта1.2 ещё не задан.
-    if ref != 'refs/heads/main':
-        raise Rejected('only_main_deployment_supported')
-    slot = 'main'
+    slots = {'refs/heads/main': 'main', 'refs/heads/sprint-02': 'dev'}
+    if ref not in slots:
+        raise Rejected('unsupported_deployment_ref')
+    slot = slots[ref]
     try:
         request = dict(repository=env.get('GITHUB_REPOSITORY'), workflow=WORKFLOW,
                        ref=ref, sha=env.get('GITHUB_SHA'), sequence=int(env.get('GITHUB_RUN_NUMBER', '')),

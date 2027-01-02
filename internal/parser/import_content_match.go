@@ -135,21 +135,24 @@ func importHHPriorityText(s string) string {
 }
 
 // importSameContent воспроизводит сравнение обязанностей и требований старого
-// импорта для пары HH и другой публикации той же компании.
+// импорта для пары HH и другой публикации той же компании в любом порядке.
 func importSameContent(mainURL, mainTitle, mainBody, newURL, newTitle, newBody string) bool {
-	if importHHIdentity(mainURL) == "" && importHHIdentity(newURL) != "" {
-		body := importHHPriorityText(newBody)
-		if utf16Length(body) >= 250 && importHHPriorityText(mainTitle) == importHHPriorityText(newTitle) && importHHPriorityText(mainBody) == body {
-			return true
-		}
-	}
 	a, ae := whatwg.Parse(mainURL)
 	b, be := whatwg.Parse(newURL)
-	if ae != nil || be != nil {
+	if ae != nil || be != nil || a.Hostname() == "" || b.Hostname() == "" || strings.TrimPrefix(a.Hostname(), "www.") == strings.TrimPrefix(b.Hostname(), "www.") {
 		return false
 	}
-	if strings.TrimPrefix(a.Hostname(), "www.") == strings.TrimPrefix(b.Hostname(), "www.") {
-		return false
+	aHH, bHH := importHHIdentity(mainURL) != "", importHHIdentity(newURL) != ""
+	if !aHH || !bHH {
+		body := importHHPriorityText(newBody)
+		title := importHHPriorityText(mainTitle)
+		if utf16Length(body) >= 250 && title != "" && title == importHHPriorityText(newTitle) && importHHPriorityText(mainBody) == body && !strings.Contains(body, "truncated for model") {
+			return true
+		}
+		// Для двух площадок без HH требуется точное совпадение длинного текста и названия.
+		if !aHH && !bHH {
+			return false
+		}
 	}
 	at := importSet(importTokens(importCamel.ReplaceAllString(mainTitle, "$1 $2")))
 	bt := importSet(importTokens(importCamel.ReplaceAllString(newTitle, "$1 $2")))

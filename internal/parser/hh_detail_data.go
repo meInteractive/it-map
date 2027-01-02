@@ -36,6 +36,10 @@ func hhJoinedField(raw json.RawMessage) string {
 // Проверка применяется к самому описанию: метаданные не могут превратить
 // короткий ответ или CAPTCHA в содержательный снимок для модели.
 func parseHHDetail(raw json.RawMessage, target string) (hhDetailDocument, error) {
+	return parseHHDetailWithSource(raw, target, false)
+}
+
+func parseHHDetailWithSource(raw json.RawMessage, target string, structuredPublicCard bool) (hhDetailDocument, error) {
 	if !utf8.Valid(raw) || len(raw) > 2200000 {
 		return hhDetailDocument{}, ErrHHDetailInvalid
 	}
@@ -56,7 +60,8 @@ func parseHHDetail(raw json.RawMessage, target string) (hhDetailDocument, error)
 		_ = json.Unmarshal(fields["description_html"], &html)
 		description = hhpublic.HTMLText(html)
 	}
-	if len(CheckFulltextContent(description, 200)) != 0 {
+	// Публичный клиент уже проверил JobPosting и его соответствие ID вакансии.
+	if len(checkFulltextContent(description, 200, !structuredPublicCard)) != 0 {
 		return hhDetailDocument{}, ErrHHDetailInvalid
 	}
 	metadata := []string{}

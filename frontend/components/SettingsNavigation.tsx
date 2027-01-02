@@ -1,24 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Common';
+import { useResumeSelection } from '../features/settings/ResumeSelect';
 import { settingsSections } from '../features/settings/sections';
 
 export function SettingsNavigation({
   admin,
+  canManageUsers,
   active,
   tab,
   onSelect,
 }: {
   admin: boolean;
+  canManageUsers?: boolean;
   active: boolean;
   tab: string;
   onSelect: (tab: string) => boolean;
 }) {
+  const { items: resumes, id: resumeId } = useResumeSelection();
+  const resume = resumes.find((item) => item.id === resumeId);
+  const hint = resume ? 'Резюме для следующего отклика — ' + resume.name : undefined;
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
   const focusIndex = useRef<number | null>(null);
   const pointerType = useRef('');
-  const items = settingsSections(admin);
+  const items = settingsSections(admin, canManageUsers);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
@@ -58,6 +64,7 @@ export function SettingsNavigation({
         ref={trigger}
         type="button"
         className="app-nav-button settings-nav-trigger"
+        title={hint}
         aria-current={active ? 'page' : undefined}
         aria-expanded={open}
         aria-controls="settings-navigation"
@@ -86,7 +93,14 @@ export function SettingsNavigation({
         <span className="app-nav-icon">
           <Icon name="settings" />
         </span>
-        <span>Настройки</span>
+        <span>
+          Настройки
+          {resume?.emoji && (
+            <span className="active-resume-emoji" role="img" aria-label={hint}>
+              {resume.emoji}
+            </span>
+          )}
+        </span>
       </button>
       {open && (
         <div className="settings-nav-popover">

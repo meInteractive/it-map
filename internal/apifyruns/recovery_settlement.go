@@ -75,7 +75,7 @@ func (r Repository) lockRecovery(ctx context.Context, generation, id string) (*s
 // be saved; generation, settings revision and every ledger field are rechecked
 // after I/O under locks. Caller must supply an ID from trusted local inventory.
 func (s Service) ReconcileKnownRecovery(ctx context.Context, generation, id string) error {
-	return s.reconcileKnownRecovery(ctx, generation, id, s.Repository.Settings.Resolve, false)
+	return s.reconcileKnownRecovery(ctx, generation, id, s.Repository.Settings.ResolveRunKey, false)
 }
 
 // ReconcileStaleKnownRun проверяет не более одного сохранённого запуска за
@@ -102,7 +102,7 @@ func (s Service) ReconcileStaleKnownRun(ctx context.Context, generation string) 
 	if err != nil {
 		return false, ErrStorage
 	}
-	if err = s.reconcileKnownRecovery(ctx, generation, id, s.Repository.Settings.Resolve, true); err != nil {
+	if err = s.reconcileKnownRecovery(ctx, generation, id, s.Repository.Settings.ResolveRunKey, true); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -115,10 +115,10 @@ func (s Service) ReconcileKnownRecoveryWithToken(ctx context.Context, generation
 	if token == "" {
 		return ErrRecoveryEvidence
 	}
-	return s.reconcileKnownRecovery(ctx, generation, id, func(context.Context, string) (string, error) { return token, nil }, false)
+	return s.reconcileKnownRecovery(ctx, generation, id, func(context.Context, string, string) (string, error) { return token, nil }, false)
 }
 
-func (s Service) reconcileKnownRecovery(ctx context.Context, generation, id string, resolve func(context.Context, string) (string, error), staleOnly bool) error {
+func (s Service) reconcileKnownRecovery(ctx context.Context, generation, id string, resolve func(context.Context, string, string) (string, error), staleOnly bool) error {
 	if ctx == nil || !jobGenerationPattern.MatchString(generation) || !recoveryID.MatchString(id) {
 		return ErrRecoveryEvidence
 	}
@@ -139,7 +139,7 @@ func (s Service) reconcileKnownRecovery(ctx context.Context, generation, id stri
 	if err = tx.Commit(); err != nil {
 		return ErrStorage
 	}
-	token, err := resolve(ctx, original.profile)
+	token, err := resolve(ctx, original.profile, original.keyHash)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

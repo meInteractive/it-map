@@ -1,7 +1,7 @@
 name: MariaDB 10.3.32 unsupported schema guard
 on:
   pull_request:
-    branches: [main, 'codex/**']
+    branches: [main, 'sprint-02', 'codex/**']
   workflow_dispatch:
 permissions:
   contents: read

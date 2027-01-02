@@ -141,6 +141,10 @@ export function hhScanScheduleSnapshot(report) {
         savedEnabled:report.favoriteCoverage.savedEnabled,
       }:null,
       pendingHHScans:report.pendingHHScans,runningHHScans:report.runningHHScans,
+      ...(report.keywordSchedule?{keywordSchedule:{
+        pending:report.keywordSchedule.pending,running:report.keywordSchedule.running,
+        nextAt:report.keywordSchedule.nextAt,
+      }}:{}),
       pendingBreakdownAvailable:Boolean(p),
       pendingBreakdown:p?{
         pending:p.pending,notDue:p.notDue,unverifiedCursor:p.unverifiedCursor,

@@ -72,7 +72,7 @@ func (s ExtractionStageStore) read(ctx context.Context, tx *sql.Tx, j Job) (extr
 	if e != nil {
 		return extractionSnapshot{}, e
 	}
-	matched := false
+	matched := title.Applied
 	for _, role := range title.Roles {
 		var decision string
 		e = tx.QueryRowContext(ctx, `SELECT decision FROM vacancy_classifications WHERE candidate_id=? AND root_role_id=? AND title_hash=? AND title_revision=? AND prompt_version=? AND model_key=? ORDER BY id DESC LIMIT 1 FOR UPDATE`, title.CandidateID, role.Role.RoleID, title.Hash, title.Revision, role.Hash, aiproviders.JEVModelID).Scan(&decision)
@@ -210,7 +210,7 @@ func (s ExtractionStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (A
 		}{x, cached}
 		return plan, nil
 	}
-	request, requestError := PrepareExtractionRequest(x.Prompt, x.Snapshot.Markdown, x.Source)
+	request, requestError := PrepareExtractionRequest(x.Prompt, x.promptMarkdown(), x.Source)
 	if requestError == nil {
 		plan.Request = request
 	} else {
@@ -345,6 +345,10 @@ func (s ExtractionStageStore) Save(ctx context.Context, tx *sql.Tx, j Job, plan 
 	if e != nil {
 		return ErrSettingsStorage
 	}
+	description, _ := result.Data["description_md"].(string)
+	if e = publishHHResponseDescription(ctx, tx, x, description); e != nil {
+		return e
+	}
 	return releaseDetail(ctx, tx, j, x, false)
 }
 func releaseDetail(ctx context.Context, tx *sql.Tx, j Job, x extractionSnapshot, retain bool) error {
@@ -415,4 +419,11 @@ func (s ExtractionStageStore) Abort(ctx context.Context, tx *sql.Tx, j Job, plan
 		return nil
 	}
 	return releaseDetail(ctx, tx, j, p.Snapshot, false)
+}
+
+func (x extractionSnapshot) promptMarkdown() string {
+	if x.Title.Applied {
+		return hhResponsePromptText(x.Snapshot.Markdown)
+	}
+	return x.Snapshot.Markdown
 }

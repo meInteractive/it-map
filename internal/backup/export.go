@@ -102,6 +102,10 @@ func validateInventory(actual map[string]sqlTable, trusted v39.Schema) error {
 		}
 		columns := map[string]string{}
 		for _, c := range t.Columns {
+			// GO-452. Номер восстанавливается из снимка в user_profiles.
+			if name == "company_applications" && c.Name == "resume_id" && c.Type == "tinyint" && c.Nullable == "NO" && c.Extra == "" && c.Default.String == "1" {
+				continue
+			}
 			if (name == "scheduler_jobs" && c.Name == "_d1_active_scan") || (name == "vacancy_roles" && c.Name == "_d1_ascii_nocase_name") {
 				if !strings.Contains(c.Extra, "VIRTUAL GENERATED") || !strings.Contains(c.Extra, "INVISIBLE") || !c.Expression.Valid || c.Expression.String == "" {
 					return invalid("Неверная структура служебного столбца.")

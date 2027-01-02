@@ -57,8 +57,12 @@ func defaultValues() defaultDocument {
 // Each caller receives its own maps; modifying a response never changes defaults.
 func DefaultResume() Resume { return defaultValues().Resume }
 
-func DefaultPrompts() PromptCollection { return defaultValues().Prompts }
-func DefaultModels() map[string]Model  { return defaultValues().Models }
+func DefaultPrompts() PromptCollection {
+	prompts := defaultValues().Prompts
+	prompts.MaxLengths["cover_letter"] = PromptLimit("cover_letter")
+	return prompts
+}
+func DefaultModels() map[string]Model { return defaultValues().Models }
 
 type Column struct {
 	Name         string  `json:"name"`
@@ -97,7 +101,7 @@ func storageBinding(kind string, model bool) (Binding, error) {
 	if !KnownKind(kind) {
 		return Binding{}, invalid(404, "Промт не найден.")
 	}
-	if kind == "cover_letter" || kind == "relevance" {
+	if kind == "cover_letter" || kind == "relevance" || kind == HHQuestionsKind {
 		table := "system_prompts"
 		if model {
 			table = "prompt_model_settings"

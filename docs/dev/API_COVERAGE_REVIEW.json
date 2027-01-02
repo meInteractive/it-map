@@ -2,6 +2,13 @@
   "scope": "Reviewed frontend HTTP families. Existing test references describe selected evidence, not full endpoint parity.",
   "families": [
     {
+      "id": "hh-application-commands",
+      "implementation": "partial",
+      "level": "Chromium extension integration on synthetic pages",
+      "gap": "Проверка полной цепочки на живом HH остаётся открытой.",
+      "evidence": [{ "file": "extensions/hh-applicant/browser-test.mjs" }]
+    },
+    {
       "id": "session",
       "implementation": "partial",
       "level": "Go HTTP/session/roles + browser",
@@ -14,6 +21,14 @@
         {
           "file": "internal/httpapi/handler_test.go",
           "symbol": "TestNoImplicitSuccessForUnknownRoutes"
+        },
+        {
+          "file": "internal/httpapi/yandex_login_routes_test.go",
+          "symbol": "TestYandexCallbackRequiresBrowserState"
+        },
+        {
+          "file": "internal/httpapi/user_directory_routes_test.go",
+          "symbol": "TestUserDirectoryRoutesRequireAdmin"
         }
       ]
     },
@@ -222,7 +237,7 @@
     {
       "id": "profile",
       "implementation": "partial",
-      "level": "Source settings/resume + required SQL/HTTP CAS",
+      "level": "Source settings/resume, эмодзи резюме и статусы по всем резюме + required SQL/HTTP CAS; персональное направление вакансий с выбором из двух значений",
       "gap": "Provider catalog/keys/backend wiring отдельно; общий golden всех методов ещё не принят.",
       "evidence": [
         {
@@ -240,6 +255,10 @@
           "file": "internal/storage/profile_resume_integration_test.go",
           "symbol": "TestMariaDBProfileResumeDisposable",
           "required": true
+        },
+        {
+          "file": "internal/httpapi/vacancy_direction_routes_test.go",
+          "symbol": "TestVacancyDirectionUsesSignedUser"
         }
       ]
     },
@@ -307,7 +326,7 @@
     {
       "id": "scheduler",
       "implementation": "partial",
-      "level": "Settings/dashboard/retry/cancel/queue/GET saved run; ручной запуск с NDJSON, probe и tick за серверным флагом, mock SQL/HTTP приёмка GO-404; ручное продолжение выбранного HH dataset; точечная команда HH одной компании; продолжение одного этапа выбранного HH сканирования; GO-107: admin-only issues, read-only P1/P2 и автоматические дневные замеры; GO-108: admin-only funnel с фактами стадий, независимыми датами событий/когорты и фильтрами source/parser; GO-433: админский SELECT-only расчёт частичной стоимости новой уникальной карточки за 7/30 дней, фильтр источника и синтетическая MariaDB-проверка",
+      "level": "Settings/dashboard/retry/cancel/queue/GET saved run; ручной запуск с NDJSON, probe и tick за серверным флагом, mock SQL/HTTP приёмка GO-404; ручное продолжение выбранного HH dataset; точечная команда HH одной компании; продолжение одного этапа выбранного HH сканирования; GO-107: admin-only issues, read-only P1/P2 и автоматические дневные замеры; GO-108: admin-only funnel с фактами стадий, независимыми датами событий/когорты и фильтрами source/parser; GO-433: админский SELECT-only расчёт частичной стоимости новой уникальной карточки за 7/30 дней, фильтр источника и синтетическая MariaDB-проверка; GO-484: админская статистика поиска HH и отдельные сроки запуска по фразам",
       "gap": "В Go-интерфейсе удалена привязка ChatGPT для расписания GPT Sites. Приёмка реального пилота GO-108 и полноценный source HTTP golden для issues и остальных маршрутов, включая timing потока, остаются открыты; планирование ограничено разрешёнными HH-источниками. Реальные провайдеры и автоматический timer не включены. GO-433: нет полной когортной атрибуции Apify/Firecrawl и provider-verified USD, произвольных периодов, реального пилота.",
       "evidence": [
         {
@@ -517,6 +536,10 @@
           "file": "internal/storage/scheduler_unit_cost_integration_test.go",
           "symbol": "TestMariaDBSchedulerUnitCostDisposable",
           "required": true
+        },
+        {
+          "file": "internal/httpapi/scheduler_hh_search_statistics_routes_test.go",
+          "symbol": "TestHHSearchStatisticsAdminReadOnly"
         }
       ]
     },
@@ -561,7 +584,7 @@
     {
       "id": "openrouter",
       "implementation": "partial",
-      "level": "Status/key/check/refresh/logs, admin connection-test и read-only JEV catalog/profile choice",
+      "level": "Status/key/check/refresh/logs, ручной порядок и сброс рейтинга, admin connection-test и read-only JEV catalog/profile choice",
       "gap": "Parser orchestration и structured health/model metrics writeback ещё не подключены; live provider не проверялся.",
       "evidence": [
         {
@@ -735,8 +758,8 @@
     {
       "id": "relevance",
       "implementation": "partial",
-      "level": "Go HTTP: ручной расчёт персональной релевантности",
-      "gap": "Полный дифференциальный контракт и эксплуатационная проверка реального провайдера остаются открыты.",
+      "level": "Go HTTP: ручной расчёт по резюме, максимум с эмодзи и администраторский предпросмотр факторов",
+      "gap": "Сквозная проверка предпросмотра с реальным провайдером и подключение согласованной формулы к выдаче остаются открыты.",
       "evidence": [
         {
           "file": "internal/httpapi/handler.go"
@@ -825,7 +848,10 @@
       "level": "Go POST: пересчёт рейтинга компаний и агентств",
       "gap": "Нужна приёмка на синтетической MariaDB и в рабочем интерфейсе.",
       "evidence": [
-        {"file": "internal/httpapi/catalog_rating_test.go", "symbol": "TestCatalogRatingRoute"},
+        {
+          "file": "internal/httpapi/catalog_rating_test.go",
+          "symbol": "TestCatalogRatingRoute"
+        },
         {
           "file": "internal/httpapi/handler.go"
         },
@@ -889,8 +915,8 @@
     }
   ],
   "sourceHashes": {
-    "frontend/api/client.ts": "bf28292cedd86d0446ede754335663b7eeb7db27cd284edd423bddffa74bbfa6",
-    "internal/httpapi/handler.go": "23940ffeab4c9cddbd1d566e09909866062f86d74f2536ce4a9bbbc05cdd4d9b",
+    "frontend/api/client.ts": "a783675e3875ecb4e69fd3673972692fb7d9bb2b25a6e14ac8e128d5c2362a91",
+    "internal/httpapi/handler.go": "bffa96daf158925a3e8fc64a7a79430595f33a77421388a88cdf2877f7231676",
     "server/routes/index.js": "6134004f682975cb51ea13cd2ec4de8e85a5957deff6a5392fbad3fd70ccb1e4"
   },
   "clientExports": [

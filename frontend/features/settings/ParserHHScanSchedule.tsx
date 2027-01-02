@@ -1,6 +1,7 @@
 import { useApi } from '../../api/client';
 import { State } from '../../components/Common';
 import CopyDebugJSON from './CopyDebugJSON';
+import ParserHHSearchStatistics from './ParserHHSearchStatistics';
 import { hhScanScheduleSnapshot } from '../../../shared/parser-statistics-debug.mjs';
 
 interface HHScheduleSummary {
@@ -30,6 +31,7 @@ interface HHPendingBreakdown {
   oldestPendingAt: number | null;
 }
 export interface HHScanScheduleReport {
+  keywordSchedule?: { pending: number; running: number; nextAt: number | null };
   checkedAt: number;
   sourceId: 'hh';
   enabled: boolean;
@@ -108,6 +110,11 @@ export function isHHScanScheduleReport(v: unknown): v is HHScanScheduleReport {
     !isHHScheduleSummary(v.summary) ||
     !nonnegative(v.pendingHHScans) ||
     !nonnegative(v.runningHHScans) ||
+    (v.keywordSchedule !== undefined &&
+      (!object(v.keywordSchedule) ||
+        !nonnegative(v.keywordSchedule.pending) ||
+        !nonnegative(v.keywordSchedule.running) ||
+        (v.keywordSchedule.nextAt !== null && !nonnegative(v.keywordSchedule.nextAt)))) ||
     (v.pendingBreakdown !== undefined &&
       (!isHHPendingBreakdown(v.pendingBreakdown) ||
         v.pendingBreakdown.pending !== v.pendingHHScans))
@@ -177,7 +184,7 @@ export function HHScanScheduleView({ report: r }: { report: HHScanScheduleReport
         <strong>{status}</strong>
       </p>
       <p className="resume-hint">
-        Сохранённые правила: раз в {r.intervalDays} дн., вакансии за{' '}
+        Окно запуска по Москве с 08:00 до 01:00. Вакансии за{' '}
         {r.vacancyAgeDays === 0 ? 'все даты' : r.vacancyAgeDays + ' полных дн.'},{' '}
         {r.favoritesOnly ? 'только избранные компании' : 'все компании'}.
       </p>
@@ -189,12 +196,11 @@ export function HHScanScheduleView({ report: r }: { report: HHScanScheduleReport
           {n(r.favoriteCoverage.missingSetting)}.
         </p>
       )}
-      {r.intervalDays > r.vacancyAgeDays && r.vacancyAgeDays !== 0 && (
-        <p role="alert" className="error">
-          Интервал проверки больше окна публикаций. Между сканированиями часть вакансий может быть
-          пропущена.
-        </p>
-      )}
+      <ul className="resume-hint">
+        <li>IT Manager, RSS — роли каждые 2 часа, фразы каждые 2 часа 30 минут.</li>
+        <li>IT Manager, Apify — роли каждые 12 часов, фразы каждые 13 часов.</li>
+        <li>Журналист, RSS и Apify — роли каждые 11 часов, фразы каждые 14 часов.</li>
+      </ul>
       <div className="parser-funnel-totals">
         <div>
           <span>Потенциально пора проверить</span>
@@ -203,13 +209,22 @@ export function HHScanScheduleView({ report: r }: { report: HHScanScheduleReport
         <div>
           <span>Ожидают срока</span>
           <strong>{n(s.waiting)}</strong>
-          {s.nextDueAt !== null && <span>Ближайший: {moscow(s.nextDueAt)} МСК</span>}
+          {s.nextDueAt !== null && <span>По ролям: {moscow(s.nextDueAt)} МСК</span>}
         </div>
         <div>
-          <span>Уже есть HH-задание</span>
+          <span>Есть задание по ролям</span>
           <strong>{n(s.activeScan)}</strong>
         </div>
       </div>
+      {r.keywordSchedule && (
+        <p className="resume-hint">
+          По ключевым фразам: ожидают {n(r.keywordSchedule.pending)}, выполняются{' '}
+          {n(r.keywordSchedule.running)}.{' '}
+          {r.keywordSchedule.nextAt === null
+            ? 'Запланированных запусков пока нет.'
+            : 'Ближайший запуск ' + moscow(r.keywordSchedule.nextAt) + ' МСК.'}
+        </p>
+      )}
       <p className="resume-hint">
         Сохранённых HH-источников: {n(s.configured)}; выключено: {n(s.disabled)}; исключено
         настройкой избранного: {n(s.outsideScope)}.
@@ -325,6 +340,7 @@ export default function ParserHHScanSchedule({
           !q.loading && !error && <p>Диагностика пока недоступна.</p>
         )}
       </State>
+      <ParserHHSearchStatistics />
     </article>
   );
 }

@@ -10,9 +10,12 @@ import (
 	"time"
 
 	"itmap/internal/auth"
+	"itmap/internal/profiles"
 	"itmap/internal/catalog"
 	"itmap/internal/integrations/googlecalendar"
 	"itmap/internal/legacycrypto"
+	"itmap/internal/parser"
+	"itmap/internal/yandexlogin"
 )
 
 // DBChecker is only used to verify the active DB connection; the readiness gate
@@ -36,83 +39,87 @@ func NewHandlerWithWeb(logger *slog.Logger, webDir string, database ...DBChecker
 
 // Options wires auth and DB functionality independently during migration.
 type Options struct {
-	WebDir               string
-	DB                   DBChecker
-	Auth                 *auth.Manager
-	Catalog              CatalogSearcher
-	Compact              CompactCatalog
-	Channels             ChannelLister
-	ChannelWrites        ChannelWriter
-	Contacts             HiringContactStore
-	Roles                RoleReader
-	RoleWrites           RoleWriter
-	ClassificationSettings ClassificationSettingsStore
-	ManualTitleTest      ManualTitleTester
+	UserDirectory           userDirectory
+	YandexLogin             *yandexlogin.Service
+	WebDir                  string
+	DB                      DBChecker
+	Auth                    *auth.Manager
+	Catalog                 CatalogSearcher
+	Compact                 CompactCatalog
+	Channels                ChannelLister
+	ChannelWrites           ChannelWriter
+	Contacts                HiringContactStore
+	Roles                   RoleReader
+	RoleWrites              RoleWriter
+	ClassificationSettings  ClassificationSettingsStore
+	ManualTitleTest         ManualTitleTester
 	ClassificationDashboard ClassificationDashboardReader
-	ClassificationJobs ClassificationJobWriter
-	ManualDetails ManualDetailStore
-	HHProfessionalRoles  HHProfessionalRolesReader
-	HHRoleSettings       HHRoleSettingsStore
-	Vacancies            VacancyLister
-	VacancyDetails       VacancyDetailer
-	VacancyExports       VacancyExporter
-	VacancyImports       VacancyImporter
-	CompanyExports       CompanyExporter
-	CompanySourceExports CompanySourceExporter
-	CompanyImports       CompanyImporter
-	CatalogRatings       CatalogRatingWriter
-	VacancyCreates       ManualVacancyCreator
-	VacancyDeletes       ManualVacancyDeleter
-	VacancyUpdates       ManualVacancyUpdater
-	CompanyVacancies     CompanyVacancyLister
-	ChannelVacancies     ChannelVacancyLister
-	VacancyFlags         VacancyFlagWriter
-	Applications         ApplicationReader
-	ApplicationCompanies ApplicationCompanyReader
-	ApplicationWrites    ApplicationMutator
-	ApplicationCreates   ApplicationCreator
-	VacancyApplies       VacancyApplicationCreator
-	VacancyCoverLetters  VacancyCoverLetterGenerator
-	VacancyRelevance     VacancyRelevanceCalculator
-	CompanyFlags         CompanyFlagLister
-	CompanyFlagWrites    CompanyFlagWriter
-	CompanyCRM           CompanyCRMReader
-	CompanyCRMWrites     CompanyCRMWriter
-	Tasks                TaskLister
-	TaskCreates          TaskCreator
-	TaskCompletion       TaskCompletionWriter
-	TaskReschedule       TaskRescheduler
-	Calendar             *googlecalendar.Service
-	Resumes              ResumeStore
-	ProfileSettings      ProfileSettingsStore
-	OpenAISettings       OpenAISettingsService
-	FirecrawlSettingsDB  *sql.DB
-	FirecrawlKeyCodec    *legacycrypto.Codec
-	ApifySettings        ApifySettingsService
-	ApifyAccountCheck    ApifyAccountChecker
-	ApifyUsage           ApifyUsageReader
-	RouterSettings       RouterSettingsService
-	AIConnectionTests    AIConnectionTests
-	ProfileModelCatalog  ProfileModelValidator
-	BackupExports        BackupExporter
-	BackupRestores       BackupRestorer
-	SchedulerRunRead     SchedulerRunReader
-	ParserImportRead      ParserImportReadStore
-	ManualImports ManualImportStore
-	SchedulerCycle       SchedulerCycleRunner
-	SchedulerTick        SchedulerTickRunner
-	SchedulerProbe       SchedulerProbeRunner
-	SchedulerToken       string
-	SchedulerQueue       SchedulerQueueReader
-	SchedulerJobActions  SchedulerJobActionWriter
-	SchedulerSettings    SchedulerSettingsWriter
-	SchedulerDashboard   SchedulerDashboardReader
-	SchedulerAISpending SchedulerAISpendingReader
-	SchedulerIssues      SchedulerIssuesStore
-	SchedulerFunnel      SchedulerFunnelReader
-	SchedulerUnitCost    SchedulerUnitCostReader
+	ClassificationJobs      ClassificationJobWriter
+	ManualDetails           ManualDetailStore
+	HHProfessionalRoles     HHProfessionalRolesReader
+	HHRoleSettings          HHRoleSettingsStore
+	Vacancies               VacancyLister
+	VacancyDetails          VacancyDetailer
+	VacancyExports          VacancyExporter
+	VacancyImports          VacancyImporter
+	CompanyExports          CompanyExporter
+	CompanySourceExports    CompanySourceExporter
+	CompanyImports          CompanyImporter
+	CatalogRatings          CatalogRatingWriter
+	VacancyCreates          ManualVacancyCreator
+	VacancyDeletes          ManualVacancyDeleter
+	VacancyUpdates          ManualVacancyUpdater
+	CompanyVacancies        CompanyVacancyLister
+	ChannelVacancies        ChannelVacancyLister
+	VacancyFlags            VacancyFlagWriter
+	Applications            ApplicationReader
+	ApplicationCompanies    ApplicationCompanyReader
+	ApplicationWrites       ApplicationMutator
+	ApplicationCreates      ApplicationCreator
+	VacancyApplies          VacancyApplicationCreator
+	VacancyCoverLetters     VacancyCoverLetterGenerator
+	VacancyRelevance        VacancyRelevanceCalculator
+	CompanyFlags            CompanyFlagLister
+	CompanyFlagWrites       CompanyFlagWriter
+	CompanyCRM              CompanyCRMReader
+	CompanyCRMWrites        CompanyCRMWriter
+	Tasks                   TaskLister
+	TaskCreates             TaskCreator
+	TaskCompletion          TaskCompletionWriter
+	TaskReschedule          TaskRescheduler
+	Calendar                *googlecalendar.Service
+	Resumes                 ResumeStore
+	ProfileSettings         ProfileSettingsStore
+	OpenAISettings          OpenAISettingsService
+	HHQuestionModel         hhQuestionModel
+	FirecrawlSettingsDB     *sql.DB
+	FirecrawlKeyCodec       *legacycrypto.Codec
+	ApifySettings           ApifySettingsService
+	ApifyAccountCheck       ApifyAccountChecker
+	ApifyUsage              ApifyUsageReader
+	RouterSettings          RouterSettingsService
+	AIConnectionTests       AIConnectionTests
+	ProfileModelCatalog     ProfileModelValidator
+	BackupExports           BackupExporter
+	BackupRestores          BackupRestorer
+	SchedulerRunRead        SchedulerRunReader
+	ParserImportRead        ParserImportReadStore
+	ManualImports           ManualImportStore
+	SchedulerCycle          SchedulerCycleRunner
+	SchedulerTick           SchedulerTickRunner
+	SchedulerProbe          SchedulerProbeRunner
+	SchedulerToken          string
+	SchedulerQueue          SchedulerQueueReader
+	SchedulerJobActions     SchedulerJobActionWriter
+	SchedulerSettings       SchedulerSettingsWriter
+	SchedulerDashboard      SchedulerDashboardReader
+	SchedulerAISpending     SchedulerAISpendingReader
+	SchedulerIssues         SchedulerIssuesStore
+	SchedulerFunnel         SchedulerFunnelReader
+	SchedulerUnitCost       SchedulerUnitCostReader
 	SchedulerExpenseRepeats SchedulerExpenseRepeatsReader
 	SchedulerHHScanSchedule SchedulerHHScanScheduleReader
+	SchedulerHHSearchStatistics SchedulerHHSearchStatisticsReader
 }
 
 // NewHandlerWithOptions constructs only explicitly implemented routes.
@@ -144,7 +151,14 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 	protected := unmigrated
 	if opts.Auth != nil {
 		mux.HandleFunc("POST /auth", loginHandler(opts.Auth, opts.WebDir))
-		mux.HandleFunc("GET /logout", LogoutHandler())
+		mux.HandleFunc("GET /logout", logoutHandler(opts.Auth))
+		yandex := yandexLoginHandler(opts.Auth, opts.YandexLogin)
+		mux.HandleFunc("GET "+yandexPath, yandex)
+		mux.HandleFunc("POST "+yandexPath, yandex)
+		callback := yandexCallbackHandler(opts.Auth, opts.YandexLogin)
+		mux.HandleFunc("GET "+yandexlogin.CallbackPath, callback)
+		mux.HandleFunc("POST "+yandexlogin.CallbackPath, callback)
+		mux.HandleFunc("/api/session/users", userDirectoryHandler(opts.Auth, opts.UserDirectory))
 		mux.HandleFunc("GET /api/session", SessionHandler(opts.Auth))
 		mux.HandleFunc("/api/classification/settings", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "settings"))
 		mux.HandleFunc("/api/classification/test", manualTitleTestHandler(opts.Auth, opts.ManualTitleTest))
@@ -169,6 +183,7 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("/api/classification/prompts/", ClassificationSettingsHandler(opts.Auth, opts.ClassificationSettings, "prompts"))
 		mux.HandleFunc("GET /api/hh/professional-roles", HHProfessionalRolesHandler(opts.Auth, opts.HHProfessionalRoles))
 		mux.HandleFunc("/api/hh/role-settings", HHRoleSettingsHandler(opts.Auth, opts.HHRoleSettings, opts.HHProfessionalRoles))
+		mux.HandleFunc("/api/hh/keyword-settings", hhKeywordSettingsHandler(opts.Auth, parser.SettingsRepository{DB: opts.FirecrawlSettingsDB}))
 		mux.HandleFunc("/api/openai", OpenAISettingsHandler(opts.Auth, opts.OpenAISettings, opts.AIConnectionTests))
 		mux.HandleFunc("/api/openai/", OpenAISettingsHandler(opts.Auth, opts.OpenAISettings, opts.AIConnectionTests))
 		mux.HandleFunc("/api/apify/", ApifySettingsHandler(opts.Auth, opts.ApifySettings, opts.ApifyAccountCheck, opts.ApifyUsage))
@@ -205,6 +220,7 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		mux.HandleFunc("/api/scheduler/funnel", SchedulerFunnelHandler(opts.Auth, opts.SchedulerFunnel))
 		mux.HandleFunc("/api/scheduler/unit-cost", SchedulerUnitCostHandler(opts.Auth, opts.SchedulerUnitCost))
 		mux.HandleFunc("/api/scheduler/expense-repeats", SchedulerExpenseRepeatsHandler(opts.Auth, opts.SchedulerExpenseRepeats))
+		mux.HandleFunc("/api/scheduler/hh-search-statistics", SchedulerHHSearchStatisticsHandler(opts.Auth, opts.SchedulerHHSearchStatistics))
 		mux.HandleFunc("/api/scheduler/hh-schedule", SchedulerHHScanScheduleHandler(opts.Auth, opts.SchedulerHHScanSchedule))
 		download := BackupDownloadHandler(opts.Auth, opts.BackupExports)
 		restore := BackupRestoreHandler(opts.Auth, opts.BackupRestores, false)
@@ -221,11 +237,22 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 			mux.HandleFunc(entry.path, handler)
 			mux.HandleFunc(entry.path+"/", handler)
 		}
+		rules, _ := opts.ProfileSettings.(relevanceRulesStore)
+		mux.HandleFunc("/api/profile/prompts/relevance-weights", relevanceRulesHandler(opts.Auth, rules))
 		mux.HandleFunc("/api/profile/resume", ProfileResumeHandler(opts.Auth, opts.Resumes))
+		direction, _ := opts.Resumes.(vacancyDirectionStore)
+		mux.HandleFunc("/api/profile/vacancy-direction", vacancyDirectionHandler(opts.Auth, direction))
+		preferences, _ := opts.Resumes.(vacancyPreferenceStore)
+		mux.HandleFunc("/api/profile/vacancy-preferences", vacancyPreferencesHandler(opts.Auth, preferences, false))
+		mux.HandleFunc("/api/profile/vacancy-preferences/history", vacancyPreferencesHandler(opts.Auth, preferences, true))
 		namedResumes, _ := opts.Resumes.(namedResumeStore)
 		mux.HandleFunc("/api/profile/resumes", profileResumesHandler(opts.Auth, namedResumes))
 		portfolio, _ := opts.Resumes.(PortfolioStore)
 		mux.HandleFunc("/api/profile/portfolio", profilePortfolioHandler(opts.Auth, portfolio))
+		faq, _ := opts.Resumes.(faqStore)
+		mux.HandleFunc("/api/profile/faq", profileFAQHandler(opts.Auth, faq))
+		hhProfileDB, _ := opts.DB.(*sql.DB)
+		mux.HandleFunc("POST /api/hh/question-drafts", hhQuestionsHandler(opts.Auth, profiles.Repository{DB: hhProfileDB}, opts.HHQuestionModel))
 		if opts.Catalog != nil {
 			mux.HandleFunc("/api/companies/search", RequireSession(opts.Auth, CompanySearchHandler(opts.Catalog)))
 			// v316 agencies/search is an alias to the company name search.
@@ -304,6 +331,14 @@ func NewHandlerWithOptions(logger *slog.Logger, opts Options) http.Handler {
 		} else if opts.TaskCompletion != nil {
 			mux.HandleFunc("PUT /api/tasks/{id}", TaskCompletionHandler(opts.Auth, opts.TaskCompletion))
 		}
+		hhCommandDB, _ := opts.DB.(*sql.DB)
+		mux.HandleFunc("POST /api/applications/import-hh", hhResponseHandler(opts.Auth, hhCommandDB))
+		mux.HandleFunc("POST /api/vacancies/{id}/hh-command", hhApplicationCommandHandler(opts.Auth, hhCommandDB))
+		mux.HandleFunc("POST /api/vacancies/{id}/hh-queue", hhApplicationQueueHandler(opts.Auth, hhCommandDB))
+		mux.HandleFunc("GET /api/hh-application-queue/schedule", hhApplicationQueueScheduleHandler(opts.Auth, hhCommandDB))
+		mux.HandleFunc("POST /api/hh-application-commands/{commandID}/claim", hhApplicationActionHandler(opts.Auth, hhCommandDB, false))
+		mux.HandleFunc("POST /api/hh-application-commands/{commandID}/trace", hhApplicationTraceHandler(opts.Auth, hhCommandDB))
+		mux.HandleFunc("POST /api/hh-application-commands/{commandID}/browser-result", hhApplicationActionHandler(opts.Auth, hhCommandDB, true))
 		mux.HandleFunc("POST /api/vacancies/{id}/relevance", vacancyRelevanceHandler(opts.Auth, opts.VacancyRelevance))
 		mux.HandleFunc("POST /api/vacancies/{id}/cover-letter", VacancyCoverLetterHandler(opts.Auth, opts.VacancyCoverLetters, false))
 		mux.HandleFunc("POST /api/vacancies/{id}/cover-letter/regenerate", VacancyCoverLetterHandler(opts.Auth, opts.VacancyCoverLetters, true))

@@ -50,12 +50,29 @@ const design = {
   usageCount: 1, childCount: 0, isLeaf: true, path: 'IT → Дизайн',
   descendantIds: [],
 };
-const roleTree = [engineering, backend, design];
+const itManager = {
+  ...engineering, id: 1, stableKey: 'root-it-manager', name: 'IT Manager',
+  childCount: 2, descendantIds: [10, 11, 20],
+};
+const journalism = {
+  ...engineering, id: 30, stableKey: 'root-journalist', name: 'Журналист',
+  sortOrder: 2, descendantIds: [31],
+};
+const reporter = {
+  ...backend, id: 31, stableKey: 'reporter', name: 'Репортёр',
+  parentId: 30, path: 'Журналист → Репортёр',
+};
+const engineeringChild = {...engineering, parentId: 1};
+const designChild = {...design, parentId: 1};
+const roleTree = [itManager, engineeringChild, backend, designChild, journalism, reporter];
 const roleCatalog = {
   roles: roleTree,
-  tree: [{ ...engineering, children: [backend] }, design],
-  roots: [engineering, design],
-  leaves: [backend, design],
+  tree: [
+    {...itManager, children: [{ ...engineeringChild, children: [backend] }, designChild]},
+    {...journalism, children: [reporter]},
+  ],
+  roots: [itManager, journalism],
+  leaves: [backend, designChild, reporter],
 };
 const company = {
   id: 1, name: 'CI работодатель', entityType: 'company',
@@ -87,6 +104,7 @@ async function respond(route: Route, body: unknown, status = 200) {
   });
 }
 async function fixture(page: Page, resolver: Resolver) {
+  let direction = 'root-it-manager';
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -99,6 +117,15 @@ async function fixture(page: Page, resolver: Resolver) {
       return;
     }
     if (path === '/api/session') return respond(route, { name: 'CI Demo', isAdmin: false });
+    if (path === '/api/profile/vacancy-direction') {
+      if (request.method() === 'PUT') direction = request.postDataJSON().direction;
+      return respond(route, { direction });
+    }
+    if (path === '/api/session/yandex') return respond(route, {enabled: true, linked: false});
+    if (path === '/api/google-calendar/status') return respond(route, {configured: false, connected: false});
+    if (path === '/api/profile/resumes') return respond(route, {primary:1, revision:0, legacyRevision:0,items:[{id:1,name:'CI резюме',markdown:''}]});
+    if (path === '/api/profile/vacancy-preferences') return respond(route, {markdown:'',revision:0});
+    if (path === '/api/profile/portfolio') return respond(route, {portfolioMd:'',revision:0});
     if (path === '/api/vacancy-roles') return respond(route, roleCatalog);
     if (path === '/api/vacancies/list') {
       const answer = await resolver(url.searchParams.get('period') || '');
@@ -121,7 +148,9 @@ test('S11-B04-04/05: категория включает конечного по
   await expect(page.getByRole('button', { name: 'CI product designer', exact: true })).toBeVisible();
   await page.locator('.vacancy-search input').fill('CI');
   await page.getByRole('button', { name: /Роль · Все/ }).click();
-  await page.getByRole('checkbox', { name: /Инженерия/ }).check();
+  await expect(page.getByRole('checkbox', { name: /IT Manager/ })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Бэкенд' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Инженерия' }).check();
   await expect(page.getByRole('button', { name: 'CI backend engineer', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'CI product designer', exact: true })).toHaveCount(0);
   await page.getByRole('checkbox', { name: /Инженерия/ }).uncheck();
@@ -218,4 +247,53 @@ test('S11-B04-09/10: ошибка сохраняет фильтры, повто�
   await expect(page.locator('.vacancy-search input')).toHaveValue('восстановленная');
   await expect(page.getByRole('combobox', { name: 'Дата публикации вакансии' })).toHaveValue('week');
   expect(periods).toEqual(['week', 'week']);
+});
+
+test('направление переключает вакансии и доступные роли, выбор переживает перезагрузку', async ({ page }) => {
+  await fixture(page, () => ({body: list(
+    vacancy(601, 'CI IT Manager vacancy'),
+    vacancy(602, 'CI journalist vacancy', company, reporter),
+  )}));
+  const direction = page.getByRole('combobox', {name: 'Направление вакансий'});
+  await expect(direction).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'CI IT Manager vacancy', exact: true})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Настройки', exact: true}).click();
+  await page.getByRole('button', {name: 'Общие', exact: true}).click();
+  await expect(page.getByRole('region', {name: 'Яндекс ID'}).getByLabel('Текущий пароль IT Map')).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Выйти из аккаунта'})).toBeVisible();
+  await expect(direction).toHaveValue('root-it-manager');
+  await direction.selectOption('root-journalist');
+  await expect(direction).toHaveValue('root-journalist');
+  await page.getByRole('button', {name: 'Вакансии', exact: true}).click();
+  await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'CI IT Manager vacancy', exact: true})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Роль · Все'}).click();
+  await expect(page.getByRole('checkbox', {name: 'Репортёр'})).toBeVisible();
+  await expect(page.getByRole('checkbox', {name: /Журналист/})).toHaveCount(0);
+  await expect(page.getByRole('checkbox', {name: 'Бэкенд'})).toHaveCount(0);
+  await page.reload();
+  await page.addScriptTag({ content: script });
+  await expect(page.getByRole('button', {name: 'CI journalist vacancy', exact: true})).toBeVisible();
+});
+
+test('настройки резюме показывают по одной вкладке', async ({page}) => {
+  await fixture(page, () => ({body:list()}));
+  await page.getByRole('button', {name:'Настройки', exact:true}).click();
+  await page.getByRole('button', {name:'Резюме', exact:true}).click();
+  await expect(page.getByRole('tabpanel', {name:'Резюме'})).toBeVisible();
+  await page.addStyleTag({path:'frontend/styles/app.css'});
+  await page.addStyleTag({path:'frontend/styles/react.css'});
+  const panel = page.getByRole('tabpanel', {name:'Резюме'});
+  await expect(panel.getByLabel('Редактируемое резюме')).toHaveCSS('border-radius', '10px');
+  await expect(panel.getByLabel('Название')).toHaveCSS('height', '42px');
+  await expect(panel.getByRole('radio', {name:'Основное резюме'})).toBeChecked();
+  const width = await panel.getByLabel('Название').evaluate((input) => input.getBoundingClientRect().right);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.getByRole('tab', {name:'Пожелания к вакансии'}).click();
+  await expect(page.getByRole('tabpanel', {name:'Пожелания к вакансии'})).toBeVisible();
+  await expect(page.getByRole('tabpanel', {name:'Резюме'})).toHaveCount(0);
+  await page.getByRole('tab', {name:'Портфолио'}).click();
+  await expect(page.getByRole('tabpanel', {name:'Портфолио'})).toBeVisible();
+  await expect(page.getByRole('tabpanel', {name:'Пожелания к вакансии'})).toHaveCount(0);
 });

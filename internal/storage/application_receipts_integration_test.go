@@ -201,21 +201,15 @@ func TestMariaDBApplicationReceiptsDisposable(t *testing.T) {
 		t.Fatalf("missing vacancy must be rejected: %T", err)
 	}
 	assertCounts(0, 3, 0)
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 11; i++ {
 		item := input
 		item.VacancyID, item.IdempotencyKey = nil, key(20+i)
 		result, err := repo.CreateWithReceipt(ctx, user, item)
 		if err != nil || result.Replayed || len(result.Records) != i+1 {
-			t.Fatalf("synthetic application below the per-user limit failed: %T", err)
+			t.Fatalf("synthetic application creation failed: %T", err)
 		}
 	}
-	assertCounts(10, 13, 10)
-	overflow := input
-	overflow.VacancyID, overflow.IdempotencyKey = nil, key(30)
-	if _, err := repo.CreateWithReceipt(ctx, user, overflow); !errors.Is(err, applications.ErrApplicationLimit) {
-		t.Fatalf("eleventh application must be rejected: %T", err)
-	}
-	assertCounts(10, 13, 10)
+	assertCounts(11, 14, 11)
 	after, err := repo.ByID(ctx, "Eugene", 1)
 	if err != nil || after.Revision != original.Revision || len(after.History) != len(original.History) {
 		t.Fatal("other user's baseline application was changed")

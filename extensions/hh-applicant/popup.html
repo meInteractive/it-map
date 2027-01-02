@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Отклик на HH</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Отклик на HH</h1>
+      <span id="version" class="version"></span>
+    </header>
+    <p id="status" role="status">Проверяем открытую вкладку…</p>
+    <p class="hint">Отклик с готовым письмом запускается из вкладки «Письмо» в IT Map. Для отклика без письма используйте вкладку «Отклик».</p>
+    <button id="draft-questions" type="button" hidden>Подготовить ответы ИИ</button>
+    <form id="letter-form" hidden>
+      <label for="letter-text">Ручная вставка письма</label>
+      <textarea id="letter-text" rows="4" required placeholder="Вставьте текст из IT Map"></textarea>
+      <button id="fill-letter" type="submit">Вставить в открытую форму HH</button>
+    </form>
+    <button id="download-questionnaire" type="button" hidden>Скачать HTML-структуру анкеты</button>
+    <button id="copy-responses" type="button" hidden>Скопировать диагностику откликов (JSON)</button>
+    <button id="download-diagnostics" type="button">Скачать диагностику (JSON)</button>
+    <p id="diagnostics-status" role="status"></p>
+    <a href="https://hh.ru/applicant/negotiations" target="_blank" rel="noopener noreferrer">Открыть «Мои отклики» на HH</a>
+  </main>
+</body>
+</html>

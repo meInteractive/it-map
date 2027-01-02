@@ -1,12 +1,16 @@
 # Документация пользователя
 
-Руководства по работе с IT Map и материалы раздела «Документация» приложения.
+Актуальные справочники Go-версии IT Map (манифест manifest-go.json):
 
-- [Руководство соискателя](USER_GUIDE.md).
-- [Руководство администратора](ADMIN_GUIDE.md), включая [раздел «Диагностика»](ADMIN_GUIDE.md#диагностика): JSON-экспорт и проверка парсинга вакансий.
-- [Импорт и экспорт](TRANSFER_FORMATS.md), [спецификация резервной копии](BACKUP_FORMAT.md).
-- [Методы API](API.md), [справочник базы данных](DATABASE.md), [устройство приложения](CODE_GUIDE.md).
-- [Журнал изменений](CHANGELOG.md), [как обновляется документация](MAINTENANCE.md).
-- [Установка, настройка и развёртывание](deployment/README.md), включая [Ubuntu 20.04](deployment/UBUNTU-20.md).
+- [Для соискателя](USER_GUIDE_GO.md).
+- [Для администратора](ADMIN_GUIDE_GO.md), включая диагностику и расписание HH.
+- [Импорт и экспорт](TRANSFER_FORMATS_GO.md).
+- [Устройство кода](CODE_GUIDE_GO.md).
+- [Методы API](API_GO.md).
+- [База данных MariaDB](DATABASE_MARIADB.md) — предварительно, до сверки live.
+- [Журнал изменений](CHANGELOG_GO.md).
+- [Обновление документации](MAINTENANCE_GO.md).
 
-Внутренние материалы разработки и миграции находятся в [docs/dev](../dev/README.md).
+Исторический контур JS/D1 (manifest.json): [соискатель](USER_GUIDE.md), [администратор](ADMIN_GUIDE.md), [обмен](TRANSFER_FORMATS.md), [формат бэкапа](BACKUP_FORMAT.md), [код](CODE_GUIDE.md), [API](API.md), [схема D1](DATABASE.md), [журнал](CHANGELOG.md), [регламент](MAINTENANCE.md). Исторические контракты сохраняются; не считать их актуальным Go-справочником.
+
+Дополнительно: [установка и развёртывание](deployment/README.md), [внутренние материалы](../dev/README.md). Сверяйте их с текущим AGENTS.md, Git и состоянием релиза.

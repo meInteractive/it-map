@@ -189,6 +189,7 @@ async function fixture(page: Page, options: {
       if (!id) {
         id = state.nextID++;
         const item = application(id, Number(body.vacancyId));
+        if (body.resumeId) item.resume={id:Number(body.resumeId),name:body.resumeId===2?'CI Второе':'CI Основное'};
         item.status = String(body.status);
         item.comment = String(body.comment);
         item.applicationSources = body.applicationSources as string[];
@@ -277,7 +278,7 @@ test('S11-B05-21/23: форма вакансии создаёт отклик с 
   await expect(save).toBeEnabled();
   await save.click();
   await expect(dialog.getByRole('textbox', { name: 'Комментарий' }))
-    .toHaveValue('CI отклик связан с вакансией 901');
+    .toHaveText('CI отклик связан с вакансией 901');
   const post = state.writes.find((w) => w.method === 'POST');
   expect(post?.path).toBe('/api/applications/create');
   expect(post?.body?.vacancyId).toBe(901);
@@ -305,10 +306,10 @@ test('S11-B05-24: после 503 с COMMIT повтор отправляет т�
   await expect(dialog.getByRole('alert')).toContainText('CI ответ после COMMIT потерян');
   expect(state.records['CI Alice']).toHaveLength(1);
   await expect(dialog.getByRole('textbox', { name: 'Комментарий' }))
-    .toHaveValue('CI неизменный черновик');
+    .toHaveText('CI неизменный черновик');
   await save.click();
   await expect(dialog.getByRole('textbox', { name: 'Комментарий' }))
-    .toHaveValue('CI неизменный черновик');
+    .toHaveText('CI неизменный черновик');
   const posts = state.writes.filter((w) => w.method === 'POST');
   expect(posts).toHaveLength(2);
   expect(posts.map((post) => post.body?.resumeId)).toEqual([2, 2]);
@@ -347,13 +348,13 @@ test('S11-B05-26/27 (частично): 409 сохраняет черновик,
   await row.getByRole('button', { name: 'Сохранить', exact: true }).click();
   const conflict = row.getByRole('region', { name: 'Согласование изменений отклика' });
   await expect(conflict).toBeVisible();
-  await expect(row.getByRole('textbox', { name: 'Комментарий' })).toHaveValue('CI мой черновик');
+  await expect(row.getByRole('textbox', { name: 'Комментарий' })).toHaveText('CI мой черновик');
   await conflict.getByRole('button', { name: 'Загрузить актуальный отклик' }).click();
   await expect(conflict.getByText('CI изменено другим сеансом')).toBeVisible();
   await conflict.getByRole('combobox', { name: 'Согласовать: Комментарий' })
     .selectOption('draft');
   await conflict.getByRole('button', { name: 'Применить к форме' }).click();
-  await expect(row.getByRole('textbox', { name: 'Комментарий' })).toHaveValue('CI мой черновик');
+  await expect(row.getByRole('textbox', { name: 'Комментарий' })).toHaveText('CI мой черновик');
   await row.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(row.getByText('CI мой черновик')).toBeVisible();
   const revisions = state.writes.filter((w) => w.method === 'PUT').map((w) => w.body?.revision);
@@ -468,4 +469,117 @@ test('GO-453: скачивает три листа Excel и сохраняет �
   expect(xml).toContain('Описание вакансии — часть 2');
   expect(xml).toContain('😀Конец описания');
   expect(xml).toContain('# Полный текст резюме');
+});
+
+test('GO-452: выбор резюме в браузере, фильтр и две записи одной вакансии', async ({page,browser,baseURL})=>{
+ const state=await fixture(page,{seeded:true});
+ const select=page.locator('.vacancies-heading-actions').getByLabel('Резюме',{exact:true});
+ await select.selectOption('2');
+ await mount(page);
+ await expect(select).toHaveValue('2');
+ const dialog=await applicationTab(page);
+ await expect(dialog.getByLabel('Резюме',{exact:true})).toHaveValue('2');
+ await dialog.getByRole('checkbox',{name:'HH.ru'}).check();
+ await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+ await expect.poll(()=>state.records['CI Alice'].length).toBe(2);
+ expect(state.records['CI Alice'][1].resume?.id).toBe(2);
+ await mount(page,'/applications');
+ const filter=page.locator('.applications-heading-actions').getByLabel('Резюме',{exact:true});
+ await expect(filter).toHaveValue('2');
+ const rows=page.locator('.applications-table tbody tr');
+ await expect(rows).toHaveCount(1);
+ await expect(rows.first()).toContainText('CI Второе');
+ await filter.selectOption('');
+ await expect(rows).toHaveCount(2);
+ await filter.selectOption('1');
+ await expect(rows).toHaveCount(1);
+ await mount(page);
+ await expect(select).toHaveValue('1');
+ const card=await vacancyDrawer(page);
+ await card.getByRole('tab',{name:'Письмо'}).click();
+ await card.getByLabel('Резюме',{exact:true}).selectOption('2');
+ await expect(select).toHaveValue('2');
+ await expect(card.getByRole('button',{name:'Отклик создан'})).toBeDisabled();
+ await mount(page);
+ await expect(select).toHaveValue('2');
+ const other=await browser.newContext({baseURL});
+ try{
+  const second=await other.newPage();
+  await fixture(second);
+  await expect(second.locator('.vacancies-heading-actions').getByLabel('Резюме')).toHaveValue('1');
+ }finally{await other.close();}
+ state.user='CI Bob';
+ await mount(page);
+ await expect(select).toHaveValue('1');
+ expect(state.writes).toHaveLength(1);
+});
+
+test('GO-499. Все статусы включают отказы и сохраняют фильтр резюме', async ({page})=>{
+  const state=await fixture(page,{seeded:true});
+  for(const [i,status] of ['Отказ','Резерв','Нет ответа',''].entries()){
+    mine(state).push({...application(1100+i,902),status,resume:{id:2,name:'CI Второе'}});
+  }
+  await mount(page,'/applications');
+  const filter=page.getByLabel('Фильтр по статусу отклика');
+  const resume=page.locator('.applications-heading-actions').getByLabel('Резюме',{exact:true});
+  const count=page.locator('.applications-count');
+  await resume.selectOption('2');
+  await expect(count).toHaveText('1');
+  await filter.selectOption({label:'Все статусы'});
+  await expect(count).toHaveText('4');
+  await expect(page.locator('.applications-table tbody tr')).toHaveCount(4);
+  await resume.selectOption('');
+  await expect(count).toHaveText('5');
+  await filter.selectOption({label:'Отказ'});
+  await expect(count).toHaveText('1');
+  await expect(page.locator('.applications-table tbody')).toContainText('Отказ');
+  expect(state.writes).toHaveLength(0);
+});
+
+test('GO-501. Два статуса в вакансии сохраняются при смене активного резюме',async({page})=>{
+  const state=await fixture(page,{seeded:true});
+  const second={id:2,name:'CI Второе'};
+  mine(state).push({...application(1101),status:'Отказ',resume:second},{...application(1102,902),status:'Скрининг',resume:second});
+  const items=[{id:1,name:'CI Основное',emoji:'🔵',markdown:''},{...second,emoji:'🚀',markdown:''}];
+  await page.route('**/api/profile/resumes*',route=>json(route,{items,primary:1}));
+  await mount(page);
+  const row=page.locator('tr').filter({hasText:vacancies[0].title});
+  const other=page.locator('tr').filter({hasText:vacancies[1].title});
+  const statuses=row.locator('.resume-status-badge');
+  await expect(statuses).toHaveCount(2);
+  await expect(statuses.first()).toHaveText('🔵Откликнулся');
+  await expect(statuses.last()).toHaveText('🚀Отказ');
+  await expect(statuses.last()).toHaveAttribute('title',second.name);
+  await expect(other.locator('.resume-status-badge')).toHaveText('🚀Скрининг');
+  await expect(other.locator('.vacancy-apply')).toBeEnabled();
+  await page.locator('.vacancies-heading-actions').getByLabel('Резюме',{exact:true}).selectOption('2');
+  await expect(other.locator('.vacancy-apply')).toBeDisabled();
+  await expect(statuses).toHaveCount(2);
+  const drawer=await vacancyDrawer(page);
+  await drawer.getByRole('tab',{name:'Инфо'}).click();
+  await expect(drawer.locator('.resume-status-badge')).toHaveCount(2);
+  expect(state.writes).toHaveLength(0);
+});
+
+test('GO-501. Выбор свободного эмодзи в редакторе резюме',async({page})=>{
+ const editor=await build({stdin:{contents:`import {createRoot} from 'react-dom/client';
+ import {Resume} from './frontend/features/settings/Profile';
+ createRoot(document.querySelector('main')).render(<Resume/>);`,resolveDir:process.cwd(),loader:'tsx'},loader:{'.css':'empty'},write:false,jsx:'automatic',bundle:true});
+ let data={items:[{id:1,name:'A',emoji:'🔵',markdown:''},{id:2,name:'B',emoji:'🟢',markdown:''}],primary:1,emojiOptions:['🔵','🟢','🚀']};
+ await page.route('**/*',route=>{
+   if(route.request().resourceType()==='document')return route.fulfill({contentType:'text/html',body:'<main></main>'});
+   if(route.request().url().endsWith('/api/profile/resumes')){
+     if(route.request().method()==='PUT')data=route.request().postDataJSON();
+     return json(route,data);
+   }
+   return route.abort();
+ });
+ await page.goto('/');
+ await page.addScriptTag({content:editor.outputFiles[0].text});
+ await page.getByLabel('Редактируемое резюме').selectOption('2');
+ await expect(page.getByRole('button',{name:'Эмодзи 🔵'})).toBeDisabled();
+ await page.getByRole('button',{name:'Эмодзи 🚀'}).click();
+ await page.getByRole('button',{name:'Сохранить резюме'}).click();
+ await expect(page.getByText('Сохранено.',{exact:true})).toBeVisible();
+ expect(data.items.map(r=>r.emoji)).toEqual(['🔵','🚀']);
 });

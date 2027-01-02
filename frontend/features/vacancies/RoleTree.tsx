@@ -1,4 +1,5 @@
 import { useApi } from '../../api/client';
+import { defaultVacancyDirection, type VacancyDirection } from './direction';
 import type { VacancyRole, VacancyRoleCatalog } from '../../../shared/contracts';
 
 function RoleNodes({
@@ -7,12 +8,14 @@ function RoleNodes({
   onChange,
   leafOnly = false,
   depth = 0,
+  flat = false,
 }: {
   nodes: VacancyRole[];
   selected: number[];
   onChange: (ids: number[]) => void;
   leafOnly?: boolean;
   depth?: number;
+  flat?: boolean;
 }) {
   return (
     <div className="role-tree-level" data-depth={depth}>
@@ -34,12 +37,12 @@ function RoleNodes({
               }
             />
             <span>{node.name}</span>
-            {!node.isLeaf && <small>{node.descendantIds.length}</small>}
+            {!flat && !node.isLeaf && <small>{node.descendantIds.length}</small>}
           </label>
         );
         return (
           <div className="role-tree-node" key={node.id}>
-            {node.children?.length ? (
+            {!flat && node.children?.length ? (
               <details open={depth === 0}>
                 <summary>{line}</summary>
                 <RoleNodes
@@ -64,16 +67,36 @@ export function RoleTreeOptions({
   selected,
   onChange,
   leafOnly = false,
+  direction,
 }: {
   selected: number[];
   onChange: (ids: number[]) => void;
   leafOnly?: boolean;
+  direction?: VacancyDirection;
 }) {
   const query = useApi<VacancyRoleCatalog>('/api/vacancy-roles');
   const tree = Array.isArray(query.data?.tree) ? query.data.tree : [];
+  const root = tree.find((role) => role.stableKey === direction);
+  const nodes = !direction
+    ? tree
+    : root
+      ? (root.children ?? [])
+      : direction === defaultVacancyDirection
+        ? tree
+            .filter((role) => role.stableKey !== 'root-journalist')
+            .flatMap((role) => role.children ?? [])
+        : [];
   if (query.error) return <div className="error">Не удалось загрузить роли.</div>;
   if (!query.data) return <div className="vacancy-editor-hint">Загрузка ролей…</div>;
-  return <RoleNodes nodes={tree} selected={selected} onChange={onChange} leafOnly={leafOnly} />;
+  return (
+    <RoleNodes
+      nodes={nodes}
+      selected={selected}
+      onChange={onChange}
+      leafOnly={leafOnly}
+      flat={Boolean(direction)}
+    />
+  );
 }
 
 export function VacancyRolePicker({

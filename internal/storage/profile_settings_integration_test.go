@@ -38,17 +38,40 @@ func promptProjection(p profiles.Prompt) promptStorageProjection {
 func modelProjection(m profiles.Model) modelStorageProjection {
 	return modelStorageProjection{Kind: m.Kind, Provider: m.Provider, OpenAIModel: m.OpenAIModel, OpenRouterModel: m.OpenRouterModel, ReasoningEffort: m.ReasoningEffort, Revision: m.Revision, HasUpdatedAt: m.UpdatedAt != nil}
 }
+func expectedProfileDefaultsWithHHQuestions() (profiles.PromptCollection, map[string]profiles.Model) {
+	prompts, models := profiles.DefaultPrompts(), profiles.DefaultModels()
+	kind := profiles.HHQuestionsKind
+	prompts.Prompts[kind] = profiles.Prompt{Kind: kind, Markdown: profiles.HHQuestionsPrompt}
+	prompts.Defaults[kind] = profiles.HHQuestionsPrompt
+	prompts.MaxLengths[kind] = 20000
+	models[kind] = profiles.Model{
+		Kind: kind, Provider: "openai", OpenAIModel: "gpt-6-luna",
+		OpenRouterModel: "best_free", ReasoningEffort: "medium",
+	}
+	return prompts, models
+}
+
 func TestMariaDBProfileSettingsDisposable(t *testing.T) {
+	t.Run("HH question prompt persists at the new limit", func(t *testing.T) {
+		f := openProfileSettingsFixture(t)
+		kind := profiles.HHQuestionsKind
+		markdown := strings.Repeat("я", 20000)
+		saved := f.savePrompt(kind, markdown, 0)
+		if saved.Markdown != markdown || saved.Revision != 1 || f.prompts().Prompts[kind].Markdown != markdown {
+			t.Fatal("HH prompt was not saved and read in full")
+		}
+	})
 	t.Run("snapshot defaults read without initialization or hidden writes", func(t *testing.T) {
 		f := openProfileSettingsFixture(t)
 		fault, db := openMutationFaultPool(t, "")
 		repo := profiles.Repository{DB: db}
+		wantPrompts, wantModels := expectedProfileDefaultsWithHHQuestions()
 		prompts, err := repo.ReadPrompts(f.ctx)
-		if err != nil || !reflect.DeepEqual(prompts, profiles.DefaultPrompts()) {
+		if err != nil || !reflect.DeepEqual(prompts, wantPrompts) {
 			t.Fatal("shared prompt defaults differ from legacy")
 		}
 		models, err := repo.ReadModels(f.ctx)
-		if err != nil || !reflect.DeepEqual(models, profiles.DefaultModels()) {
+		if err != nil || !reflect.DeepEqual(models, wantModels) {
 			t.Fatal("shared model defaults differ from legacy")
 		}
 		fault.mu.Lock()

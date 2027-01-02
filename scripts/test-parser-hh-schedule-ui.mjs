@@ -16,8 +16,8 @@ const base={
 };
 assert.equal(isHHScanScheduleReport(base),true);
 const html=render(HHScanScheduleView,{report:base});
-for(const text of ['Срок проверки наступил','раз в 1 дн.','Ожидают срока','МСК',
- 'только избранные','уже есть HH-задание','на основе последней успешной проверки']){
+for(const text of ['Срок проверки наступил','Ожидают срока','МСК',
+ 'только избранные','есть задание по ролям','на основе последней успешной проверки']){
  assert.match(html,new RegExp(text,'i'));
 }
 for(const bad of [
@@ -66,9 +66,9 @@ for(const bad of [
 ]){
  assert.equal(isHHScanScheduleReport(bad),false,'invalid HH confirmed-coverage report accepted');
 }
-const warning={...base,intervalDays:7,vacancyAgeDays:3};
-assert.match(render(HHScanScheduleView,{report:warning}),/часть вакансий может быть пропущена/);
-assert.doesNotMatch(render(HHScanScheduleView,{report:base}),/часть вакансий может быть пропущена/);
+assert.match(html,/08:00 до 01:00/);
+assert.match(html,/2 часа 30 минут/);
+assert.match(html,/Журналист.*11 часов.*14 часов/);
 assert.match(render(HHScanScheduleView,{report:{...base,enabled:false}}),/Диспетчер на паузе/);
 assert.match(render(HHScanScheduleView,{report:{...base,sourceSelected:false}}),/Источник HH не выбран/);
 assert.match(render(HHScanScheduleView,{report:{...base,summary:{configured:0,disabled:0,outsideScope:0,
@@ -86,6 +86,11 @@ let root,mode='ok',calls=0,opened=0;
 globalThis.window={addEventListener(){},removeEventListener(){}};
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 globalThis.fetch=async(url,options={})=>{
+ if(url==='/api/scheduler/hh-search-statistics?days=7')return Response.json({
+  roles:{runs:2,found:5,published:3},keywords:{runs:1,found:2,published:1},
+  unknown:{runs:0,found:0,published:1},overlap:1
+ });
+ if(url==='/api/scheduler/hh-search-statistics?days=30')return Response.json({invalid:true});
  assert.equal(url,'/api/scheduler/hh-schedule');
  assert.ok(!options.method||options.method==='GET');
  calls++;
@@ -93,7 +98,7 @@ globalThis.fetch=async(url,options={})=>{
  if(mode==='broken')return Response.json({...base,summary:null});
  if(mode==='full')return Response.json({...withBreakdown,favoriteCoverage:withFavorites.favoriteCoverage,summary:{...withBreakdown.summary,
   successfulLast24h:2,successfulLast48h:4,successDateUnknown:1},
-  companyName:'CI_PRIVATE_COMPANY',accessToken:'CI_PRIVATE_TOKEN'});
+  keywordSchedule:{pending:3,running:1,nextAt:now+day},companyName:'CI_PRIVATE_COMPANY',accessToken:'CI_PRIVATE_TOKEN'});
  return Response.json(base);
 };
 const flush=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));});
@@ -101,6 +106,21 @@ const view=()=>JSON.stringify(root.toJSON());
 try {
  await act(async()=>{root=create(h(ParserHHScanSchedule,{isAuthorized:()=>authorized,onOpenServices:()=>opened++}));});await flush();await flush();
  assert.equal(calls,1);
+ assert.match(view(),/Найдено обоими способами за период/);
+ // GO-484: штатные стили, семантика таблицы и доступный контейнер прокрутки.
+ const statistics=root.root.findByProps({className:'parser-hh-search-statistics'});
+ assert.equal(statistics.findByType('select').props.className,'settings-select');
+ const scroll=statistics.findByProps({className:'parser-hh-search-table-scroll'});
+ assert.equal(scroll.props.tabIndex,0);
+ assert.equal(scroll.props.role,'region');
+ const table=scroll.findByType('table');
+ assert.equal(table.props.className,'parser-history-table');
+ assert.equal(table.findAllByProps({scope:'col'}).length,4);
+ assert.equal(table.findAllByProps({scope:'row'}).length,3);
+ assert.deepEqual(table.findAllByType('td').map(cell=>cell.props.children),[2,5,3,1,2,1,0,0,1]);
+ assert.equal(statistics.findByProps({className:'parser-hh-search-overlap'}).findByType('strong').props.children,1);
+ await act(async()=>root.root.findByType('select').props.onChange({target:{value:'30'}}));await flush();
+ assert.match(view(),/Некорректный ответ статистики поиска HH/);
  assert.match(view(),/Срок проверки наступил/);
  const refresh=()=>root.root.findAllByType('button').find(b=>b.props.children==='Обновить');
  mode='broken';await act(async()=>refresh().props.onClick());await flush();await flush();
@@ -121,6 +141,7 @@ try {
  assert.equal(writes.length,1);
  assert.equal(writes[0].section,'parser_hh_schedule');
  assert.equal(writes[0].summary.successfulLast24h,2);
+ assert.deepEqual(writes[0].summary.keywordSchedule,{pending:3,running:1,nextAt:new Date(now+day).toISOString()});
  assert.equal(writes[0].summary.successfulLast48h,4);
  assert.equal(writes[0].summary.pendingBreakdown.pending,6);
  assert.equal(writes[0].summary.pendingBreakdown.unverifiedCursor,1);

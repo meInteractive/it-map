@@ -22,7 +22,7 @@ func mapImportExtraction(company, sourceURL, fetchedAt string, roleIDs []int64, 
 		v := int64(n)
 		return &v, nil
 	}
-	if len(fetchedAt) < 10 || len(roleIDs) == 0 {
+	if len(fetchedAt) < 10 {
 		return vacancies.Input{}, ErrSnapshotInvalid
 	}
 	level := ""

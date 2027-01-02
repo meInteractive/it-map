@@ -2,7 +2,7 @@ name: MariaDB isolated staging gate
 on:
   workflow_call:
   pull_request:
-    branches: [main, 'codex/**']
+    branches: [main, 'sprint-02', 'codex/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -126,6 +126,7 @@ jobs:
           # The complete empty-schema suite and readonly business tests already
           # ran. This additional tagged business gate commits only guarded
           # synthetic Demo rows and removes them before HTTP/browser smoke.
+          docker exec -i '${{ job.services.mariadb.id }}' mariadb -u root -pci_only_disposable_root itmap_ci < db/migrations/2026-12-08-hh-manual-application-limit.sql
           result_file="$(mktemp)"
           trap 'rm -f "$result_file"' EXIT
           go test -race -tags mariadb,receiptwrites ./internal/storage -run '^TestMariaDBApplication(Receipts|Concurrency|Faults|Crash|CAS|HTTP|Shortcut|Mixed)Disposable$' -count=1 -json | tee "$result_file"
@@ -138,6 +139,13 @@ jobs:
           assert not any(e.get('Action')=='skip' for e in events), 'required receipt test was skipped'
           print('PASS: durable receipt write gate ran with zero skips')
           PY
+          # Последующие проверки требуют точную исходную схему D1.
+          {
+            grep "^SET SESSION sql_mode='STRICT_ALL_TABLES" db/testdata/empty-schema.sql
+            printf '%s\n' 'DELIMITER $$'
+            grep '^CREATE TRIGGER `company_applications_max_10` ' db/testdata/empty-schema.sql
+            printf '%s\n' 'DELIMITER ;'
+          } | docker exec -i '${{ job.services.mariadb.id }}' mariadb -u root -pci_only_disposable_root itmap_ci
       - name: Verify task writes ONLY in disposable CI
         env:
           ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
@@ -316,24 +324,6 @@ jobs:
           assert not any(e.get('Action')=='skip' for e in events), 'required profile resume test skipped'
           print('PASS: profile resume CAS/owner/rollback SQL/HTTP gates ran with zero skips')
           PYCODE
-      - name: Verify shared profile settings CAS ONLY in disposable CI
-        env:
-          ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
-          ITMAP_TEST_MARIADB_WRITE_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci?parseTime=true&clientFoundRows=true&collation=utf8mb4_bin'
-        run: |
-          set -euo pipefail
-          result_file="$(mktemp)"
-          trap 'rm -f "$result_file"' EXIT
-          go test -race -tags mariadb,profilewrites ./internal/storage -run '^TestMariaDBProfileSettings(HTTP)?Disposable$' -count=1 -json | tee "$result_file"
-          python3 - "$result_file" <<'PYCODE'
-          import json,sys
-          events=[json.loads(line) for line in open(sys.argv[1],encoding='utf8')]
-          targets=['TestMariaDBProfileSettingsDisposable','TestMariaDBProfileSettingsHTTPDisposable']
-          for target in targets:
-              assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), f'required shared profile settings test did not pass/run: {target}'
-          assert not any(e.get('Action')=='skip' for e in events), 'required shared profile settings test skipped'
-          print('PASS: shared profile settings CAS/admin/independent revisions/rollback SQL/HTTP gates ran with zero skips')
-          PYCODE
       - name: Проверить encrypted AI keys только в disposable CI
         env:
           ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
@@ -490,6 +480,52 @@ jobs:
           fi
           git diff --exit-code -- go.mod go.sum
           test -s go.sum
+
+      - name: Verify Yandex ID login with a fake OAuth provider and disposable MariaDB
+        env:
+          ITMAP_YANDEX_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
+        run: go test -race -count=1 -run '^TestYandexLoginDisposable$' ./internal/yandexlogin
+      - name: Verify the user directory with disposable MariaDB
+        env:
+          ITMAP_DIRECTORY_TEST_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci'
+        run: go test -race -count=1 -run '^TestUserDirectoryDisposable$' ./internal/auth
+
+
+      - name: Verify vacancy preferences, recent examples and HH commands in disposable MariaDB
+        env:
+          ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
+          ITMAP_TEST_MARIADB_WRITE_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci?parseTime=true&clientFoundRows=true&collation=utf8mb4_bin'
+        run: go test -race -count=1 -tags mariadb,hhapplicationcommands ./internal/storage -run '^Test(VacancyPreferences|HHApplicationCommand)Disposable$'
+
+      - name: Apply HH question settings migration to disposable MariaDB
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            docker exec -i '${{ job.services.mariadb.id }}' mariadb \
+              -uroot -pci_only_disposable_root itmap_ci < db/migrations/2026-12-06-hh-question-settings.sql
+            docker exec -i '${{ job.services.mariadb.id }}' mariadb \
+              -uroot -pci_only_disposable_root itmap_ci < db/migrations/2026-12-07-hh-question-text-limits.sql
+            docker exec -i '${{ job.services.mariadb.id }}' mariadb \
+              -uroot -pci_only_disposable_root itmap_ci < db/migrations/2026-12-08-cover-letter-prompt-limit.sql
+          done
+      - name: Verify shared profile settings CAS ONLY in disposable CI
+        env:
+          ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
+          ITMAP_TEST_MARIADB_WRITE_DSN: 'itmap_ci:ci_only_disposable_writer@tcp(127.0.0.1:3306)/itmap_ci?parseTime=true&clientFoundRows=true&collation=utf8mb4_bin'
+        run: |
+          set -euo pipefail
+          result_file="$(mktemp)"
+          trap 'rm -f "$result_file"' EXIT
+          go test -race -tags mariadb,profilewrites ./internal/storage -run '^TestMariaDBProfileSettings(HTTP)?Disposable$' -count=1 -json | tee "$result_file"
+          python3 - "$result_file" <<'PYCODE'
+          import json,sys
+          events=[json.loads(line) for line in open(sys.argv[1],encoding='utf8')]
+          targets=['TestMariaDBProfileSettingsDisposable','TestMariaDBProfileSettingsHTTPDisposable']
+          for target in targets:
+              assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), f'required shared profile settings test did not pass/run: {target}'
+          assert not any(e.get('Action')=='skip' for e in events), 'required shared profile settings test skipped'
+          print('PASS: shared profile settings CAS/admin/independent revisions/rollback SQL/HTTP gates ran with zero skips')
+          PYCODE
 
   restore-counters:
     runs-on: ubuntu-latest
@@ -1383,9 +1419,10 @@ jobs:
           docker exec "$db" mariadb -u root -pci_only_disposable_root -e \
             "CREATE DATABASE itmap_catalog_ci; GRANT ALL ON itmap_catalog_ci.* TO 'itmap_ci'@'%';"
           docker exec -i "$db" mariadb -u root -pci_only_disposable_root itmap_catalog_ci < db/testdata/empty-schema.sql
+          docker exec -i "$db" mariadb -u root -pci_only_disposable_root itmap_catalog_ci < db/migrations/2026-12-07-hh-keyword-active-scans.sql
           docker exec "$db" mariadb -u root -pci_only_disposable_root itmap_catalog_ci -e \
             "INSERT INTO app_runtime_generation SELECT * FROM itmap_ci.app_runtime_generation WHERE id=1"
-          go test -race -tags mariadb,catalogsources ./internal/parser -run '^TestMariaDBCatalogScheduleSourcesDisposable$' -count=1 -v
+          go test -race -tags mariadb,catalogsources ./internal/parser -run '^TestMariaDB(CatalogScheduleSources|HHKeywordSchedule)Disposable$' -count=1 -v
       - name: Проверить справедливый выбор worker только в одноразовой CI БД
         env:
           ITMAP_REQUIRE_MARIADB_INTEGRATION: '1'
@@ -1441,12 +1478,12 @@ jobs:
           set -euo pipefail
           result_file="$(mktemp)"
           trap 'rm -f "$result_file"' EXIT
-          go test -race -tags mariadb,schedulerwrites,schedulerbilling ./internal/storage -run '^TestMariaDBApify(Settings|HHSource|Reservation|Runtime|RuntimeHTTP|RuntimeFaults|RuntimeCrash|UsageHistory|HistoricalEvidence|WorkerCooldown|KnownRecovery)Disposable$' -count=1 -json | tee "$result_file"
+          go test -race -tags mariadb,schedulerwrites,schedulerbilling ./internal/storage -run '^TestMariaDBApify(Settings|HHSource|Reservation|Rotation|Runtime|RuntimeHTTP|RuntimeFaults|RuntimeCrash|UsageHistory|HistoricalEvidence|WorkerCooldown|KnownRecovery)Disposable$' -count=1 -json | tee "$result_file"
           python3 - "$result_file" <<'PYCODE'
           import json,sys
           events=[json.loads(line) for line in open(sys.argv[1],encoding='utf8')]
           assert any(e.get('Test')=='TestMariaDBApifyRuntimeFaultsDisposable/job_identity_recovery' and e.get('Action')=='pass' for e in events), 'job identity recovery did not pass/run'
-          for target in ['TestMariaDBApifySettingsDisposable','TestMariaDBApifyHHSourceDisposable','TestMariaDBApifyReservationDisposable','TestMariaDBApifyRuntimeDisposable','TestMariaDBApifyKnownRecoveryDisposable','TestMariaDBApifyKnownRecoveryDisposable/rotated_token','TestMariaDBApifyKnownRecoveryDisposable/automatic_stale','TestMariaDBApifyKnownRecoveryDisposable/automatic_fresh','TestMariaDBApifyKnownRecoveryDisposable/automatic_missing_run','TestMariaDBApifyKnownRecoveryDisposable/invalid_hash','TestMariaDBApifyKnownRecoveryDisposable/invalid_operation','TestMariaDBApifyKnownRecoveryDisposable/other_account','TestMariaDBApifyKnownRecoveryDisposable/nil_client','TestMariaDBApifyKnownRecoveryDisposable/changed_row','TestMariaDBApifyKnownRecoveryDisposable/changed_settings','TestMariaDBApifyKnownRecoveryDisposable/changed_generation','TestMariaDBApifyKnownRecoveryDisposable/lost_ack','TestMariaDBApifyKnownRecoveryDisposable/before_commit','TestMariaDBApifyWorkerCooldownDisposable','TestMariaDBApifyRuntimeDisposable/malformed_stored_identity_never_reaches_provider','TestMariaDBApifyRuntimeDisposable/temporary_POST_error_remains_uncertain','TestMariaDBApifyRuntimeHTTPDisposable','TestMariaDBApifyRuntimeFaultsDisposable','TestMariaDBApifyRuntimeCrashDisposable','TestMariaDBApifyRuntimeCrashDisposable/after-reserve','TestMariaDBApifyRuntimeCrashDisposable/before-post','TestMariaDBApifyRuntimeCrashDisposable/after-post','TestMariaDBApifyUsageHistoryDisposable','TestMariaDBApifyHistoricalEvidenceDisposable']:
+          for target in ['TestMariaDBApifySettingsDisposable','TestMariaDBApifyHHSourceDisposable','TestMariaDBApifyReservationDisposable','TestMariaDBApifyRotationDisposable','TestMariaDBApifyRuntimeDisposable','TestMariaDBApifyKnownRecoveryDisposable','TestMariaDBApifyKnownRecoveryDisposable/rotated_token','TestMariaDBApifyKnownRecoveryDisposable/automatic_stale','TestMariaDBApifyKnownRecoveryDisposable/automatic_fresh','TestMariaDBApifyKnownRecoveryDisposable/automatic_missing_run','TestMariaDBApifyKnownRecoveryDisposable/invalid_hash','TestMariaDBApifyKnownRecoveryDisposable/invalid_operation','TestMariaDBApifyKnownRecoveryDisposable/other_account','TestMariaDBApifyKnownRecoveryDisposable/nil_client','TestMariaDBApifyKnownRecoveryDisposable/changed_row','TestMariaDBApifyKnownRecoveryDisposable/changed_settings','TestMariaDBApifyKnownRecoveryDisposable/changed_generation','TestMariaDBApifyKnownRecoveryDisposable/lost_ack','TestMariaDBApifyKnownRecoveryDisposable/before_commit','TestMariaDBApifyWorkerCooldownDisposable','TestMariaDBApifyRuntimeDisposable/malformed_stored_identity_never_reaches_provider','TestMariaDBApifyRuntimeDisposable/temporary_POST_error_remains_uncertain','TestMariaDBApifyRuntimeHTTPDisposable','TestMariaDBApifyRuntimeFaultsDisposable','TestMariaDBApifyRuntimeCrashDisposable','TestMariaDBApifyRuntimeCrashDisposable/after-reserve','TestMariaDBApifyRuntimeCrashDisposable/before-post','TestMariaDBApifyRuntimeCrashDisposable/after-post','TestMariaDBApifyUsageHistoryDisposable','TestMariaDBApifyHistoricalEvidenceDisposable']:
               assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), f'{target} did not pass'
           assert not any(e.get('Action')=='skip' for e in events), 'Apify settings gate skipped'
           PYCODE
@@ -1870,7 +1907,7 @@ jobs:
           import json,sys
           events=[json.loads(line) for line in open(sys.argv[1]) if line.startswith('{')]
           assert not any(e.get('Action')=='skip' for e in events), 'settings acceptance must have zero skips'
-          for target in ['TestMariaDBSchedulerSettingsHHRoleSelectionsDisposable','TestMariaDBSchedulerSettingsSourceDisposable','TestMariaDBSchedulerSettingsOwnershipDisposable','TestMariaDBSchedulerSettingsFaultsDisposable','TestMariaDBSchedulerSettingsHTTPDisposable','TestMariaDBSchedulerSettingsHTTPGuardsDisposable','TestMariaDBSchedulerSettingsBodySourceDisposable','TestMariaDBSchedulerSettingsCaptureDisposable','TestMariaDBSchedulerJobActionsSourceDisposable','TestMariaDBSchedulerJobActionsFaultsDisposable','TestMariaDBSchedulerQueueSourceDisposable','TestMariaDBSchedulerQueueSnapshotDisposable','TestMariaDBSchedulerQueueDebugLatestTenDisposable','TestMariaDBSchedulerRunReadSourceDisposable','TestMariaDBSchedulerRunReadFaultsDisposable','TestMariaDBSchedulerErrorHistoryIssuesDisposable','TestMariaDBSchedulerErrorHistorySourceDisposable','TestMariaDBSchedulerErrorHistoryOwnershipDisposable','TestMariaDBSchedulerErrorHistoryFaultsDisposable','TestMariaDBSchedulerDashboardSourceDisposable','TestMariaDBSchedulerDashboardSnapshotDisposable','TestMariaDBSchedulerFunnelDisposable','TestMariaDBSchedulerFunnelNov7Disposable','TestMariaDBSchedulerAISpendingDebugDisposable','TestMariaDBClassificationSettingsDisposable','TestMariaDBCoverLetterGenerationDisposable','TestMariaDBCoverLetterPaidAdmissionDisposable','TestMariaDBSchedulerUnitCostDisposable','TestMariaDBSchedulerExpenseRepeatsDisposable','TestMariaDBHHScanScheduleReadonlyDisposable']:
+          for target in ['TestMariaDBSchedulerSettingsHHRoleSelectionsDisposable','TestMariaDBSchedulerSettingsHHKeywordsDisposable','TestMariaDBSchedulerSettingsSourceDisposable','TestMariaDBSchedulerSettingsOwnershipDisposable','TestMariaDBSchedulerSettingsFaultsDisposable','TestMariaDBSchedulerSettingsHTTPDisposable','TestMariaDBSchedulerSettingsHTTPGuardsDisposable','TestMariaDBSchedulerSettingsBodySourceDisposable','TestMariaDBSchedulerSettingsCaptureDisposable','TestMariaDBSchedulerJobActionsSourceDisposable','TestMariaDBSchedulerJobActionsFaultsDisposable','TestMariaDBSchedulerQueueSourceDisposable','TestMariaDBSchedulerQueueSnapshotDisposable','TestMariaDBSchedulerQueueDebugLatestTenDisposable','TestMariaDBSchedulerRunReadSourceDisposable','TestMariaDBSchedulerRunReadFaultsDisposable','TestMariaDBSchedulerErrorHistoryIssuesDisposable','TestMariaDBSchedulerErrorHistorySourceDisposable','TestMariaDBSchedulerErrorHistoryOwnershipDisposable','TestMariaDBSchedulerErrorHistoryFaultsDisposable','TestMariaDBSchedulerDashboardSourceDisposable','TestMariaDBSchedulerDashboardSnapshotDisposable','TestMariaDBSchedulerFunnelDisposable','TestMariaDBSchedulerFunnelNov7Disposable','TestMariaDBSchedulerAISpendingDebugDisposable','TestMariaDBClassificationSettingsDisposable','TestMariaDBCoverLetterGenerationDisposable','TestMariaDBCoverLetterPaidAdmissionDisposable','TestMariaDBSchedulerUnitCostDisposable','TestMariaDBSchedulerExpenseRepeatsDisposable','TestMariaDBHHScanScheduleReadonlyDisposable']:
               assert any(e.get('Test')==target and e.get('Action')=='pass' for e in events), f'required settings parent did not pass/run: {target}'
           for target,count in [('TestMariaDBSchedulerSettingsSourceDisposable/',42),('TestMariaDBSchedulerSettingsOwnershipDisposable/',6),('TestMariaDBSchedulerSettingsFaultsDisposable/',4),('TestMariaDBSchedulerSettingsHTTPDisposable/',70),('TestMariaDBSchedulerSettingsHTTPGuardsDisposable/',4),('TestMariaDBSchedulerSettingsBodySourceDisposable/',8),('TestMariaDBSchedulerSettingsCaptureDisposable/',2),('TestMariaDBSchedulerJobActionsSourceDisposable/',43),('TestMariaDBSchedulerJobActionsFaultsDisposable/',4),('TestMariaDBSchedulerQueueSourceDisposable/',104),('TestMariaDBSchedulerQueueSnapshotDisposable/',4),('TestMariaDBSchedulerRunReadSourceDisposable/',32),('TestMariaDBSchedulerRunReadFaultsDisposable/',5),('TestMariaDBSchedulerErrorHistorySourceDisposable/',19),('TestMariaDBSchedulerErrorHistoryOwnershipDisposable/',3),('TestMariaDBSchedulerErrorHistoryFaultsDisposable/',4),('TestMariaDBSchedulerDashboardSourceDisposable/',36),('TestMariaDBSchedulerDashboardSnapshotDisposable/',5)]:
               assert len([e for e in events if e.get('Action')=='pass' and e.get('Test','').startswith(target)])==count, 'missing settings subcases: '+target

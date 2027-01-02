@@ -1,4 +1,5 @@
 import TargetHH from './TargetHH';
+import ApifyRotation, { ApifyConnectionRotation } from './ApifyRotation';
 import CopyDebugJSON from './CopyDebugJSON';
 import { apifyUsageSnapshot } from '../../../shared/provider-debug.mjs';
 import { useContext, useState } from 'react';
@@ -88,6 +89,7 @@ function Connection({ state, profile }: { state: ApifyState; profile: 'free' | '
           </>
         )}
       </ActionForm>
+      {p.configured && <ApifyConnectionRotation profile={profile} />}
       <ActionForm
         lockWhileBusy
         onSubmit={async () => {
@@ -181,8 +183,9 @@ function Permissions({ state }: { state: ApifyState }) {
               Разрешить платный тариф Apify Starter
             </label>
             <p>
-              Сначала используется Free: $5 на расчётный месяц. Когда бесплатный бюджет исчерпан,
-              Starter доступен только при включённом разрешении.
+              Сначала проверяются ключи Free. Если доступного остатка не хватает для резерва
+              следующего запуска, проверяется следующий ключ. Starter доступен только при включённом
+              разрешении.
             </p>
             <p>
               Starter: $19/месяц, включено $19 на использование. Приложение ограничивает расход
@@ -299,11 +302,14 @@ interface HHSource {
   enabled: boolean;
   supported: boolean;
   revision: number;
-  config: unknown;
+  rssAvailable?: boolean;
+  config: { hhTransport?: 'rss' | 'apify' };
 }
 function HHSourceForm({ source }: { source: HHSource }) {
   const [enabled, setEnabled] = useState(source.enabled);
-  useDirty(enabled !== source.enabled);
+  const savedTransport = source.config.hhTransport ?? 'apify';
+  const [transport, setTransport] = useState(savedTransport);
+  useDirty(enabled !== source.enabled || transport !== savedTransport);
   return (
     <article className="settings-card">
       <h4>{source.companyName}</h4>
@@ -319,7 +325,10 @@ function HHSourceForm({ source }: { source: HHSource }) {
             sourceUrl: source.url,
             enabled,
             revision: source.revision,
-            config: source.config,
+            config:
+              transport === savedTransport
+                ? source.config
+                : { ...source.config, hhTransport: transport },
           });
         }}
       >
@@ -334,6 +343,23 @@ function HHSourceForm({ source }: { source: HHSource }) {
               />{' '}
               Источник HH включён
             </label>
+            {source.rssAvailable && (
+              <>
+                <Field label="Получение списка вакансий">
+                  <select
+                    className="settings-input"
+                    value={transport}
+                    onChange={(event) =>
+                      setTransport(event.target.value === 'rss' ? 'rss' : 'apify')
+                    }
+                  >
+                    <option value="apify">Apify</option>
+                    <option value="rss">RSS HH</option>
+                  </select>
+                </Field>
+                {transport === 'rss' && <p>Москва, роли IT Manager, 3 суток.</p>}
+              </>
+            )}
             <button className="settings-button" disabled={busy || (!source.supported && enabled)}>
               Сохранить источник HH
             </button>
@@ -346,10 +372,17 @@ function HHSourceForm({ source }: { source: HHSource }) {
     </article>
   );
 }
-function HHSources() {
+function HHSources({ catalogManaged = false }: { catalogManaged?: boolean }) {
   const q = useApi<{ sources: HHSource[] }>('/api/apify/hh-sources');
   const [confirmed, setConfirmed] = useState<number>();
-  const ready = (q.data?.sources ?? []).filter(
+  const sources = (q.data?.sources ?? []).filter(
+    (source) => !catalogManaged || source.rssAvailable,
+  );
+  const [rssConfirmed, setRSSConfirmed] = useState<number>();
+  const switchable = sources.filter(
+    (source) => source.enabled && source.rssAvailable && source.config.hhTransport !== 'rss',
+  );
+  const ready = (catalogManaged ? [] : sources).filter(
     (source) => source.revision === 0 && source.supported && !source.enabled,
   );
   return (
@@ -357,7 +390,7 @@ function HHSources() {
       <State loading={!q.data && q.loading} error={q.error}>
         {q.data && (
           <>
-            {q.data.sources.length === 0 && (
+            {!catalogManaged && sources.length === 0 && (
               <p>Нет заполненных HH-источников компаний в текущей области парсинга.</p>
             )}
             {(ready.length > 0 || confirmed !== undefined) && (
@@ -404,10 +437,58 @@ function HHSources() {
                 )}
               </>
             )}
-            {q.data.sources.length > 0 && (
+            {(switchable.length > 0 || rssConfirmed !== undefined) && (
+              <>
+                {switchable.length > 0 && (
+                  <ActionForm
+                    lockWhileBusy
+                    onSubmit={async () => {
+                      if (
+                        !window.confirm(
+                          `Переключить активные источники HH в этой области на RSS (${switchable.length})?`,
+                        )
+                      )
+                        return;
+                      setRSSConfirmed(0);
+                      for (const source of switchable) {
+                        const saved = await mutate<HHSource>(
+                          '/api/apify/hh-source?companyId=' + source.companyId,
+                          'PUT',
+                          {
+                            sourceUrl: source.url,
+                            enabled: source.enabled,
+                            revision: source.revision,
+                            config: { ...source.config, hhTransport: 'rss' },
+                          },
+                        );
+                        if (
+                          saved?.companyId !== source.companyId ||
+                          saved.config?.hhTransport !== 'rss'
+                        ) {
+                          throw new Error('Переключение источника на RSS не подтверждено.');
+                        }
+                        setRSSConfirmed((count) => (count ?? 0) + 1);
+                      }
+                    }}
+                  >
+                    {(busy) => (
+                      <button className="settings-button" disabled={busy}>
+                        Переключить активные источники на RSS ({switchable.length})
+                      </button>
+                    )}
+                  </ActionForm>
+                )}
+                {rssConfirmed !== undefined && (
+                  <p role="status">Переключено на RSS: {rssConfirmed}.</p>
+                )}
+              </>
+            )}
+            {sources.length > 0 && (
               <details>
-                <summary>Источники HH компаний</summary>
-                {q.data.sources.map((source) => (
+                <summary>
+                  {catalogManaged ? 'Транспорт HH по компаниям' : 'Источники HH компаний'}
+                </summary>
+                {sources.map((source) => (
                   <HHSourceForm
                     key={source.companyId + ':' + source.revision + ':' + source.url}
                     source={source}
@@ -437,7 +518,7 @@ export default function ApifySettings() {
               {q.data.enabled ? 'Сбор включён' : 'Сбор выключен'} · Starter{' '}
               {q.data.paidAllowed ? 'разрешён' : 'не разрешён'}
             </p>
-            {!catalogSources && <HHSources />}
+            <HHSources catalogManaged={catalogSources} />
             <ApifyBudgets />
             <TargetHH />
             <details>
@@ -446,6 +527,7 @@ export default function ApifySettings() {
                 <Permissions key={q.data.revision} state={q.data} />
                 <Connection state={q.data} profile="free" />
                 <Connection state={q.data} profile="starter" />
+                <ApifyRotation />
               </div>
             </details>
           </>

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { mutate, onCacheEvent } from '../../api/client';
-import type { VacancyRelevanceResult } from '../../../shared/contracts';
+import type { Vacancy, VacancyRelevanceResult } from '../../../shared/contracts';
 
 interface State {
   busy: boolean;
@@ -47,10 +47,12 @@ export function VacancyRelevance({
   id,
   value,
   title,
+  resume,
 }: {
   id: number;
   value: number | null;
   title: string;
+  resume?: Vacancy['relevanceResume'];
 }) {
   const state = useSyncExternalStore(
     subscribe,
@@ -64,13 +66,20 @@ export function VacancyRelevance({
         className={'vacancy-relevance vacancy-relevance-button' + (value == null ? ' empty' : '')}
         disabled={state.busy}
         aria-busy={state.busy}
-        aria-label={(state.busy ? 'Расчёт релевантности: ' : 'Пересчитать релевантность: ') + title}
+        aria-label={
+          (state.busy ? 'Расчёт релевантности: ' : 'Пересчитать релевантность: ') +
+          title +
+          (resume ? ' — ' + resume.name : '')
+        }
         title={
-          state.busy ? 'Рассчитываем релевантность…' : 'Нажмите, чтобы пересчитать релевантность'
+          state.busy
+            ? 'Рассчитываем релевантность…'
+            : (resume ? resume.name + ' · ' : '') + 'Пересчитать по всем заполненным резюме'
         }
         onClick={() => void recalculate(id)}
       >
         {state.busy ? '…' : value == null ? '—' : value + '%'}
+        {!state.busy && value != null && resume && ' ' + resume.emoji}
       </button>
       {state.error && (
         <span className="vacancy-relevance-error" role="alert">

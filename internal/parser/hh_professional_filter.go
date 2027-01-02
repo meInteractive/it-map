@@ -46,12 +46,12 @@ func hhProfessionalRoleUnion(raw []byte, roots []int64) ([]string, error) {
 	return out, nil
 }
 
-func hhCurrentProfessionalRoles(ctx context.Context, tx *sql.Tx) ([]string, error) {
+func hhCurrentProfessionalRoles(ctx context.Context, tx *sql.Tx, direction string) ([]string, error) {
 	row, err := readSettingsRow(ctx, tx, true)
 	if err != nil {
 		return nil, ErrSettingsStorage
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT r.id,c.markdown FROM vacancy_roles r JOIN vacancy_role_classification c ON c.role_id=r.id WHERE r.parent_id IS NULL AND c.parsing_enabled=1 ORDER BY r.sort_order,r.id FOR UPDATE`)
+	rows, err := tx.QueryContext(ctx, `SELECT r.id,c.markdown FROM vacancy_roles r JOIN vacancy_role_classification c ON c.role_id=r.id WHERE r.parent_id IS NULL AND c.parsing_enabled=1 AND (?='' OR r.stable_key=?) ORDER BY r.sort_order,r.id FOR UPDATE`, direction, direction)
 	if err != nil {
 		return nil, ErrSettingsStorage
 	}

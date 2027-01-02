@@ -56,3 +56,22 @@ func ValidateLeafRoleIDs(content string, allowed []aiproviders.LeafRole) ([]int6
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	return ids, nil
 }
+
+// Резервные роли назначаются только после валидного пустого ответа модели.
+func resolveLeafRoleResult(content string, allowed, fallback []leafAllowed) ([]int64, string, error) {
+	roles := make([]aiproviders.LeafRole, 0, len(allowed))
+	for _, role := range allowed {
+		roles = append(roles, aiproviders.LeafRole{ID: role.ID, Path: role.Path})
+	}
+	ids, err := ValidateLeafRoleIDs(content, roles)
+	if err != nil || len(ids) > 0 {
+		return ids, "", err
+	}
+	if len(fallback) == 0 {
+		return ids, "no_leaf_match", nil
+	}
+	for _, role := range fallback {
+		ids = append(ids, role.ID)
+	}
+	return ids, "fallback_after_empty_leaf_match", nil
+}

@@ -119,6 +119,21 @@ func TestLegacyProfileInputContracts(t *testing.T) {
 			if err != nil {
 				status = ErrorStatus(err)
 			}
+			if v.Type == "prompt" && v.Kind == "cover_letter" {
+				// Эти четыре вектора проверяют старые ограничения длины.
+				switch v.Name {
+				case "ascii-over-limit", "emoji-over-limit", "declared-too-large":
+					value := "CI synthetic prompt 😀"
+					if v.TextSpec != nil {
+						value = strings.Repeat(v.TextSpec.Unit, v.TextSpec.Count)
+					}
+					hash := sha256.Sum256([]byte(value))
+					v.Status = 200
+					v.Normalized = map[string]any{"textHash": hex.EncodeToString(hash[:]), "revision": float64(0)}
+				case "stream-too-large":
+					v.Status = 400
+				}
+			}
 			if status != v.Status {
 				t.Fatalf("Go input status %d differs from source %d", status, v.Status)
 			}
@@ -193,6 +208,7 @@ func TestLegacyProfileDefaultsAndSchema(t *testing.T) {
 	if err = json.Unmarshal(raw, &source); err != nil {
 		t.Fatal(err)
 	}
+	source.Prompts.MaxLengths["cover_letter"] = 30000
 	if !sameJSON(t, DefaultResume(), source.Resume) || !sameJSON(t, DefaultPrompts(), source.Prompts) || !sameJSON(t, DefaultModels(), source.Models) {
 		t.Fatal("default projections differ from actual legacy readers")
 	}

@@ -26,7 +26,7 @@ class PublishTests(unittest.TestCase):
         return dict(GITHUB_REPOSITORY=r.REPOSITORY, GITHUB_REF='refs/heads/codex/test',
                     GITHUB_SHA='1'*40, GITHUB_RUN_NUMBER='10', GITHUB_RUN_ID='20')
 
-    def test_only_main_push_dispatch_and_rerun_selection(self):
+    def test_main_push_dispatch_and_rerun_selection(self):
         env = {**self.env(), 'GITHUB_REF': 'refs/heads/main'}
         for event in ('push', 'workflow_dispatch'):
             slot, op, request = p.event_request(event, {'ref': env['GITHUB_REF']}, env)
@@ -42,12 +42,21 @@ class PublishTests(unittest.TestCase):
             with self.assertRaises(p.Rejected):
                 p.event_request(event, payload, values)
 
+    def test_sprint_02_uses_dev_slot(self):
+        env = {**self.env(), 'GITHUB_REF': 'refs/heads/sprint-02'}
+        for event in ('push', 'workflow_dispatch'):
+            with self.subTest(event=event):
+                slot, operation, request = p.event_request(event, {'ref': env['GITHUB_REF']}, env)
+                self.assertEqual((slot, operation), ('dev', 'register'))
+                with self.assertRaises(r.Rejected):
+                    r.request_identity(request, 'main')
+
     def test_feature_push_and_manual_dispatch_fail_before_ssh(self):
         # Даже ручной запуск workflow из feature не получает main deployment.
         for ref in ('refs/heads/codex/test', 'refs/heads/main-copy', 'refs/tags/main', ''):
             for event in ('push', 'workflow_dispatch'):
                 with patch.object(p, 'Client') as client:
-                    with self.assertRaisesRegex(p.Rejected, 'only_main_deployment_supported'):
+                    with self.assertRaisesRegex(p.Rejected, 'unsupported_deployment_ref'):
                         p.event_request(event, {'ref': ref}, {**self.env(), 'GITHUB_REF': ref})
                     client.assert_not_called()
 

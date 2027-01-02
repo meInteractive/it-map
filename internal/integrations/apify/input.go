@@ -25,6 +25,7 @@ type HHOptions struct {
 	Detail            bool
 	OrderBy           *string
 	TitleQuery        *string
+	KeywordPhrases    []string
 	ProfessionalRoles []string
 	DateFrom, DateTo  *string
 	DateFilterApplied bool
@@ -126,6 +127,14 @@ func specialQuery(raw string) string {
 // HHInput covers canonical public HTTPS HH source URLs. It preserves query
 // insertion/set semantics, since the serialized input is part of legacy hashes.
 func HHInput(source string, options HHOptions) (StartInput, error) {
+	var keywordText string
+	if options.KeywordPhrases != nil {
+		var ok bool
+		keywordText, ok = HHKeywordText(options.KeywordPhrases)
+		if !ok || options.Detail || options.TitleQuery != nil || options.ProfessionalRoles != nil {
+			return StartInput{}, apiError("apify_data", 400)
+		}
+	}
 	if options.ProfessionalRoles != nil {
 		if options.Detail || options.TitleQuery != nil || len(options.ProfessionalRoles) == 0 || len(options.ProfessionalRoles) > 500 {
 			return StartInput{}, apiError("apify_data", 400)
@@ -180,7 +189,7 @@ func HHInput(source string, options HHOptions) (StartInput, error) {
 	path := parsed.EscapedPath()
 	vacancy := vacancyPath.FindStringSubmatch(path)
 	employer := employerPath.FindStringSubmatch(path)
-	if options.ProfessionalRoles != nil && vacancy != nil {
+	if (options.ProfessionalRoles != nil || keywordText != "") && vacancy != nil {
 		return StartInput{}, apiError("apify_scope", 400)
 	}
 	if options.MoscowFilter && !options.Detail && vacancy != nil {
@@ -250,6 +259,15 @@ func HHInput(source string, options HHOptions) (StartInput, error) {
 				q = "(" + old + ") AND (" + q + ")"
 			}
 			pairs = querySet(pairs, "text", q)
+		}
+		if keywordText != "" {
+			filtered := pairs[:0]
+			for _, p := range pairs {
+				if p.key != "professional_role" && p.key != "search_field" && p.key != "text" {
+					filtered = append(filtered, p)
+				}
+			}
+			pairs = querySet(filtered, "text", keywordText)
 		}
 		parsed.RawQuery = queryString(pairs)
 	}

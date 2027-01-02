@@ -9,6 +9,7 @@ import (
 
 	"itmap/internal/aiproviders"
 	"itmap/internal/backup"
+	"itmap/internal/profiles"
 )
 
 var ErrRelevanceChanged = errors.New("vacancy relevance dependencies changed")
@@ -34,15 +35,22 @@ func (s RelevanceStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AI
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return AIStagePlan{}, ErrSettingsStorage
 		}
+		if errors.Is(err, sql.ErrNoRows) && x.Signals != nil {
+			return AIStagePlan{}, ErrRelevanceChanged
+		}
 		if err == nil {
 			var receipt struct {
 				BaseHash  string `json:"relevanceInputHash"`
 				RolesHash string `json:"relevanceRolesHash"`
+				Formula   *int64 `json:"relevanceFormulaRevision"`
 			}
 			if json.Unmarshal(raw, &receipt) != nil {
 				return AIStagePlan{}, ErrRelevanceChanged
 			}
-			if receipt.BaseHash != "" && (receipt.BaseHash != x.BaseHash || receipt.RolesHash != x.RolesHash) {
+			if receipt.Formula != nil && (x.Rules == nil || x.Rules.Revision != *receipt.Formula) {
+				return AIStagePlan{}, ErrRelevanceChanged
+			}
+			if (x.Signals != nil || receipt.BaseHash != "") && (receipt.BaseHash != x.BaseHash || receipt.RolesHash != x.RolesHash) {
 				return AIStagePlan{}, ErrRelevanceChanged
 			}
 		}
@@ -53,9 +61,15 @@ func (s RelevanceStageStore) Prepare(ctx context.Context, tx *sql.Tx, j Job) (AI
 	if !x.Eligible {
 		return AIStagePlan{}, ErrRelevanceChanged
 	}
-	plan.Request, err = prepareRelevanceRequest(x.Prompt, x.Resume, x.Title, x.Markdown, x.SalaryFrom, x.SalaryTo)
+	plan.Request, err = prepareRelevanceRequest(x.Prompt, x.Resume, x.Title, x.Markdown, x.SalaryFrom, x.SalaryTo, x.Signals)
 	if err != nil {
 		return AIStagePlan{}, err
+	}
+	if x.Rules != nil {
+		plan.Request.RelevanceFormula = &aiproviders.RelevanceFormulaRequest{
+			Input: relevanceFactorsInput(x.Resume, x.Title, x.Markdown, x.Signals, x.SalaryFrom, x.SalaryTo),
+			Rules: x.Rules.Rules,
+		}
 	}
 	return plan, nil
 }
@@ -85,15 +99,8 @@ func (s RelevanceStageStore) Save(ctx context.Context, tx *sql.Tx, j Job, plan A
 	if !valid {
 		return ErrSnapshotInvalid
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE updated_at=IF(relevance IS NULL,CURRENT_TIMESTAMP,updated_at),relevance=IF(relevance IS NULL,VALUES(relevance),relevance)`, x.Owner, x.VacancyID, score)
-	if err != nil {
-		return ErrSettingsStorage
-	}
-	var stored sql.NullInt64
-	if tx.QueryRowContext(ctx, "SELECT relevance FROM company_vacancy_user_state WHERE user_name=? AND vacancy_id=? FOR UPDATE", x.Owner, x.VacancyID).Scan(&stored) != nil || !stored.Valid || stored.Int64 != int64(score) {
-		return ErrRelevanceChanged
-	}
-	return nil
+	_, _, err := profiles.SaveResumeScore(ctx, tx, x.Owner, x.VacancyID, x.Item, score)
+	return err
 }
 
 // Abort проверяет принадлежность плана: Prepare не создаёт отдельные leases.
@@ -106,6 +113,24 @@ func (s RelevanceStageStore) Abort(_ context.Context, _ *sql.Tx, _ Job, plan AIS
 
 // enqueueVacancyRelevance вызывается после импорта в той же транзакции.
 func enqueueVacancyRelevance(ctx context.Context, tx *sql.Tx, j Job, owner string) error {
+	list, err := profiles.ReadResumeCollection(ctx, tx, owner)
+	if err != nil {
+		return ErrSettingsStorage
+	}
+	for _, item := range list.Items {
+		if jsStageTrim(item.Markdown) == "" {
+			continue
+		}
+		target := j
+		target.Type = "score_relevance"
+		target.Payload, _ = json.Marshal(map[string]int{"resumeId": item.ID})
+		if err := enqueueResumeRelevance(ctx, tx, target, owner); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func enqueueResumeRelevance(ctx context.Context, tx *sql.Tx, j Job, owner string) error {
 	x, err := readRelevanceSnapshot(ctx, tx, j, owner)
 	if err != nil {
 		return err
@@ -130,6 +155,9 @@ func enqueueVacancyRelevance(ctx context.Context, tx *sql.Tx, j Job, owner strin
 		return ErrSettingsStorage
 	}
 	fields := map[string]any{"vacancyId": x.VacancyID, "ownerName": owner}
+	if x.Item.ID > 1 {
+		fields["resumeId"] = x.Item.ID
+	}
 	if isFirecrawlSource(*j.SourceID) {
 		fields["firecrawlVersion"] = 1
 	}
@@ -150,7 +178,7 @@ func enqueueVacancyRelevance(ctx context.Context, tx *sql.Tx, j Job, owner strin
 		return ErrSettingsStorage
 	}
 	dedupe := stageHash(x.Key)
-	_, err = tx.ExecContext(ctx, `INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,agency_id,candidate_id,source_id,payload,priority,run_after,max_attempts,created_at,updated_at) VALUES(?,?,?,'score_relevance',?,NULL,?,?,?,?,?,4,?,?) ON DUPLICATE KEY UPDATE id=id`, id, j.Generation, dedupe, j.CompanyID, j.CandidateID, *j.SourceID, string(payload), priority, now, now, now)
+	_, err = tx.ExecContext(ctx, `INSERT INTO scheduler_jobs(id,generation,dedupe_key,type,company_id,agency_id,candidate_id,source_id,payload,priority,run_after,max_attempts,created_at,updated_at) VALUES(?,?,?,'score_relevance',?,?,?,?,?,?,?,4,?,?) ON DUPLICATE KEY UPDATE id=id`, id, j.Generation, dedupe, j.CompanyID, j.AgencyID, j.CandidateID, *j.SourceID, string(payload), priority, now, now, now)
 	if err != nil {
 		return ErrSettingsStorage
 	}
@@ -165,15 +193,15 @@ func enqueueVacancyRelevance(ctx context.Context, tx *sql.Tx, j Job, owner strin
 	// One vacancy may be linked by both providers. Existing scoring for the
 	// same vacancy and owner can satisfy the other publication's handoff.
 	if source != *j.SourceID && (source == "hh" || isFirecrawlSource(source)) &&
-		kind == "score_relevance" && company.Valid && company.Int64 == x.CompanyID && !agency.Valid && candidate.Valid {
+		kind == "score_relevance" && matchesOwner(j, company, agency) && candidate.Valid {
 		var existing struct {
 			VacancyID int64  `json:"vacancyId"`
 			Owner     string `json:"ownerName"`
 		}
 		var linked bool
 		if json.Unmarshal(stored, &existing) == nil && existing.VacancyID == x.VacancyID && existing.Owner == owner {
-			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM vacancy_candidates WHERE id=? AND company_id=? AND source_id=? AND main_vacancy_id=?)",
-				candidate.Int64, x.CompanyID, source, x.VacancyID).Scan(&linked)
+			err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM vacancy_candidates WHERE id=? AND company_id<=>? AND agency_id<=>? AND source_id=? AND main_vacancy_id=?)",
+				candidate.Int64, j.CompanyID, j.AgencyID, source, x.VacancyID).Scan(&linked)
 			if err != nil {
 				return ErrSettingsStorage
 			}
@@ -183,7 +211,7 @@ func enqueueVacancyRelevance(ctx context.Context, tx *sql.Tx, j Job, owner strin
 		}
 	}
 	stored, err = backup.StringifyParsedJSON(stored)
-	if err != nil || kind != "score_relevance" || !company.Valid || company.Int64 != x.CompanyID || agency.Valid || !candidate.Valid || candidate.Int64 != x.CandidateID || source != *j.SourceID || string(stored) != string(payload) {
+	if err != nil || kind != "score_relevance" || !matchesOwner(j, company, agency) || !candidate.Valid || candidate.Int64 != x.CandidateID || source != *j.SourceID || string(stored) != string(payload) {
 		return ErrRelevanceChanged
 	}
 	return nil

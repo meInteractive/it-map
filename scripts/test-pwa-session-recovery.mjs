@@ -26,11 +26,11 @@ const matchMedia = () => ({matches:false,addEventListener(){},removeEventListene
 const flush = async () => act(async () => { await new Promise(r => setTimeout(r,0)); });
 try {
   const documentMock={addEventListener(){},removeEventListener(){},visibilityState:'visible',
-    documentElement:{style:{}},createElement(){return {style:{},getContext(){return null;}};},
+    documentElement:{style:{}},createElement(){return {style:{},setAttribute(){},getContext(){return null;}};},
     querySelector(){return null;}};
   setGlobal('document',documentMock);
   setGlobal('window',{addEventListener,removeEventListener,dispatchEvent,matchMedia,document:documentMock,URL:{createObjectURL:()=> 'blob:synthetic-ci-map-worker'}});
-  setGlobal('navigator',{onLine:true});
+  setGlobal('navigator',{onLine:true,userAgent:'Synthetic CI'});
   setGlobal('location',{pathname:'/',protocol:'http:'});
   setGlobal('history',{state:null,pushState(){},replaceState(){},back(){}});
   setGlobal('sessionStorage',{getItem(){return null;},removeItem(){},setItem(){}});

@@ -123,7 +123,7 @@ type importContentRow struct {
 // источниками и запрещает выбор при нескольких подходящих карточках.
 func readImportContentTarget(ctx context.Context, tx *sql.Tx, company, canonical, title, body string) (int64, error) {
 	incomingID := importHHIdentity(canonical)
-	if incomingID == "" {
+	if canonical == "" {
 		return 0, ErrCandidateChanged
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT id,url,title,description_md FROM company_vacancies WHERE company_name=? AND entity_type='company' FOR UPDATE", company)
@@ -175,7 +175,7 @@ func readImportContentTarget(ctx context.Context, tx *sql.Tx, company, canonical
 	distinct := map[int64]bool{}
 	for _, r := range entries {
 		old := importHHIdentity(r.url)
-		if old != "" && old != incomingID {
+		if incomingID != "" && old != "" && old != incomingID {
 			distinct[r.id] = true
 			continue
 		}

@@ -17,7 +17,7 @@ globalThis.fetch=async(url,opts={})=>{
   assert.equal(url,'/api/vacancies/1/relevance');assert.equal(opts.body,undefined);
   if(mode==='held')await new Promise(r=>release=r);
   if(mode==='error')return Response.json({error:'Недостаточно средств OpenRouter'},{status:402});
-  current=value;return Response.json({vacancyId:1,relevance:value,model:'typesafe/jev-1.13'});
+  current=value;return Response.json({vacancyId:1,relevanceResume:mode==="multi"?{id:2,name:"B",emoji:"🚀"}:undefined,relevance:value,model:'typesafe/jev-1.13'});
  }
  if(mode==='held-get')return new Promise(r=>heldGet=r);
  return Response.json({vacancies:[{...vacancy,relevance:current},{...vacancy,id:2,title:'Untouched vacancy',relevance:33}],entities:[]});
@@ -43,5 +43,6 @@ try{
  await act(async()=>{ui.clearCache();await ui.load('/api/vacancies/list');});await flush();assert.equal(text(fields()[0]),'42%');
  await act(async()=>{release();});await flush();assert.equal(text(fields()[0]),'42%');
  await act(async()=>root.unmount());root=undefined;ui.clearCache();current=55;await mount();assert.equal(text(fields()[0]),'55%','A reload reads the persisted score');
+ mode='multi';value=91;await click();assert.equal(text(fields()[0]),'91% 🚀');assert.match(fields()[0].props.title,/B/);
  console.log('Relevance UI: dash/value clicks, loading, duplicate click suppression, 0/100%, errors keep score, targeted cache update, stale GET/session isolation and reload passed.');
 }finally{if(root)await act(async()=>root.unmount());ui.clearCache();globalThis.fetch=oldFetch;}

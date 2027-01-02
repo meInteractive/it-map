@@ -179,8 +179,8 @@ function NoteForm({ name, initial }: { name: string; initial: CompanyCRMState })
                 ))}
               </select>
             </label>
-            <label>
-              Персональный комментарий
+            <div className="crm-field">
+              <span>Персональный комментарий</span>
               <MarkdownEditor
                 value={draft.comment}
                 onChange={(value) => {
@@ -189,7 +189,7 @@ function NoteForm({ name, initial }: { name: string; initial: CompanyCRMState })
                 }}
                 limit={1000}
               />
-            </label>
+            </div>
             <div className="agency-note-actions">
               <button type="submit" className="crm-save" disabled={busy || conflicted}>
                 Сохранить

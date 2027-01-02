@@ -67,6 +67,10 @@ func fulltextAtLeastUTF16(s string, units int) bool {
 // CheckFulltextContent переносит только проверки текста и статуса источника.
 // URL, принадлежность rabota.ru и сохранение снимка требуют отдельных проверок.
 func CheckFulltextContent(markdown string, status int) []string {
+	return checkFulltextContent(markdown, status, true)
+}
+
+func checkFulltextContent(markdown string, status int, requireSectionSignals bool) []string {
 	errors := []string{}
 	if !fulltextAtLeastUTF16(jsStageTrim(markdown), 250) {
 		errors = append(errors, fulltextShort)
@@ -79,14 +83,16 @@ func CheckFulltextContent(markdown string, status int) []string {
 	if fulltextBlockPattern.MatchString(stageUTF16RegexText(stageLegacyCaseText(head))) {
 		errors = append(errors, fulltextBlocked)
 	}
-	signals := 0
-	for _, pattern := range fulltextSignalPatterns {
-		if pattern.MatchString(stageUTF16RegexText(stageLegacyCaseText(text))) {
-			signals++
+	if requireSectionSignals {
+		signals := 0
+		for _, pattern := range fulltextSignalPatterns {
+			if pattern.MatchString(stageUTF16RegexText(stageLegacyCaseText(text))) {
+				signals++
+			}
 		}
-	}
-	if signals < 2 {
-		errors = append(errors, fulltextSignals)
+		if signals < 2 {
+			errors = append(errors, fulltextSignals)
+		}
 	}
 	lines := strings.NewReplacer("\r", "\n", "\u2028", "\n", "\u2029", "\n")
 	if fulltextListHeading.MatchString(lines.Replace(stageLegacyCaseText(head))) && len(fulltextHeadings.FindAllStringIndex(lines.Replace(text), -1)) > 3 {

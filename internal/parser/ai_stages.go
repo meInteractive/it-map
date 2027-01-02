@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"itmap/internal/aiproviders"
 	"itmap/internal/integrations/aihttp"
 	"itmap/internal/profiles"
@@ -56,6 +57,8 @@ type AIStageExecutor struct {
 	StopClaims         <-chan struct{} // nil сохраняет работу вне непрерывного worker
 }
 
+var errClassificationAdmissionBusy = fmt.Errorf("classification before attempt: %w", ErrClassificationBusy)
+
 var errBudgetPriorEvidence = errors.New("budget deferral requires untouched job")
 
 func aiStageTask(kind string) string {
@@ -88,6 +91,9 @@ func (e *AIStageExecutor) Execute(ctx context.Context, lease *JobLease) (AIStage
 	var plan AIStagePlan
 	err := lease.WithinOwned(ctx, func(tx *sql.Tx) error { var err error; plan, err = e.Store.Prepare(ctx, tx, job); return err })
 	if err != nil {
+		if job.Type == "classify_title" && onlyAdmissionCause(err, ErrClassificationBusy) {
+			return AIStageOutput{}, errClassificationAdmissionBusy
+		}
 		return AIStageOutput{}, err
 	}
 	if plan.Request.Task != task {
@@ -155,6 +161,16 @@ func (e *AIStageExecutor) Execute(ctx context.Context, lease *JobLease) (AIStage
 		}
 	}
 	if err != nil {
+		if errors.Is(err, aiproviders.ErrRouterLimited) && !attempt.Unknown() && (job.Type == "extract_vacancy" || job.Type == "assign_roles") && (attempt.Requests() == 0 || job.Attempts < job.MaxAttempts) {
+			if store, ok := e.Store.(AIStageAbortStore); ok {
+				return AIStageOutput{}, attempt.FinishWithin(ctx, AttemptFinish{Job: FinishOptions{Status: "pending", Code: "provider_429", Delay: aiproviders.RouterCooldown, Deferred: attempt.Requests() == 0, Message: err.Error()}}, func(tx *sql.Tx) error {
+					if err := e.Store.Revalidate(ctx, tx, job, plan); err != nil {
+						return err
+					}
+					return store.Abort(ctx, tx, job, plan)
+				})
+			}
+		}
 		// Штатная остановка до первого платного Billing.Run не является
 		// неуспешным AI-результатом. Worker вернёт lease в pending без POST.
 		if errors.Is(err, ErrWorkerDrainBeforePaid) && attempt.Requests() == 0 && !attempt.Unknown() {
@@ -210,7 +226,11 @@ func (e *AIStageExecutor) Execute(ctx context.Context, lease *JobLease) (AIStage
 	}
 	receipt, _ := json.Marshal(map[string]any{"model": output.Generation.Model, "reused": output.Reused})
 	if x, ok := plan.provenance.(relevanceSnapshot); ok && job.Type == "score_relevance" {
-		receipt, _ = json.Marshal(map[string]any{"model": output.Generation.Model, "reused": output.Reused, "relevanceInputHash": x.BaseHash, "relevanceRolesHash": x.RolesHash})
+		data := map[string]any{"model": output.Generation.Model, "reused": output.Reused, "relevanceInputHash": x.BaseHash, "relevanceRolesHash": x.RolesHash}
+		if x.Rules != nil {
+			data["relevanceFormulaRevision"] = x.Rules.Revision
+		}
+		receipt, _ = json.Marshal(data)
 	}
 	if output.Classification != nil {
 		receipt, _ = json.Marshal(map[string]any{"model": output.Classification.Model, "reused": output.Reused})

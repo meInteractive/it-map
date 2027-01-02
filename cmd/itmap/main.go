@@ -19,26 +19,31 @@ import (
 	"itmap/internal/auth"
 	"itmap/internal/backup"
 	"itmap/internal/catalog"
-	"itmap/internal/classification"
 	"itmap/internal/channels"
+	"itmap/internal/classification"
 	"itmap/internal/config"
 	"itmap/internal/contacts"
 	"itmap/internal/coverletters"
 	"itmap/internal/crm"
 	"itmap/internal/httpapi"
-	"itmap/internal/integrations/hhpublic"
 	"itmap/internal/integrations/googlecalendar"
-	"itmap/internal/parser"
+	"itmap/internal/integrations/hhpublic"
 	"itmap/internal/legacycrypto"
+	"itmap/internal/parser"
 	"itmap/internal/profiles"
 	"itmap/internal/roles"
 	"itmap/internal/storage"
 	"itmap/internal/tasks"
 	"itmap/internal/vacancies"
+	"itmap/internal/yandexlogin"
 )
 
-func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Handler {
+func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager, yandex *yandexlogin.Service, directory *auth.Directory) http.Handler {
 	opts := httpapi.Options{Auth: manager, WebDir: os.Getenv("WEB_DIST_DIR"), HHProfessionalRoles: hhpublic.New()}
+	opts.YandexLogin = yandex
+	if directory != nil {
+		opts.UserDirectory = directory
+	}
 	if db != nil {
 		opts.DB = db
 		opts.FirecrawlSettingsDB = db
@@ -47,6 +52,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		openAI := aiproviders.NewOpenAIService(aiKeys)
 		router := aiproviders.NewRouterService(aiKeys)
 		opts.OpenAISettings = openAI
+		opts.HHQuestionModel = aiproviders.NewGenerator(openAI, router)
 		apifySettings := apifysettings.NewRepository(db, os.Getenv("SESSION_SECRET"))
 		opts.ApifySettings = apifySettings
 		opts.ApifyAccountCheck = apifysettings.CheckService{Settings: apifySettings}
@@ -64,6 +70,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.SchedulerUnitCost = parser.UnitCostRepository{DB: db}
 		opts.SchedulerExpenseRepeats = parser.ExpenseRepeatsRepository{DB: db}
 		opts.SchedulerHHScanSchedule = parser.HHScanScheduleRepository{DB: db}
+		opts.SchedulerHHSearchStatistics = parser.HHScanScheduleRepository{DB: db}
 		opts.SchedulerQueue = parser.QueueRepository{DB: db}
 		opts.SchedulerRunRead = parser.RunReadRepository{DB: db}
 		opts.ParserImportRead = parser.CandidateImportReader{DB: db}
@@ -94,7 +101,7 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.CompanySourceExports = catalog.Repository{DB: db}
 		opts.CompanyImports = catalog.Repository{DB: db}
 		opts.CatalogRatings = catalog.Repository{DB: db}
-		opts.VacancyRelevance = parser.ManualRelevanceService{DB: db, Generator: aiproviders.NewGenerator(openAI, router)}
+		opts.VacancyRelevance = parser.ManualRelevanceService{DB: db, Generator: aiproviders.NewGenerator(openAI, router), Factors: router}
 		opts.VacancyCoverLetters = coverletters.Service{Repository: coverletters.Repository{DB: db}, Generator: aiproviders.NewGenerator(openAI, router)}
 		opts.VacancyCreates = vacancies.Repository{DB: db}
 		opts.VacancyDeletes = vacancies.Repository{DB: db}
@@ -103,13 +110,13 @@ func httpHandler(logger *slog.Logger, db *sql.DB, manager *auth.Manager) http.Ha
 		opts.ChannelVacancies = vacancies.Repository{DB: db}
 		opts.VacancyFlags = vacancies.Repository{DB: db}
 		opts.Calendar = &googlecalendar.Service{
-			DB: db,
+			DB:     db,
 			Secret: os.Getenv("SESSION_SECRET"),
 			OAuth: googlecalendar.Config{
-				ClientID: os.Getenv("GOOGLE_CALENDAR_CLIENT_ID"),
+				ClientID:     os.Getenv("GOOGLE_CALENDAR_CLIENT_ID"),
 				ClientSecret: os.Getenv("GOOGLE_CALENDAR_CLIENT_SECRET"),
-				RedirectURI: os.Getenv("GOOGLE_CALENDAR_REDIRECT_URI"),
-				StateSecret: os.Getenv("SESSION_SECRET"),
+				RedirectURI:  os.Getenv("GOOGLE_CALENDAR_REDIRECT_URI"),
+				StateSecret:  os.Getenv("SESSION_SECRET"),
 			},
 		}
 		opts.Tasks = tasks.Repository{DB: db}
@@ -182,9 +189,35 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	var directory *auth.Directory
+	switch os.Getenv("ITMAP_USER_DIRECTORY_ENABLED") {
+	case "true":
+		bootCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		directory, err = manager.EnableDirectory(bootCtx, database)
+		cancel()
+		if err != nil {
+			logger.Error("user directory unavailable; check the migrations")
+			os.Exit(1)
+		}
+	case "", "false":
+	default:
+		logger.Error("ITMAP_USER_DIRECTORY_ENABLED must be true or false")
+		os.Exit(1)
+	}
+	var yandex *yandexlogin.Service
+	clientID, clientSecret, callback := os.Getenv("ITMAP_YANDEX_CLIENT_ID"), os.Getenv("ITMAP_YANDEX_CLIENT_SECRET"), os.Getenv("ITMAP_YANDEX_CALLBACK_URL")
+	if clientID != "" || clientSecret != "" || callback != "" {
+		oauth, configErr := yandexlogin.NewOAuth(clientID, clientSecret, callback)
+		if configErr != nil || manager == nil || database == nil {
+			logger.Error("invalid Yandex ID login configuration")
+			os.Exit(1)
+		}
+		yandex = &yandexlogin.Service{DB: database, Provider: oauth}
+		manager.SetExternalSessions(yandexlogin.SessionPrefix, yandex)
+	}
 	addr := cfg.HTTPAddr
 	server := &http.Server{
-		Addr: addr, Handler: httpHandler(logger, database, manager),
+		Addr: addr, Handler: httpHandler(logger, database, manager, yandex, directory),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second,
 	}

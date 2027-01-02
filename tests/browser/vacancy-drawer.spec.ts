@@ -86,6 +86,7 @@ function record(id: number, title: string, assigned = [engineering], description
 type Data = VacancyDetail;
 type DetailResolver = (id: number) => Promise<Data | null> | Data | null;
 type FixtureOptions = {
+  origin?: string;
   records: Data[];
   detail?: DetailResolver;
   tasksFailure?: boolean;
@@ -177,7 +178,7 @@ async function fixture(page: Page, options: FixtureOptions) {
       return json(route, { error: 'Unexpected request ' + path }, 500);
     await route.abort('blockedbyclient');
   });
-  await page.goto('/vacancies');
+  await page.goto((options.origin ?? '') + '/vacancies');
   await page.addScriptTag({ content: script });
   await expect(page.getByRole('heading', { name: 'Вакансии компаний' })).toBeVisible();
 }
@@ -283,7 +284,8 @@ test('S11-B04-18: загрузка дерева после клавиатурн�
   await expect(trigger).toBeFocused();
   await expect(page.getByText('Загрузка ролей…')).toBeVisible();
   release();
-  await expect(page.getByRole('checkbox', { name: 'Разработка' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Разработчик', exact: true })).toHaveCount(2);
+  await expect(page.getByRole('checkbox', { name: 'Разработка', exact: true })).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
 
@@ -329,6 +331,12 @@ test('S11-B04-21/22/23: источники без дублей, пустых hre
     { href: 'https://example.invalid/second?x=a%2Fb', label: 'Дополнительный источник #21', rel: 'noopener noreferrer' },
     { href: 'https://t.me/ci/24?ref=test', label: 'Пост в CI пост', rel: 'noopener noreferrer' },
   ]);
+  await dialog.getByRole('tab',{name:'Инфо'}).click();
+  const info=dialog.getByRole('region',{name:'Источники вакансии'}).getByRole('link');
+  await expect(info).toHaveCount(3);
+  await expect(info.first()).toHaveAttribute('href',v.url);
+  await expect(info.nth(1)).toHaveAttribute('href',v.publicationSources[1].url);
+  await expect(info.last()).toHaveText('Пост в CI пост');
 });
 
 test('S11-B04-22/28/29: исчезновение связанных источников и пустые роли безопасны', async ({ page }) => {
@@ -535,7 +543,7 @@ test('быстрый отклик из письма запоминает выб�
   await page.route('**/api/vacancies/851/apply/create', async (route) => {
     expect(route.request().method()).toBe('POST');
     requests.push(route.request().postDataJSON());
-    if (requests.length === 1) return json(route, { error: 'CI повторите отклик' }, 503);
+    if (requests.length <= 2) return json(route, { error: 'CI повторите отклик' }, 503);
     vacancy.applicationId = 91;
     return json(route, { ok: true, vacancy });
   });
@@ -550,14 +558,122 @@ test('быстрый отклик из письма запоминает выб�
   await expect(dialog.getByText('CI повторите отклик')).toBeVisible();
   await dialog.getByLabel('Резюме').selectOption('1');
   await apply.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await dialog.getByLabel('Резюме').selectOption('2');
+  await apply.click();
   await expect(dialog.getByRole('button', { name: 'Отклик создан' })).toBeDisabled();
   await expect(page.locator('.vacancy-apply').getByText('Отклик создан')).toBeAttached();
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(3);
   expect(requests[0]).toEqual({
     companyName: vacancy.companyName,
     creationContext,
     resumeId: 2,
     idempotencyKey: expect.stringMatching(/^[a-f0-9-]{36}$/),
   });
-  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[1]).toMatchObject({resumeId: 1});
+  expect((requests[1] as {idempotencyKey:string}).idempotencyKey).not.toEqual((requests[0] as {idempotencyKey:string}).idempotencyKey);
+  expect(requests[2]).toEqual(requests[0]);
 });
+
+test('GO-486: ручной отклик открывает карточку HH без создания записи в CRM', async ({page}) => {
+  const v = record(860, 'CI ручной отклик HH');
+  v.url = 'https://spb.hh.ru/vacancy/123456?from=ci#anchor';
+  v.publicationSources = [
+    {candidateId: 1, url: 'https://hh.ru/vacancy/123456', updatedAt: ''},
+    {candidateId: 2, url: 'https://hh.ru.example.invalid/vacancy/123456', updatedAt: ''},
+  ];
+  const mutations: NonNullable<FixtureOptions['mutations']> = [];
+  await fixture(page, {records:[v], mutations});
+  const dialog = await open(page, v.title);
+  const hh = dialog.getByRole('link', {name:'Открыть на HH',exact:true});
+  await expect(hh).toHaveCount(1);
+  await expect(hh).toHaveAttribute('href','https://hh.ru/vacancy/123456');
+  await expect(hh).toHaveAttribute('rel','noopener noreferrer');
+  await expect(dialog.getByRole('button', {name:'Отметить отклик в CRM'})).toBeVisible();
+  await page.context().route('https://hh.ru/vacancy/123456', (route) =>
+    route.fulfill({status:200, contentType:'text/html', body:'<h1>CI HH</h1>'}),
+  );
+  const popupPromise = page.waitForEvent('popup');
+  await hh.click();
+  const popup = await popupPromise;
+  await expect(popup.getByRole('heading', {name:'CI HH'})).toBeVisible();
+  await popup.close();
+  expect(mutations).toEqual([]);
+  await dialog.getByRole('tab', {name:'Отклик', exact:true}).click();
+  await expect(dialog.getByText('После отправки можно отметить отклик в CRM.', {exact:false})).toBeVisible();
+});
+
+for (const mode of ['empty', 'saved', 'failed'] as const) {
+  test('GO-487: отклик с письмом ' + mode, async ({ page }) => {
+    const origin = 'https://m-dev.startmobile.us';
+    const vacancy = record(862, 'CI отклик с письмом');
+    vacancy.url = 'https://hh.ru/vacancy/123456';
+    if (mode === 'saved') vacancy.coverLetterMd = '**Готовое письмо**';
+    const commands: unknown[] = [];
+    const dispatched: unknown[] = [];
+    let generations = 0;
+    let confirms = 0;
+    await page.exposeFunction('recordHHDispatch', (message: unknown) => dispatched.push(message));
+    await page.addInitScript(() => {
+      window.addEventListener('message', (event) => {
+        if (event.source !== window || event.origin !== location.origin) return;
+        if (event.data?.type === 'itmap:hh-extension:ping') {
+          window.postMessage({ type: 'itmap:hh-extension:pong', nonce: event.data.nonce, protocol: 1 }, location.origin);
+        }
+        if (event.data?.type === 'itmap:hh-extension:start-with-letter') {
+          void (window as Window & { recordHHDispatch: (message: unknown) => Promise<unknown> }).recordHHDispatch(event.data);
+          window.postMessage({ type: 'itmap:hh-extension:vacancy-opened', nonce: event.data.nonce, opened: true }, location.origin);
+        }
+      });
+    });
+    page.on('dialog', async (dialog) => {
+      confirms++;
+      await dialog.dismiss();
+    });
+    await fixture(page, { records: [vacancy], origin });
+    await page.route('**/api/profile/resumes?view=options', (route) =>
+      json(route, { primary: 1, items: [{ id: 1, name: 'CI Resume' }, { id: 2, name: 'CI Product Owner' }] }),
+    );
+    await page.route('**/api/vacancies/862/cover-letter', async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ resumeId: 2 });
+      expect(commands).toEqual([]);
+      generations++;
+      if (mode === 'failed') {
+        return route.fulfill({
+          contentType: 'application/x-ndjson',
+          body: JSON.stringify({ type: 'error', error: 'CI ошибка генерации' }) + '\n',
+        });
+      }
+      vacancy.coverLetterMd = '**Созданное письмо**';
+      return route.fulfill({
+        contentType: 'application/x-ndjson',
+        body: JSON.stringify({ type: 'done', letter: { coverLetterMd: vacancy.coverLetterMd } }) + '\n',
+      });
+    });
+    await page.route('**/api/vacancies/862/hh-command', (route) => {
+      commands.push(route.request().postDataJSON());
+      return json(route, { id: 'a'.repeat(32), hhVacancyId: '123456', status: 'prepared' });
+    });
+    await page.route('**/api/hh-application-commands/*/trace?*', (route) => route.fulfill({ status: 204 }));
+    const dialog = await open(page, vacancy.title);
+    await dialog.getByRole('tab', { name: 'Письмо' }).click();
+    await dialog.getByLabel('Резюме').selectOption('2');
+    const apply = dialog.getByRole('button', { name: 'Откликнуться на HH с письмом' });
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    if (mode === 'failed') {
+      await expect(dialog.getByText('CI ошибка генерации')).toBeVisible();
+      await expect(dialog.getByText('Готовое письмо не получено.')).toBeVisible();
+      expect(commands).toEqual([]);
+      expect(dispatched).toEqual([]);
+    } else {
+      await expect.poll(() => dispatched).toEqual([expect.objectContaining({
+        vacancyID: '123456', commandID: 'a'.repeat(32),
+        letter: mode === 'saved' ? 'Готовое письмо' : 'Созданное письмо',
+      })]);
+      expect(commands).toEqual([{ confirmed: true, resumeId: 2 }]);
+    }
+    expect(generations).toBe(mode === 'saved' ? 0 : 1);
+    expect(confirms).toBe(0);
+  });
+}

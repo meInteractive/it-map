@@ -36,9 +36,19 @@ func normalizeListingConfig(raw []byte) ([]byte, error) {
 	if json.Unmarshal(raw, &f) != nil || f == nil {
 		return nil, ErrInput
 	}
-	allowed := map[string]bool{"adapter": true, "html": true, "titleClass": true, "detailPathPrefix": true, "allowedHosts": true, "pagination": true, "useEnhancedProxy": true}
+	allowed := map[string]bool{"adapter": true, "html": true, "titleClass": true, "detailPathPrefix": true, "allowedHosts": true, "pagination": true, "useEnhancedProxy": true, "hhTransport": true}
 	for k := range f {
 		if !allowed[k] {
+			return nil, ErrInput
+		}
+	}
+	if transport, present := f["hhTransport"]; present {
+		value, _ := transport.(string)
+		switch value {
+		case "rss":
+		case "apify":
+			delete(f, "hhTransport")
+		default:
 			return nil, ErrInput
 		}
 	}

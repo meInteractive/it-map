@@ -49,7 +49,7 @@ type ModelInput struct {
 
 func KnownKind(kind string) bool {
 	switch kind {
-	case "cover_letter", "relevance", "vacancy_extraction", "vacancy_role":
+	case "cover_letter", "relevance", "vacancy_extraction", "vacancy_role", HHQuestionsKind:
 		return true
 	}
 	return false
@@ -57,15 +57,23 @@ func KnownKind(kind string) bool {
 func PromptLimit(kind string) int {
 	switch kind {
 	case "cover_letter":
-		return 15000
+		return 30000
 	case "relevance", "vacancy_role":
 		return 5000
+	case HHQuestionsKind:
+		return 20000
 	case "vacancy_extraction":
 		return 10000
 	}
 	return 0
 }
 func PromptBodyLimit(kind string) int {
+	if kind == "cover_letter" {
+		return 512 << 10
+	}
+	if kind == HHQuestionsKind {
+		return 256 << 10
+	}
 	if PromptLimit(kind) >= 10000 {
 		return 128 << 10
 	}
@@ -141,7 +149,7 @@ func ValidatePrompt(kind string, input TextInput) error {
 		return invalid(404, "Промт не найден.")
 	}
 	if !utf8.ValidString(input.Text) || strings.ContainsRune(input.Text, 0) || utf8.RuneCountInString(input.Text) > limit {
-		count := map[int]string{5000: "5\u00a0000", 10000: "10\u00a0000", 15000: "15\u00a0000"}[limit]
+		count := map[int]string{5000: "5\u00a0000", 10000: "10\u00a0000", 30000: "30\u00a0000", 20000: "20\u00a0000"}[limit]
 		return invalid(400, "Промт должен содержать не более "+count+" символов без нулевого символа.")
 	}
 	if input.Revision < 0 || input.Revision > MaxSafeRevision {

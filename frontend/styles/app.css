@@ -366,3 +366,182 @@ h1{font-size:24px;margin:11px 0 6px;line-height:1.15}.sector{font-size:13px;colo
 @media (pointer: coarse) {
   .map-tools input { font-size: 16px; }
 }
+
+.vacancy-relevance-preview {
+  margin-top: 12px;
+}
+.vacancy-relevance-preview dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+}
+.vacancy-relevance-preview dl > div {
+  display: contents;
+}
+.vacancy-relevance-preview dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mdx-markdown-editor {
+  min-width: 0;
+}
+.mdx-markdown-editor:not(.crm-editor) .mdxeditor {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.mdx-markdown-editor .mdxeditor-toolbar {
+  position: static;
+  flex-wrap: wrap;
+  border-radius: 9px 9px 0 0;
+}
+.mdx-markdown-editor .mdxeditor-root-contenteditable,
+.mdx-markdown-editor .mdxeditor-source-editor {
+  min-height: 120px;
+  overflow-x: auto;
+}
+.mdx-markdown-editor .mdxeditor-contenteditable-wrapper [contenteditable='true'] {
+  min-height: 120px;
+  padding: 12px;
+}
+.mdx-markdown-editor .mdxeditor-contenteditable-wrapper .resume-editor {
+  min-height: 220px;
+  border: 0;
+  border-radius: 0;
+}
+.mdx-markdown-editor .mdxeditor-source-editor .cm-content {
+  min-height: 120px;
+}
+
+.mdxeditor-popup-container.app-mdx-editor {
+  z-index: 120;
+}
+
+.account-settings-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.account-settings-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.account-settings-form,
+.account-settings-field {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 340px);
+}
+
+.account-settings-form {
+  gap: 12px;
+  justify-items: start;
+}
+
+.account-settings-field .settings-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.resume-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.resume-settings-tabs button {
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.resume-settings-tabs button[aria-selected="true"] {
+  border-bottom-color: #2563eb;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.resume-collection-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.resume-collection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.resume-collection-toolbar > .crm-field {
+  flex: 1 1 240px;
+}
+
+.resume-collection-form .crm-field {
+  width: 100%;
+  max-width: 380px;
+  margin: 0;
+}
+
+.resume-collection-form .resume-name-input {
+  box-sizing: border-box;
+  height: 42px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.resume-primary-option {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.resume-primary-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #2563eb;
+}
+
+.resume-emoji-picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.resume-emoji-picker legend { font-weight: 600; padding: 0; }
+.resume-emoji-picker div { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; max-width: 546px; }
+.resume-emoji-picker button {
+  width: 40px; height: 40px; padding: 0; font-size: 20px; cursor: pointer;
+  background: #f5f7fb; border: 2px solid transparent; border-radius: 10px;
+}
+.resume-emoji-picker button:hover:not(:disabled) { background: #e7eefc; }
+.resume-emoji-picker button[aria-pressed=true] { background: #e7efff; border-color: #2563eb; }
+.resume-emoji-picker button:disabled { opacity: .35; cursor: not-allowed; }
+.resume-emoji-picker small { color: #56677f; }
+.vacancy-status-badge.resume-status-badge { gap: 5px; line-height: 1.3; max-width: 100%; text-align: left; }
+.vacancy-status-badge.resume-status-badge[data-rejected=true] { background: #fff1f2; color: #a32846; }

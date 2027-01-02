@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"itmap/internal/backup"
+	"itmap/internal/integrations/aihttp"
 )
 
 var (
@@ -329,6 +330,13 @@ func (a *Attempt) Run(ctx context.Context, request json.RawMessage, work func(co
 	}
 	response, e := work(workCtx)
 	if e != nil {
+		if upper == 0 && meta.Provider == "openrouter" && freeRouterLimit(fields, e) {
+			if err := s.settle(ctx, 0, 0); err != nil {
+				return nil, err
+			}
+			s.unknown.Store(false)
+			return nil, e
+		}
 		s.unknown.Store(true)
 		return nil, e
 	}
@@ -400,4 +408,21 @@ func (a *Attempt) FinishWithin(ctx context.Context, options AttemptFinish, fn fu
 	}
 	s.closed.Store(true)
 	return nil
+}
+
+func freeRouterLimit(fields map[string]json.RawMessage, err error) bool {
+	var providerErr *aihttp.Error
+	if !errors.As(err, &providerErr) || providerErr.Code != "provider_429" || providerErr.ProviderStatus != 429 || string(fields["free"]) != "true" {
+		return false
+	}
+	var payload struct {
+		Provider struct {
+			Prices map[string]json.RawMessage `json:"max_price"`
+		}
+	}
+	if json.Unmarshal(fields["payload"], &payload) != nil {
+		return false
+	}
+	prices := payload.Provider.Prices
+	return len(prices) == 3 && string(prices["prompt"]) == "0" && string(prices["completion"]) == "0" && string(prices["request"]) == "0"
 }

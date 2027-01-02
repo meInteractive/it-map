@@ -25,6 +25,11 @@ type ApifySettingsService interface {
 	SaveHHSource(context.Context, string, int64, apifysettings.HHSourceInput) (apifysettings.HHSource, error)
 }
 
+type apifyRotationSettings interface {
+	Rotation(context.Context) (apifysettings.RotationView, error)
+	SaveRotationKey(context.Context, string, apifysettings.RotationInput) (apifysettings.RotationView, error)
+}
+
 type ApifyAccountChecker interface {
 	Check(context.Context, string) (apify.BillingAccount, error)
 }
@@ -37,6 +42,8 @@ func apifySettingsError(w http.ResponseWriter, err error) {
 		code, status, message = "apify_data", http.StatusBadRequest, "Некорректные настройки Apify."
 	case errors.Is(err, apifysettings.ErrDisabled):
 		code, status, message = "apify_disabled", http.StatusBadRequest, "Apify выключен или API-токен не настроен."
+	case errors.Is(err, apifysettings.ErrKeyInUse):
+		code, status, message = "apify_key_in_use", http.StatusConflict, "Ключ связан с сохранёнными запусками. Можно изменить название и день ротации."
 	case errors.Is(err, apifysettings.ErrChanged):
 		code, status, message = "apify_changed", http.StatusConflict, "Настройки Apify изменились. Повторите действие."
 	case errors.Is(err, apifysettings.ErrGeneration):
@@ -83,7 +90,7 @@ func ApifySettingsHandler(manager *auth.Manager, service ApifySettingsService, c
 			legacyCompany = parts[0]
 			path = "/api/apify/hh-source"
 		}
-		if path != "/api/apify/usage" && path != "/api/apify/settings" && path != "/api/apify/key" && path != "/api/apify/check" && path != "/api/apify/hh-source" && path != "/api/apify/hh-sources" {
+		if path != "/api/apify/rotation" && path != "/api/apify/usage" && path != "/api/apify/settings" && path != "/api/apify/key" && path != "/api/apify/check" && path != "/api/apify/hh-source" && path != "/api/apify/hh-sources" {
 			jsonReply(w, http.StatusNotFound, map[string]string{"error": "Метод API не найден."})
 			return
 		}
@@ -97,6 +104,47 @@ func ApifySettingsHandler(manager *auth.Manager, service ApifySettingsService, c
 		}
 		if service == nil {
 			apifySettingsError(w, apifysettings.ErrStorage)
+			return
+		}
+		if path == "/api/apify/rotation" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			rotation, ok := service.(apifyRotationSettings)
+			if !ok {
+				apifySettingsError(w, apifysettings.ErrStorage)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			if r.Method == http.MethodGet {
+				view, err := rotation.Rotation(ctx)
+				if err != nil {
+					apifySettingsError(w, err)
+					return
+				}
+				jsonReply(w, http.StatusOK, view)
+				return
+			}
+			generation, err := service.Generation(ctx)
+			if err != nil {
+				apifySettingsError(w, err)
+				return
+			}
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+			if err != nil {
+				apifySettingsError(w, apifysettings.ErrInput)
+				return
+			}
+			input, err := apifysettings.ParseRotationKey(body)
+			if err != nil {
+				apifySettingsError(w, err)
+				return
+			}
+			view, err := rotation.SaveRotationKey(ctx, generation, input)
+			if err != nil {
+				apifySettingsError(w, err)
+				return
+			}
+			jsonReply(w, http.StatusOK, view)
 			return
 		}
 		var companyID int64

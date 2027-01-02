@@ -2,7 +2,7 @@ name: Worker build artifact
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, 'sprint-02']
   push:
     branches: [main]
 permissions:

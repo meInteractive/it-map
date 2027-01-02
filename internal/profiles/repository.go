@@ -57,15 +57,24 @@ func (r Repository) SaveResume(ctx context.Context, user string, input TextInput
 	}
 	// Повторяем целую транзакцию только после подтверждённого MariaDB deadlock rollback.
 	// Исходная revision повторно проверяется под блокировкой на каждой попытке.
-	return dbretry.Run(ctx, func() (Resume, error) { return r.saveResumeOnce(ctx, user, input, nil) })
+	return dbretry.Run(ctx, func() (Resume, error) { return r.saveResumeOnce(ctx, user, input, nil, "") })
 }
 
-func (r Repository) saveResumeOnce(ctx context.Context, user string, input TextInput, portfolioParts []string) (Resume, error) {
+func (r Repository) saveResumeOnce(ctx context.Context, user string, input TextInput, portfolioParts []string, generation string) (Resume, error) {
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return Resume{}, err
 	}
 	defer tx.Rollback()
+	if generation != "" {
+		var current string
+		if err = tx.QueryRowContext(ctx, "SELECT generation FROM app_runtime_generation WHERE id=1 FOR UPDATE").Scan(&current); err != nil {
+			return Resume{}, err
+		}
+		if current != generation {
+			return Resume{}, ErrGeneration
+		}
+	}
 	// No-op UPSERT acquires an exclusive lock immediately, avoiding duplicate-key
 	// shared locks and concurrent FOR UPDATE upgrades on a first-time profile.
 	if _, err = tx.ExecContext(ctx, `INSERT INTO user_profiles(user_name) VALUES(?) ON DUPLICATE KEY UPDATE user_name=VALUES(user_name)`, user); err != nil {
@@ -183,6 +192,6 @@ func (r Repository) SavePortfolio(ctx context.Context, user string, input TextIn
 	}
 	input.Text = string(text[:min(MaxResumeLength, len(text))])
 	return dbretry.Run(ctx, func() (Resume, error) {
-		return r.saveResumeOnce(ctx, PortfolioProfileKey(user), input, overflow[:])
+		return r.saveResumeOnce(ctx, PortfolioProfileKey(user), input, overflow[:], "")
 	})
 }

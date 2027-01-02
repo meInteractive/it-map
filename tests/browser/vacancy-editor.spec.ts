@@ -204,8 +204,10 @@ async function fillCreate(editor: import('@playwright/test').Locator) {
   await editor.getByRole('textbox', { name: 'Ссылка на вакансию *' })
     .fill('https://example.invalid/b05/902?source=ci');
   await editor.getByRole('combobox', { name: 'Уровень *' }).selectOption('Lead');
-  await editor.getByRole('textbox', { name: 'Полный текст вакансии' })
-    .fill('**CI сохранённое описание**');
+  const description = editor.getByRole('textbox', { name: 'Полный текст вакансии' });
+  await description.fill('CI сохранённое описание');
+  await description.press('Control+a');
+  await description.press('Control+b');
 }
 
 test('S11-B05-01/02: создание из компании открывает карточку с ID, описанием и ролью', async ({ page }) => {
@@ -234,8 +236,8 @@ test('S11-B05-03/04: ошибка роли не отправляет POST, че�
   expect(state.writes).toHaveLength(0);
   await expect(editor.getByRole('textbox', { name: 'Название вакансии *' }))
     .toHaveValue('CI новая вакансия');
-  await expect(editor.getByRole('textbox', { name: 'Полный текст вакансии' }))
-    .toHaveValue('**CI сохранённое описание**');
+  await expect(editor.getByRole('textbox', { name: 'Полный текст вакансии' }).locator('strong'))
+    .toHaveText('CI сохранённое описание');
   await editor.getByRole('checkbox', { name: 'Разработчик', exact: true }).check();
   await editor.getByRole('button', { name: 'Добавить вакансию' }).click();
   await expect(page.getByRole('dialog', { name: 'CI новая вакансия' })).toBeVisible();

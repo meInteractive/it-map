@@ -1,13 +1,13 @@
 name: Publish native main
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'sprint-02']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   context:
-    if: vars.ITMAP_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && ((github.ref == 'refs/heads/main' && vars.ITMAP_DEPLOY_ENABLED == 'true') || (github.ref == 'refs/heads/sprint-02' && vars.ITMAP_DEV_DEPLOY_ENABLED == 'true'))
     runs-on: ubuntu-24.04
     outputs:
       slot: ${{ steps.context.outputs.slot }}
@@ -84,10 +84,12 @@ jobs:
           REQUEST_JSON: ${{ needs.context.outputs.request }}
         run: python3 deploy/publish_release.py package --binary '${{ runner.temp }}/itmap-release' --web dist/web --archive '${{ runner.temp }}/release.tar'
       - name: Prepare joint release for receiver integration
+        if: needs.context.outputs.slot == 'main'
         env:
           REQUEST_JSON: ${{ needs.context.outputs.request }}
         run: python3 deploy/publish_release.py package --binary "$RUNNER_TEMP/itmap-release" --worker "$RUNNER_TEMP/itmap-worker-release" --web dist/web --archive "$RUNNER_TEMP/joint-release.tar"
       - uses: actions/upload-artifact@v4
+        if: needs.context.outputs.slot == 'main'
         with:
           name: joint-release-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/joint-release.tar
@@ -116,7 +118,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ vars.ITMAP_JOINT_RELEASE_ENABLED == 'true' && format('joint-release-{0}-{1}', github.run_id, github.run_attempt) || needs.package.outputs.artifact_name }}
+          name: ${{ needs.context.outputs.slot == 'main' && vars.ITMAP_JOINT_RELEASE_ENABLED == 'true' && format('joint-release-{0}-{1}', github.run_id, github.run_attempt) || needs.package.outputs.artifact_name }}
           path: ${{ runner.temp }}/release
       - name: Deliver and wait for server smoke or rollback
         env:
@@ -127,7 +129,7 @@ jobs:
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          JOINT_RELEASE_ENABLED: ${{ vars.ITMAP_JOINT_RELEASE_ENABLED }}
+          JOINT_RELEASE_ENABLED: ${{ needs.context.outputs.slot == 'main' && vars.ITMAP_JOINT_RELEASE_ENABLED == 'true' }}
         run: |
           if [[ "$JOINT_RELEASE_ENABLED" == true ]]; then
             python3 deploy/publish_release.py publish --joint --archive "$RUNNER_TEMP/release/joint-release.tar"

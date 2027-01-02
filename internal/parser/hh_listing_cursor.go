@@ -57,13 +57,25 @@ type hhQuarantine struct {
 	Page, Offset int64
 	Code         string
 }
+type hhSearchObservation struct {
+	HHID        string
+	CandidateID int64
+	ObservedAt  int64
+	First       bool `json:",omitempty"`
+}
+
 type hhListingCursor struct {
+	SearchMode         string                `json:",omitempty"`
+	SearchObservations []hhSearchObservation `json:",omitempty"`
+	RSSItemCount       *int                  `json:",omitempty"`
+
 	Version                          int
 	Revision                         int64
 	Operation                        apifysettings.OperationVersion
 	PreviousOperation                *apifysettings.OperationVersion `json:",omitempty"`
 	SchedulerHash                    string
 	Profile                          string
+	Keyword                          *hhKeywordScan `json:",omitempty"`
 	TitleQuery                       *string
 	ProfessionalRoles                []string `json:",omitempty"`
 	DateFrom, DateTo                 *string  `json:",omitempty"`
@@ -130,7 +142,11 @@ func (c *hhListingCursor) rememberCandidate(id int64) error {
 
 func (c hhListingCursor) options() apify.HHOptions {
 	order := "publication_time"
-	return apify.HHOptions{Page: c.Page, OrderBy: &order, TitleQuery: c.TitleQuery, ProfessionalRoles: c.ProfessionalRoles, DateFrom: c.DateFrom, DateTo: c.DateTo, DateFilterApplied: c.DateFilterApplied, MoscowFilter: c.MoscowFilter}
+	var phrases []string
+	if c.Keyword != nil {
+		phrases = c.Keyword.Phrases
+	}
+	return apify.HHOptions{Page: c.Page, OrderBy: &order, TitleQuery: c.TitleQuery, KeywordPhrases: phrases, ProfessionalRoles: c.ProfessionalRoles, DateFrom: c.DateFrom, DateTo: c.DateTo, DateFilterApplied: c.DateFilterApplied, MoscowFilter: c.MoscowFilter}
 }
 
 func hhDateWindow(now time.Time, days int) (*string, *string) {
@@ -206,4 +222,20 @@ func advanceHHListingCursor(c hhListingCursor, slice apifyruns.DatasetSlice, cou
 		c.PartialCode = "apify_partial_data"
 	}
 	return c, nil
+}
+
+func (c *hhListingCursor) setSearchMode() {
+	switch {
+	case c.Keyword != nil:
+		c.SearchMode = "keywords"
+	case c.TitleQuery == nil && len(c.ProfessionalRoles) > 0:
+		c.SearchMode = "roles"
+	default:
+		c.SearchMode = "unknown"
+	}
+}
+
+func (c *hhListingCursor) observeSearchResult(hhID string, candidateID, at int64, first bool) {
+	// Позиция курсора и наблюдения сохраняются одной транзакцией.
+	c.SearchObservations = append(c.SearchObservations, hhSearchObservation{hhID, candidateID, at, first})
 }

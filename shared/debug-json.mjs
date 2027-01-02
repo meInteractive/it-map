@@ -78,6 +78,7 @@ const SCHEMA = Object.freeze({
       noSuccess48hWaiting:number,noSuccess48hActive:number,noSuccess48hDue:number,
       noSuccess48hWaitPartial:number,
       pendingHHScans:number,runningHHScans:number,pendingBreakdownAvailable:bool,
+      keywordSchedule:{pending:number,running:number,nextAt:time},
       pendingBreakdown:{
         pending:number,notDue:number,unverifiedCursor:number,
         unverifiedLineage:number,unverifiedSourceChanged:number,

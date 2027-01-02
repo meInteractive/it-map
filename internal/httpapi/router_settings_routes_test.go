@@ -16,6 +16,13 @@ type routerHTTPProbe struct {
 	operations []string
 }
 
+func (p *routerHTTPProbe) Priorities(_ context.Context, input aiproviders.RouterOrder) error {
+	if len(input.Expected) != 2 || input.Order[0] != "b" {
+		return aiproviders.ErrChanged
+	}
+	return nil
+}
+
 func (p *routerHTTPProbe) Check(context.Context) (map[string]any, error) {
 	p.operations = append(p.operations, "check")
 	return map[string]any{}, nil
@@ -50,6 +57,13 @@ func TestRouterHTTPAccessAndMethods(t *testing.T) {
 		method, path, user, origin, body string
 		status                           int
 	}{
+		{"PUT", "/api/openrouter/priorities", "", "", "{}", 401},
+		{"PUT", "/api/openrouter/priorities", "demo", "", "{}", 403},
+		{"GET", "/api/openrouter/priorities", "eugene", "", "", 405},
+		{"PUT", "/api/openrouter/priorities", "eugene", "https://foreign.invalid", "{}", 403},
+		{"PUT", "/api/openrouter/priorities", "eugene", "", "{}", 400},
+		{"PUT", "/api/openrouter/priorities", "eugene", "", `{"expected":["a","b"],"order":["b","a"]}`, 200},
+		{"PUT", "/api/openrouter/priorities", "eugene", "", `{"expected":["b","a"],"order":["a","b"]}`, 409},
 		{"GET", "/api/openrouter", "", "", "", 401}, {"GET", "/api/openrouter", "demo", "", "", 403}, {"GET", "/api/openrouter", "eugene", "", "", 200},
 		{"GET", "/api/openrouter/", "eugene", "", "", 404}, {"GET", "/api/openrouter/unknown", "eugene", "", "", 404}, {"PUT", "/api/openrouter", "eugene", "", "", 405},
 		{"POST", "/api/openrouter/check", "eugene", "https://foreign.invalid", "", 403}, {"POST", "/api/openrouter/check", "eugene", "https://example.com", "", 200},

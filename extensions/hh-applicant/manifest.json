@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "IT Map — пилот откликов HH",
+  "version": "0.5.32",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": ["https://m-dev.startmobile.us/*"],
+  "content_scripts": [
+    {"matches":["https://hh.ru/applicant/negotiations*"],"js":["negotiations.js"],"run_at":"document_idle"},
+    {
+      "matches": [
+        "https://m-dev.startmobile.us/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://hh.ru/vacancy/*",
+        "https://hh.ru/applicant/vacancy_response*"
+      ],
+      "js": [
+        "auto-letter.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

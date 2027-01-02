@@ -167,7 +167,7 @@ func (w Worker) Cycle(ctx context.Context, options WorkerOptions) (result Worker
 	}
 	owner := settings.OwnerName
 	if w.ScheduleSources {
-		if err := scheduleHH(bounded, w.Runs, w.Settings, start.Run.ID, owner); err != nil {
+		if err := scheduleHH(bounded, w.Runs, start.Run.ID, owner); err != nil {
 			status = "partial"
 			return result, err
 		}
@@ -508,6 +508,11 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 	finish := FinishOptions{Status: "completed", Code: out.code}
 	if executeErr != nil {
 		finish = FinishOptions{Status: "failed", Code: "stage_failed", Message: "Не удалось выполнить этап обработки."}
+		var roleError *aiproviders.ServiceError
+		if kind == "assign_roles" && errors.As(executeErr, &roleError) && roleError.Code == "no_leaf_roles" {
+			finish.Code = roleError.Code
+			finish.Message = "В подходящих направлениях нет конечных ролей для назначения."
+		}
 		var listingPhase *hhListingPhaseError
 		if errors.As(executeErr, &listingPhase) {
 			finish.Message = listingPhase.Error()
@@ -529,6 +534,16 @@ func workerExecute(ctx context.Context, d workerDispatch, lease *JobLease, owner
 			}
 			delay = readBackoff(previous, delay)
 			finish = FinishOptions{Status: "pending", Code: hhReadRetryReason, Delay: spreadDeferredRetry(lease.Job().ID, "hh-public", delay, hhpublic.MaxRetryDelay), Deferred: true}
+		}
+		var rssWait *hhRSSWait
+		if errors.As(executeErr, &rssWait) {
+			finish = FinishOptions{Status: "pending", Code: "hh_rss_wait", Delay: rssWait.delay + time.Second, Deferred: true}
+		}
+		if errors.Is(executeErr, errHHRSS) {
+			finish = FinishOptions{Status: "failed", Code: "hh_rss_failed", Message: "HH не вернул корректную RSS-ленту."}
+		}
+		if kind == "classify_title" && onlyAdmissionCause(executeErr, errClassificationAdmissionBusy) {
+			finish = FinishOptions{Status: "pending", Code: "classification_busy", Message: "Слоты классификации заняты. Задание ожидает свободного слота.", Delay: 30 * time.Second, Deferred: true}
 		}
 		if errors.Is(executeErr, ErrHHRoleFilter) {
 			finish = FinishOptions{Status: "failed", Code: "hh_roles_missing", Message: "Выберите профессиональные роли HH для каждого активного направления и повторите запуск."}

@@ -11,12 +11,13 @@ import (
 )
 
 type documentationSection struct {
-	ID   string `json:"id"`
-	File string `json:"file"`
+	ID     string `json:"id"`
+	File   string `json:"file"`
+	Source string `json:"source"`
 }
 
 func documentationHandler(manager *auth.Manager) http.HandlerFunc {
-	manifest, err := userdocs.Files.ReadFile("manifest.json")
+	manifest, err := userdocs.Files.ReadFile("manifest-go.json")
 	var index struct {
 		Sections []documentationSection `json:"sections"`
 	}
@@ -54,7 +55,11 @@ func documentationHandler(manager *auth.Manager) http.HandlerFunc {
 			jsonReply(w, http.StatusNotFound, map[string]string{"error": "Раздел документации не найден."})
 			return
 		}
-		data, readErr := userdocs.Files.ReadFile(section.File)
+		source := section.Source
+		if source == "" {
+			source = section.File
+		}
+		data, readErr := userdocs.Files.ReadFile(source)
 		if readErr != nil {
 			jsonReply(w, http.StatusServiceUnavailable, map[string]string{"error": "Документация временно недоступна."})
 			return

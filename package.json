@@ -18,6 +18,7 @@
     "format:check": "node scripts/format-web.mjs --check"
   },
   "dependencies": {
+    "@mdxeditor/editor": "4.5.0",
     "drizzle-orm": "0.45.2",
     "maplibre-gl": "5.15.0",
     "next": "16.3.4",

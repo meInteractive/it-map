@@ -13,6 +13,7 @@ var ErrUncertain = errors.New("исход запуска Apify неизвест�
 
 // Record содержит только разрешённые поля журнала, без ключей и ответа провайдера.
 type Record struct {
+	keyHash    string
 	ID         string
 	State      string
 	RunID      string

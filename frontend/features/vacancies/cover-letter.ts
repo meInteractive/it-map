@@ -8,7 +8,7 @@ interface LetterState {
 interface Entry {
   value: LetterState;
   listeners: Set<() => void>;
-  promise?: Promise<void>;
+  promise?: Promise<string | undefined>;
   controller?: AbortController;
   generation: number;
   completed: boolean;
@@ -88,12 +88,15 @@ export function generateLetter(
       const decoder = new TextDecoder();
       let buffer = '',
         done = false;
+      let savedMarkdown: string | undefined;
       function process(line: string) {
         if (!line.trim() || generation !== e.generation) return;
         const event = JSON.parse(line);
         if (event.type === 'error') throw new Error(event.error || 'Не удалось создать письмо.');
         if (event.type === 'done') {
           done = true;
+          if (typeof event.letter?.coverLetterMd === 'string')
+            savedMarkdown = event.letter.coverLetterMd;
           e.completed = true;
           emit(e, { running: false, message: 'Письмо сохранено.' });
           invalidateMutation('/api/vacancies/' + id + '/cover-letter');
@@ -123,6 +126,7 @@ export function generateLetter(
       }
       if (buffer.trim()) process(buffer);
       if (!done) throw new Error('Соединение прервано до сохранения письма. Попробуйте ещё раз.');
+      return generation === e.generation ? savedMarkdown : undefined;
     } catch (error) {
       if (generation === e.generation)
         emit(e, {

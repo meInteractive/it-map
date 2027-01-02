@@ -1,8 +1,11 @@
+import { HHExtensionCheck } from './HHExtensionCheck';
 import { ParsingSettings } from './Classification';
 import { lazy, Suspense } from 'react';
 import type { Session } from '../../../shared/contracts';
 import { Heading, ActionForm } from '../../components/Common';
 import { CalendarCard } from '../tasks/Tasks';
+import { VacancyDirectionSetting } from './VacancyDirectionSetting';
+import { YandexProfile } from '../../components/YandexLogin';
 import { Resume, Prompts } from './Profile';
 import { ExportCard, ImportCard, BackupRestore } from './Transfer';
 import { exportHelp, TransferFormatHelp } from './TransferHelp';
@@ -11,7 +14,8 @@ import { settingsSections } from './sections';
 import { confirmNavigation } from '../../hooks/useDirty';
 const AIProviders = lazy(() => import('./AIProviders')),
   Documentation = lazy(() => import('./Documentation')),
-  Roles = lazy(() => import('./Roles'));
+  Roles = lazy(() => import('./Roles')),
+  Users = lazy(() => import('./Users'));
 export default function Settings({
   user,
   tab = 'general',
@@ -21,7 +25,7 @@ export default function Settings({
   tab?: string;
   onTabChange?: (tab: string) => void;
 }) {
-  const tabs = settingsSections(user.isAdmin);
+  const tabs = settingsSections(user.isAdmin, user.canManageUsers);
   const selected = tabs.find(([key]) => key === tab) || tabs[0];
   tab = selected[0];
   return (
@@ -43,6 +47,7 @@ export default function Settings({
             parsing: 'Parsing',
             ai: 'Ai',
             docs: 'Docs',
+            users: 'Users',
           }[tab] || 'General') +
           'Panel'
         }
@@ -54,6 +59,8 @@ export default function Settings({
             <Roles />
           ) : tab === 'prompts' && user.isAdmin ? (
             <Prompts />
+          ) : tab === 'users' && user.isAdmin && user.canManageUsers ? (
+            <Users />
           ) : tab === 'parsing' && user.isAdmin ? (
             <ParsingSettings onNavigate={onTabChange} />
           ) : tab === 'ai' && user.isAdmin ? (
@@ -71,6 +78,8 @@ export default function Settings({
                 <p>
                   Роль: <b>{user.isAdmin ? 'Администратор' : 'Пользователь'}</b>
                 </p>
+                <VacancyDirectionSetting />
+                <YandexProfile />
                 <div className="settings-actions">
                   <a
                     className="settings-button secondary"
@@ -88,6 +97,24 @@ export default function Settings({
                 <p>Подключения к внешним сервисам для задач и напоминаний.</p>
               </div>
               <CalendarCard />
+              <HHExtensionCheck />
+              <article className="settings-card">
+                <h2>Отклики на HH</h2>
+                <p>
+                  Для проверки входа откройте «Мои отклики» на HH в этом браузере. Вход и выбор
+                  резюме для отправки выполняются на HH.
+                </p>
+                <div className="settings-actions">
+                  <a
+                    className="settings-button secondary"
+                    href="https://hh.ru/applicant/negotiations"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Открыть мои отклики на HH
+                  </a>
+                </div>
+              </article>
               {user.isAdmin && (
                 <>
                   <div className="settings-group-heading">

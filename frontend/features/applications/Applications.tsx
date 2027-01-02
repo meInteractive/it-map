@@ -1,3 +1,4 @@
+import { HHImport } from './HHImport';
 import { useSectionState } from '../../hooks/useSectionState';
 import { confirmNavigation, useDirty } from '../../hooks/useDirty';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -29,6 +30,7 @@ export function applicationMatchesStatusFilter(
   record: Pick<ApplicationRecord, 'status'>,
   filter: string,
 ) {
+  if (filter === '__all__') return true;
   return filter === '__none__'
     ? !record.status
     : filter
@@ -96,14 +98,14 @@ export function ApplicationForm({
   vacancyId?: number;
   record?: ApplicationRecord;
   vacancies?: Vacancy[];
-  onSaved?: () => void;
+  onSaved?: (id?: number) => void;
   onBusyChange?: (busy: boolean) => void;
   disabled?: boolean;
 }) {
   const [base, setBase] = useState(record);
   const [target] = useState({ companyName, vacancyId });
   const creation = useCreationIntent(!base);
-  const resume = useResumeSelection(!base);
+  const resume = useResumeSelection(!base, 'draft');
   const [value, setValue] = useState({ ...blank, ...record, ...(vacancyId ? { vacancyId } : {}) });
   const [conflicted, setConflicted] = useState(false);
   const [formEpoch, setFormEpoch] = useState(0);
@@ -143,7 +145,7 @@ export function ApplicationForm({
             setBase(saved);
             setValue({ ...blank, ...saved });
           }
-          onSaved?.();
+          onSaved?.(savedId);
         } catch (error) {
           setConflicted(!!base && isApplicationConflict(error));
           throw error;
@@ -485,6 +487,7 @@ function ApplicationRow({
       <td data-label="Вакансия">
         <div className={'application-vacancy' + (!record.vacancyTitle ? ' empty' : '')}>
           {record.vacancyTitle || 'Без вакансии'}
+          {record.resume && <small style={{ display: 'block' }}>{record.resume.name}</small>}
         </div>
       </td>
       <td data-label="Где откликнулись">
@@ -654,13 +657,15 @@ export function CompanyApplications({
     [deleting, setDeleting] = useState(false);
   const locked = saving || deleting;
   const records = (q.data?.records || []).filter((r) => !vacancyId || r.vacancyId === vacancyId);
+  const resume = useResumeSelection(!!vacancyId);
+  const match = records.find((r) => (r.resume?.id ?? 1) === (resume.id ?? 1));
   const [formRecord, setFormRecord] = useState<ApplicationRecord>();
   const current =
     selected === 'new'
       ? undefined
       : records.find((record) => record.id === selected) ||
-        (selected == null ? (vacancyId ? records[0] : undefined) : formRecord);
-  const showNew = selected === 'new' || (!!vacancyId && !!q.data && records.length === 0);
+        (selected == null ? (vacancyId ? match : undefined) : formRecord);
+  const showNew = selected === 'new' || (!!vacancyId && !!q.data && !match && selected === null);
   useEffect(() => {
     setFormRecord(current);
   }, [current?.id]);
@@ -672,10 +677,10 @@ export function CompanyApplications({
           <h2>Отклики</h2>
           <div className="company-applications-actions">
             {sourceAction}
-            <span className="company-applications-limit">{q.data?.records.length || 0} из 10</span>
+            <span className="company-applications-limit">{q.data?.records.length || 0}</span>
             <button
               className="company-application-new"
-              disabled={locked || (q.data?.records.length || 0) >= 10}
+              disabled={locked}
               onClick={() => {
                 if (!confirmNavigation()) return;
                 setFormRecord(undefined);
@@ -697,7 +702,7 @@ export function CompanyApplications({
                 }}
               >
                 <b>{r.vacancyTitle || 'Без вакансии'}</b>
-                <span>{r.recruiterName}</span>
+                <span>{[r.resume?.name, r.recruiterName].filter(Boolean).join(' · ')}</span>
                 <em>{r.status || 'Нет отклика'}</em>
               </button>
               <DeleteApplication
@@ -729,9 +734,9 @@ export function CompanyApplications({
               record={current}
               vacancies={q.data?.vacancies}
               onBusyChange={setSaving}
-              onSaved={() => {
+              onSaved={(id) => {
                 setFormRecord(undefined);
-                setSelected(null);
+                setSelected(vacancyId ? (id ?? null) : null);
               }}
             />
             {!vacancyId && current && <History record={current} />}
@@ -775,7 +780,8 @@ function ApplicationsExport() {
   );
 }
 
-export default function Applications({ nav }: { nav: Navigation }) {
+export default function Applications({ nav, user }: { nav: Navigation; user: string }) {
+  const resume = useResumeSelection(true, 'filter');
   const q = useApi<ApplicationsResponse>('/api/crm/applications'),
     [type, setType] = useSectionState<EntityType>('applications:type', 'company'),
     [filter, setFilter] = useSectionState('applications:status', '');
@@ -792,6 +798,7 @@ export default function Applications({ nav }: { nav: Navigation }) {
   const records = (q.data?.records || []).filter(
     (r) =>
       (entities.get(r.companyName)?.entityType || 'company') === type &&
+      (!resume.filter || (r.resume?.id ?? 1) === resume.filter) &&
       applicationMatchesStatusFilter(r, filter),
   );
   for (const [id, base] of editing) {
@@ -806,6 +813,7 @@ export default function Applications({ nav }: { nav: Navigation }) {
         subtitle="Организации, по которым уже начата работа"
       >
         <EntitySwitch value={type} onChange={setType} />
+        {resume.control}
         <label className="application-status-filter">
           Статус
           <select
@@ -813,6 +821,7 @@ export default function Applications({ nav }: { nav: Navigation }) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
+            <option value="__all__">Все статусы</option>
             <option value="">Все, кроме отказов</option>
             <option value="__none__">Нет отклика</option>
             {statuses.filter(Boolean).map((s) => (
@@ -821,6 +830,7 @@ export default function Applications({ nav }: { nav: Navigation }) {
           </select>
         </label>
         <span className="applications-count">{records.length}</span>
+        <HHImport user={user} resumeId={resume.filter} locked={editing.size > 0} />
         <ApplicationsExport />
       </Heading>
       <div className="applications-card">

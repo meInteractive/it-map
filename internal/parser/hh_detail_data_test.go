@@ -46,3 +46,32 @@ func TestHHDetailMarkdownMatchesUnchangedSource(t *testing.T) {
 		t.Fatal("HH detail Markdown changed", err)
 	}
 }
+
+func TestStructuredPublicHHDetailWithoutSectionSignals(t *testing.T) {
+	const target = "https://hh.ru/vacancy/123"
+	body := strings.Repeat("Развивайте сервис аналитики вместе с распределённой командой. ", 6)
+	for _, tc := range []struct {
+		name, description, target string
+		wantValid                 bool
+	}{
+		{"plain description", body, target, true},
+		{"short description", "Слишком короткий текст", target, false},
+		{"blocked page", "captcha " + body, target, false},
+		{"wrong vacancy", body, "https://hh.ru/vacancy/999", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(map[string]string{
+				"title": "CI title", "url": target, "vacancy_id": "123", "description_text": tc.description,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := parseHHDetailWithSource(raw, tc.target, true); (err == nil) != tc.wantValid {
+				t.Fatalf("structured public detail: %v, want valid: %t", err, tc.wantValid)
+			}
+			if _, err := parseHHDetail(raw, tc.target); err == nil {
+				t.Fatal("unstructured Apify detail accepted")
+			}
+		})
+	}
+}

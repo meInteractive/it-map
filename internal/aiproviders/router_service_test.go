@@ -131,3 +131,5 @@ func TestRouterRefreshFailureAndFences(t *testing.T) {
 		t.Fatal("missing key check accepted")
 	}
 }
+
+func (m *routerMemory) SetRouterOrder(context.Context, string, RouterOrder) error { return ErrStorage }

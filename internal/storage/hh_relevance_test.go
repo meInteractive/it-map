@@ -11,6 +11,8 @@ import (
 	"itmap/internal/httpapi"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,14 +22,19 @@ import (
 )
 
 type relevanceRunner struct {
-	calls   int
-	after   func()
-	failure error
+	calls          int
+	after          func()
+	failure        error
+	checkState     func(any)
+	skipFinalCheck bool
 }
 
 func (r *relevanceRunner) Automatic(ctx context.Context, req aiproviders.GenerationRequest, cfg profiles.ModelInput, bill aiproviders.Billing) (aiproviders.AIResult, error) {
 	if req.Task != "relevance" || cfg.Provider != "openrouter" || cfg.OpenRouterModel != "jev" || req.MaxTokens != 4096 {
 		return aiproviders.AIResult{}, errors.New("CI wrong relevance request")
+	}
+	if r.checkState != nil {
+		r.checkState(req.State)
 	}
 	if req.CheckActive != nil {
 		if err := req.CheckActive(ctx); err != nil {
@@ -48,12 +55,17 @@ func (r *relevanceRunner) Automatic(ctx context.Context, req aiproviders.Generat
 	if err != nil {
 		return aiproviders.AIResult{}, err
 	}
-	if req.CheckActive != nil {
+	if !r.skipFinalCheck && req.CheckActive != nil {
 		if err = req.CheckActive(ctx); err != nil {
 			return aiproviders.AIResult{}, err
 		}
 	}
 	content := `{"relevance":67}`
+	if formula := req.RelevanceFormula; formula != nil {
+		factors := aiproviders.RelevanceFactors{ResumeFit: 80, PreferenceMatch: 1, AppliedSimilarity: .9, HiddenSimilarity: .57}
+		result := factors.Apply(formula.Rules)
+		content = fmt.Sprintf(`{"relevance":%d}`, *result.Score)
+	}
 	if req.ValidateContent != nil {
 		if err = req.ValidateContent(content); err != nil {
 			return aiproviders.AIResult{}, err
@@ -62,7 +74,7 @@ func (r *relevanceRunner) Automatic(ctx context.Context, req aiproviders.Generat
 	return aiproviders.AIResult{Model: aiproviders.JEVModelID, Message: aiproviders.Message{Content: content}, Usage: json.RawMessage(`{"cost":0.001}`)}, nil
 }
 
-func hhRelevanceFixture(t *testing.T) (*schedulerFixture, *parser.JobLease, int64, int64) {
+func hhRelevanceFixture(t *testing.T, setup ...func(*schedulerFixture)) (*schedulerFixture, *parser.JobLease, int64, int64) {
 	t.Helper()
 	s, importLease, candidate, importer := hhImportFixture(t)
 	for _, q := range []string{"SELECT COUNT(*) FROM user_profiles WHERE user_name='CI_OWNER'", "SELECT COUNT(*) FROM system_prompts WHERE kind='relevance'", "SELECT COUNT(*) FROM prompt_model_settings WHERE kind='relevance'", "SELECT COUNT(*) FROM openrouter_settings"} {
@@ -75,12 +87,15 @@ func hhRelevanceFixture(t *testing.T) (*schedulerFixture, *parser.JobLease, int6
 	s.exec("INSERT INTO prompt_model_settings(kind,provider,openai_model,openrouter_model,reasoning_effort,revision) VALUES('relevance','openrouter','','jev','medium',1)")
 	s.exec("INSERT INTO openrouter_settings(id,revision) VALUES(1,1)")
 	t.Cleanup(func() {
-		for _, q := range []string{"DELETE FROM user_profiles WHERE user_name='CI_OWNER'", "DELETE FROM system_prompts WHERE kind='relevance'", "DELETE FROM prompt_model_settings WHERE kind='relevance'", "DELETE FROM openrouter_settings WHERE id=1"} {
+		for _, q := range []string{"DELETE FROM user_profiles WHERE user_name='CI_OWNER' OR user_name REGEXP '^vacancy-scores:[0-9]+:CI_OWNER$'", "DELETE FROM system_prompts WHERE kind='relevance'", "DELETE FROM prompt_model_settings WHERE kind='relevance'", "DELETE FROM openrouter_settings WHERE id=1"} {
 			if _, err := s.db.ExecContext(context.Background(), q); err != nil {
 				t.Error("relevance cleanup", err)
 			}
 		}
 	})
+	for _, prepare := range setup {
+		prepare(s)
+	}
 	imported, err := importer.Execute(s.ctx, importLease)
 	if err != nil {
 		t.Fatal("import before relevance", err)
@@ -102,12 +117,186 @@ func hhRelevanceFixture(t *testing.T) (*schedulerFixture, *parser.JobLease, int6
 	return s, lease, candidate, imported.VacancyID
 }
 
+type relevanceFactorRunner struct {
+	checkInput func(aiproviders.RelevanceFactorInput)
+}
+
+func (r relevanceFactorRunner) EvaluateRelevanceFactors(ctx context.Context, input aiproviders.RelevanceFactorInput, b aiproviders.Billing, check func(context.Context) error) (aiproviders.RelevanceFactors, error) {
+	r.checkInput(input)
+	if err := check(ctx); err != nil {
+		return aiproviders.RelevanceFactors{}, err
+	}
+	_, err := b.Run(ctx, json.RawMessage(`{"model":"typesafe/jev-1.13"}`), func(context.Context) (json.RawMessage, error) {
+		return json.RawMessage(`{}`), nil
+	})
+	return aiproviders.RelevanceFactors{ResumeFit: 80, PreferenceMatch: 1, Model: aiproviders.JEVModelID}, err
+}
+
 func TestMariaDBHHRelevanceDisposable(t *testing.T) {
+	for _, manual := range []bool{false, true} {
+		name := "automatic"
+		if manual {
+			name = "manual"
+		}
+		t.Run(name+" saves new formula score", func(t *testing.T) {
+			s, lease, _, vacancy := hhRelevanceFixture(t, func(s *schedulerFixture) {
+				s.exec("UPDATE system_prompts SET markdown='CI vacancyPreferencesMd prompt' WHERE kind='relevance'")
+				s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('config:vacancy-relevance','{\"resumeWeight\":70,\"softPenalty\":5,\"skillPenalty\":8}',1)")
+				t.Cleanup(func() {
+					s.exec("DELETE FROM user_profiles WHERE user_name='config:vacancy-relevance'")
+					s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance'")
+				})
+			})
+			runner := &relevanceRunner{}
+			var err error
+			if manual {
+				_, err = (parser.ManualRelevanceService{DB: s.db, Generator: runner}).Recalculate(s.ctx, "CI_OWNER", vacancy)
+			} else {
+				_, err = (parser.AIStageDispatcher{Owner: "CI_OWNER", Generator: runner}).Execute(s.ctx, lease)
+			}
+			if err != nil || runner.calls != 1 || s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='CI_OWNER' AND vacancy_id=? AND relevance=86", vacancy) != 1 {
+				t.Fatal("не сохранён результат новой формулы", err)
+			}
+		})
+	}
+	t.Run("admin factor preview preserves saved relevance", func(t *testing.T) {
+		s, _, _, vacancy := hhRelevanceFixture(t)
+		s.exec("UPDATE system_prompts SET markdown='CI vacancyPreferencesMd prompt' WHERE kind='relevance'")
+		s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('Eugene','CI synthetic resume',1),('vacancy-preferences:Eugene','CI AI product goal',1)")
+		s.exec("INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance) VALUES('Eugene',?,42)", vacancy)
+		t.Cleanup(func() {
+			s.exec("DELETE FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=?", vacancy)
+			s.exec("DELETE FROM user_profiles WHERE user_name IN ('Eugene','vacancy-preferences:Eugene') OR user_name REGEXP '^vacancy-scores:[0-9]+:Eugene$'")
+			s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance_preview'")
+			s.exec("DELETE FROM user_profiles WHERE user_name='config:vacancy-relevance'")
+		})
+		calls := 0
+		factors := relevanceFactorRunner{checkInput: func(input aiproviders.RelevanceFactorInput) {
+			calls++
+			if input.Resume != "CI synthetic resume" || input.Preferences != "CI AI product goal" {
+				t.Fatal("персональные данные для предпросмотра не совпадают")
+			}
+		}}
+		manager, err := auth.NewManager("CI_SYNTHETIC_RELEVANCE_PREVIEW_SECRET", map[string]string{"eugene": "CI_admin_password", "demo": "CI_demo_password"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler := httpapi.NewHandlerWithOptions(nil, httpapi.Options{Auth: manager, ProfileSettings: profiles.Repository{DB: s.db}, VacancyRelevance: parser.ManualRelevanceService{DB: s.db, Factors: factors}})
+		call := func(login, password, method, path, body string) *httptest.ResponseRecorder {
+			t.Helper()
+			user, ok := manager.Authenticate(login, password)
+			if !ok {
+				t.Fatal("не удалось войти в синтетическую учётную запись")
+			}
+			token, err := manager.Issue(user, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(method, path, strings.NewReader(body))
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			return res
+		}
+		previewPath := fmt.Sprintf("/api/vacancies/%d/relevance?mode=preview", vacancy)
+		const rulesPath = "/api/profile/prompts/relevance-weights"
+		if res := call("demo", "CI_demo_password", http.MethodGet, rulesPath, ""); res.Code != http.StatusForbidden {
+			t.Fatalf("настройки доступны без прав: %d", res.Code)
+		}
+		if res := call("demo", "CI_demo_password", http.MethodPost, previewPath, ""); res.Code != http.StatusForbidden || calls != 0 {
+			t.Fatalf("пробный расчёт доступен без прав администратора: %d", res.Code)
+		}
+		admin := func(method, path, body string) *httptest.ResponseRecorder {
+			return call("eugene", "CI_admin_password", method, path, body)
+		}
+		var rules profiles.RelevanceRules
+		initial := admin(http.MethodGet, rulesPath, "")
+		if initial.Code != http.StatusOK || json.Unmarshal(initial.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 80 || rules.SoftPenalty != 15 || rules.SkillPenalty != 20 || rules.HardPenalty != 20 || rules.Revision != 0 {
+			t.Fatalf("некорректные настройки по умолчанию: %d %s", initial.Code, initial.Body.String())
+		}
+		if invalid := admin(http.MethodPut, rulesPath, `{"resumeWeight":70,"softPenalty":21,"skillPenalty":8,"revision":0}`); invalid.Code != http.StatusBadRequest {
+			t.Fatalf("принят штраф вне диапазона: %d", invalid.Code)
+		}
+		const settings = `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"hardPenalty":7,"revision":0}`
+		saved := admin(http.MethodPut, rulesPath, settings)
+		if saved.Code != http.StatusOK || json.Unmarshal(saved.Body.Bytes(), &rules) != nil || rules.ResumeWeight != 70 || rules.SoftPenalty != 5 || rules.SkillPenalty != 8 || rules.HardPenalty != 7 || rules.Revision != 1 {
+			t.Fatalf("настройки не сохранены: %d %s", saved.Code, saved.Body.String())
+		}
+		if stale := admin(http.MethodPut, rulesPath, settings); stale.Code != http.StatusConflict {
+			t.Fatalf("перезапись устаревшей версии: %d", stale.Code)
+		}
+		oldClient := admin(http.MethodPut, rulesPath, `{"resumeWeight":70,"softPenalty":5,"skillPenalty":8,"revision":1}`)
+		if oldClient.Code != http.StatusOK || json.Unmarshal(oldClient.Body.Bytes(), &rules) != nil || rules.HardPenalty != 7 || rules.Revision != 2 {
+			t.Fatalf("старый клиент изменил отдельный штраф: %d %s", oldClient.Code, oldClient.Body.String())
+		}
+		res := admin(http.MethodPost, previewPath, "")
+		var body parser.ManualRelevancePreview
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &body) != nil ||
+			body.VacancyID != vacancy || body.Score == nil || *body.Score != 86 || body.Base != 56 || body.Preference != 30 || calls != 1 {
+			t.Fatalf("пробный расчёт не вернул вклад факторов: %d %s", res.Code, res.Body.String())
+		}
+		if s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='Eugene' AND vacancy_id=? AND relevance=42", vacancy) != 1 ||
+			s.count("SELECT COUNT(*) FROM openrouter_ai_logs WHERE task='manual_relevance_preview' AND success=1") != 1 {
+			t.Fatal("нарушена сохранённая оценка или не записана квитанция")
+		}
+	})
+
+	for _, manual := range []bool{false, true} {
+		name := "automatic"
+		if manual {
+			name = "manual"
+		}
+		t.Run(name+" personal input rejects an outdated response", func(t *testing.T) {
+			s, lease, _, vacancy := hhRelevanceFixture(t, func(s *schedulerFixture) {
+				s.exec("UPDATE system_prompts SET markdown='CI vacancyPreferencesMd prompt' WHERE kind='relevance'")
+				s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('vacancy-preferences:CI_OWNER','CI career goals',1),('vacancy-preferences:CI_OTHER','CI other goals',1)")
+				t.Cleanup(func() {
+					s.exec("DELETE FROM company_vacancy_user_state WHERE vacancy_id=991399")
+					s.exec("DELETE FROM company_vacancies WHERE id=991399")
+					s.exec("DELETE FROM company_crm WHERE company_name='CI GO435 History'")
+					s.exec("DELETE FROM user_profiles WHERE user_name IN ('vacancy-preferences:CI_OWNER','vacancy-preferences:CI_OTHER')")
+					s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance'")
+				})
+				s.exec("INSERT INTO company_crm(company_name) VALUES('CI GO435 History')")
+				s.exec("INSERT INTO company_vacancies(id,company_name,url,title,description_md) VALUES(991399,'CI GO435 History','https://example.test/relevance-history','CI hidden title','CI private description')")
+				s.exec("INSERT INTO company_vacancy_user_state(user_name,vacancy_id,hidden) VALUES('CI_OWNER',991399,1)")
+			})
+			runner := &relevanceRunner{
+				skipFinalCheck: true,
+				checkState: func(raw any) {
+					state, ok := raw.(map[string]any)
+					if !ok || state["vacancyPreferencesMd"] != "CI career goals" ||
+						!reflect.DeepEqual(state["recentAppliedVacancyTitles"], []string{}) ||
+						!reflect.DeepEqual(state["recentHiddenVacancyTitles"], []string{"CI hidden title"}) {
+						t.Fatal("incorrect personal relevance input")
+					}
+				},
+				after: func() {
+					if manual {
+						s.exec("UPDATE user_profiles SET revision=revision+1 WHERE user_name='vacancy-preferences:CI_OWNER'")
+					} else {
+						s.exec("UPDATE company_vacancy_user_state SET hidden=0 WHERE user_name='CI_OWNER' AND vacancy_id=991399")
+					}
+				},
+			}
+			var err error
+			if manual {
+				_, err = (parser.ManualRelevanceService{DB: s.db, Generator: runner}).Recalculate(s.ctx, "CI_OWNER", vacancy)
+			} else {
+				_, err = (parser.AIStageDispatcher{Owner: "CI_OWNER", Generator: runner}).Execute(s.ctx, lease)
+			}
+			if !errors.Is(err, parser.ErrRelevanceChanged) || runner.calls != 1 ||
+				s.count("SELECT COUNT(*) FROM company_vacancy_user_state WHERE user_name='CI_OWNER' AND vacancy_id=? AND relevance IS NOT NULL", vacancy) != 0 {
+				t.Fatal("personal relevance snapshot was not checked", err)
+			}
+		})
+	}
+
 	t.Run("manual button refreshes only the signed-in user's score", func(t *testing.T) {
 		s, _, _, vacancy := hhRelevanceFixture(t)
 		s.exec("INSERT INTO user_profiles(user_name,resume_md,revision) VALUES('Demo','CI manual resume',1)")
 		t.Cleanup(func() {
-			s.exec("DELETE FROM user_profiles WHERE user_name='Demo'")
+			s.exec("DELETE FROM user_profiles WHERE user_name IN ('Demo',CONCAT('vacancy-scores:',?,':Demo'))", vacancy)
 			s.exec("DELETE FROM openrouter_ai_logs WHERE task='manual_relevance'")
 		})
 		s.exec("INSERT INTO company_vacancy_user_state(user_name,vacancy_id,relevance) VALUES('Demo',?,12),('CI_OWNER',?,85)", vacancy, vacancy)

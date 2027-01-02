@@ -75,6 +75,24 @@ func profilePortfolioHandler(manager *auth.Manager, store PortfolioStore) http.H
 	return profileTextHandler(manager, editor)
 }
 
+type faqStore interface {
+	ReadFAQ(context.Context, string) (profiles.Resume, error)
+	SaveFAQ(context.Context, string, profiles.TextInput) (profiles.Resume, error)
+}
+
+func profileFAQHandler(manager *auth.Manager, store faqStore) http.HandlerFunc {
+	editor := profileTextHandlers{
+		bodyLimit: profiles.FAQBodyLimit, name: "FAQ", title: "FAQ", parse: profiles.ParseFAQ,
+		response: func(result profiles.Resume) any {
+			return map[string]any{"markdown": result.ResumeMD, "revision": result.Revision, "updatedAt": result.UpdatedAt, "maxLength": profiles.MaxFAQLength}
+		},
+	}
+	if store != nil {
+		editor.read, editor.save = store.ReadFAQ, store.SaveFAQ
+	}
+	return profileTextHandler(manager, editor)
+}
+
 func profileTextHandler(manager *auth.Manager, editor profileTextHandlers) http.HandlerFunc {
 	return RequireSession(manager, func(w http.ResponseWriter, r *http.Request) {
 		user, ok := sessionFromRequest(manager, r)

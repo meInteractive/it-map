@@ -3,6 +3,7 @@ package parser
 import (
 	"context"
 	"database/sql"
+	"log/slog"
 )
 
 // SQLCandidateHandoffPlanner вычисляет следующую стадию по проверенному
@@ -14,5 +15,10 @@ func (p SQLCandidateHandoffPlanner) Next(ctx context.Context, tx *sql.Tx, job Jo
 	if err != nil {
 		return nil, err
 	}
-	return PlanCandidateStage(CandidateStageInput(input))
+	plan, reason, err := planCandidateStage(CandidateStageInput(input))
+	if reason != "" {
+		slog.InfoContext(ctx, "candidate pipeline stopped", "candidate_id", input.CandidateID,
+			"job_id", job.ID, "stage", job.Type, "source", input.SourceID, "reason", reason)
+	}
+	return plan, err
 }

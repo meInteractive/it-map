@@ -291,3 +291,35 @@ func TestMariaDBSchedulerJobActionsFaultsDisposable(t *testing.T) {
 		})
 	}
 }
+
+func TestMariaDBSchedulerJobActionsCheckedDisposable(t *testing.T) {
+	requireSettingsCI(t)
+	f := dashboardFixture(t)
+	handler, tokens := jobActionHandler(t, parser.JobActionsRepository{DB: f.db})
+	for _, v := range jobActionFrames(t) {
+		if v.Name != "retry failed" {
+			continue
+		}
+		seedJobAction(f, v)
+		send := func(action string, want int) {
+			t.Helper()
+			v.URLAction = action
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, jobActionRequest(v, tokens[v.User], io.NopCloser(strings.NewReader("{}"))))
+			if w.Code != want {
+				t.Fatalf("%s: HTTP %d вместо %d", action, w.Code, want)
+			}
+		}
+		send("checked-cancel", 409)
+		// Другая постановка того же этапа с тем же временем уже существует.
+		send("checked-retry", 409)
+		f.exec("UPDATE scheduler_jobs SET created_at=1 WHERE id<>?", v.ID)
+		send("checked-retry", 200)
+		send("checked-retry", 409)
+		send("checked-cancel", 200)
+		send("checked-retry", 409)
+		send("checked-cancel", 409)
+		return
+	}
+	t.Fatal("нет сценария retry failed")
+}

@@ -39,6 +39,9 @@ func (r RunRepository) ScheduleCompanySites(ctx context.Context, runID, owner st
 	if err != nil {
 		return err
 	}
+	if !vacancySearchOpen(now) {
+		return nil
+	}
 	row, err := readSettingsRow(ctx, tx, true)
 	if err != nil {
 		return err
