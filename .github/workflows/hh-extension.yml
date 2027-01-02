@@ -1,7 +1,7 @@
 name: HH Chrome extension
 on:
   pull_request:
-    branches: ['sprint-02']
+    branches: [main, 'sprint-02']
     paths:
       - 'extensions/hh-applicant/**'
       - 'shared/hh-extension-protocol.ts'
