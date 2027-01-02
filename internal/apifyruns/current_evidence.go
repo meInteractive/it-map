@@ -23,7 +23,19 @@ func CountCurrentUnresolvedTx(ctx context.Context, tx *sql.Tx, generation string
 		return 0, ErrStorage
 	}
 	var count int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM apify_runs WHERE "+currentUnresolvedPredicate, generation).Scan(&count); err != nil {
+	query := `SELECT COUNT(*) FROM apify_runs WHERE ` + currentUnresolvedPredicate + `
+ AND NOT ((` + dispositionEligible + `) AND COALESCE((
+     SELECT d.action FROM apify_recovery_dispositions d
+     WHERE BINARY d.operation_id=BINARY apify_runs.id AND BINARY d.generation=BINARY apify_runs.generation
+       AND BINARY d.operation_key=BINARY apify_runs.operation_key AND d.operation_updated_at=apify_runs.updated_at
+     ORDER BY d.event_id DESC LIMIT 1
+ ), '')='abandon')`
+	err := tx.QueryRowContext(ctx, query, generation).Scan(&count)
+	if dispositionTableMissing(err) {
+		// До отдельной миграции действует прежняя проверка.
+		err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM apify_runs WHERE "+currentUnresolvedPredicate, generation).Scan(&count)
+	}
+	if err != nil {
 		return 0, ErrStorage
 	}
 	return count, nil

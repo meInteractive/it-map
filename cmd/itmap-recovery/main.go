@@ -34,7 +34,13 @@ type recoveryBackend interface {
 type factory func(context.Context, func(string) string) (recoveryBackend, error)
 
 func run(ctx context.Context, args []string, getenv func(string) string, open factory, out io.Writer) int {
-	if ctx == nil || getenv == nil || open == nil || out == nil || len(args) != 1 || (args[0] != "inspect" && args[0] != "apply") || getenv("ITMAP_RECOVERY_ENABLED") != "1" {
+	if ctx == nil || getenv == nil || open == nil || out == nil || getenv("ITMAP_RECOVERY_ENABLED") != "1" {
+		return 2
+	}
+	if len(args) == 3 && (args[0] == "abandon" || args[0] == "reopen") {
+		return disposition(ctx, args, getenv, out)
+	}
+	if len(args) != 1 || (args[0] != "inspect" && args[0] != "apply") {
 		return 2
 	}
 	if args[0] == "apply" && (getenv("ITMAP_RECOVERY_APPLY") != "1" || getenv("ITMAP_RECOVERY_QUIESCED") != "1") {

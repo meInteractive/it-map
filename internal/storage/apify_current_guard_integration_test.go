@@ -3,7 +3,9 @@
 package storage
 
 import (
+	"context"
 	"errors"
+	"os"
 	"testing"
 
 	"itmap/internal/apifyruns"
@@ -78,4 +80,43 @@ func TestMariaDBApifyCurrentUnknownGuardDisposable(t *testing.T) {
 			}
 		})
 	}
+	t.Run("disposition_keeps_actor_fence", func(t *testing.T) {
+		f := openApifyRuntimeFixture(t)
+		migration, err := os.ReadFile("../../db/migrations/2027-01-02-apify-recovery-dispositions.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.db.ExecContext(f.ctx, string(migration)); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if _, err := f.db.ExecContext(f.ctx, "DROP TABLE apify_recovery_dispositions"); err != nil {
+				t.Error(err)
+			}
+		}()
+		p := &runtimeProvider{start: func(context.Context) (apify.ActorRun, error) {
+			return apify.ActorRun{}, &apify.Error{Code: "apify_network", Status: 503}
+		}}
+		service := runtimeService(f, p)
+		const key = "CI disposition lost POST"
+		row, err := service.Execute(f.ctx, f.v, key, apify.HHOptions{})
+		if !errors.Is(err, apifyruns.ErrUncertain) || p.starts.Load() != 1 {
+			t.Fatal("lost POST simulation failed", err)
+		}
+		if _, err = f.db.ExecContext(f.ctx, "UPDATE apify_runs SET created_at=1,updated_at=1 WHERE id=?", row.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err = apifyruns.RecordRecoveryDisposition(f.ctx, f.db, f.v.Generation, row.ID, "abandon", "CI-APPROVAL"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = service.Execute(f.ctx, f.v, key, apify.HHOptions{}); !errors.Is(err, apifyruns.ErrUncertain) {
+			t.Fatal("same operation lost its fence", err)
+		}
+		if _, err = service.Execute(f.ctx, f.v, "CI different job", apify.HHOptions{}); !errors.Is(err, apifyruns.ErrCurrentUnresolved) {
+			t.Fatal("disposition changed Actor admission", err)
+		}
+		if p.starts.Load() != 1 || p.runs.Load() != 0 {
+			t.Fatal("disposition allowed provider requests")
+		}
+	})
 }

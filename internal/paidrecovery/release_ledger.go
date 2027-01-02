@@ -6,11 +6,13 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"time"
+
+	"itmap/internal/apifyruns"
 )
 
 const releaseLedgerLimit = 1024
 
-// ReleaseLedger содержит только количество и digest старых AI-попыток.
+// ReleaseLedger содержит количество старых AI-попыток и digest сверяемых журналов.
 type ReleaseLedger struct {
 	Count  int    `json:"count"`
 	Digest string `json:"digest"`
@@ -80,6 +82,19 @@ func readReleaseLedger(ctx context.Context, db *sql.DB, generation string, check
 	}
 	if err = rows.Err(); err != nil {
 		return ReleaseLedger{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return ReleaseLedger{}, err
+	}
+	evidence, err := apifyruns.RecoveryDispositionEvidenceTx(ctx, tx, generation)
+	if err != nil {
+		return ReleaseLedger{}, err
+	}
+	if len(evidence) > 0 {
+		_, _ = hash.Write([]byte("apify_recovery_dispositions"))
+		for _, digest := range evidence {
+			_, _ = hash.Write([]byte(digest))
+		}
 	}
 	out.Digest = hex.EncodeToString(hash.Sum(nil))
 	return out, nil
